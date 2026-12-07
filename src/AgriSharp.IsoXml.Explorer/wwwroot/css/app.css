@@ -5,6 +5,11 @@ body {
     padding: 0 1rem;
 }
 
+/* The page heading receives the focus after navigation, for screen readers; it is not interactive. */
+h1:focus {
+    outline: none;
+}
+
 .error {
     color: #b32121;
 }

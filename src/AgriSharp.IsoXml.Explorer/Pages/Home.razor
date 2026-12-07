@@ -1,5 +1,6 @@
 @page "/"
 @using AgriSharp.IsoXml
+@using AgriSharp.IsoXml.Diagnostics
 
 <PageTitle>ISOXML Explorer – view ISOXML task data in your browser</PageTitle>
 
@@ -22,7 +23,8 @@
     }
     else if (_taskCount is int count)
     {
-        @:@_fileName contains @count @(count == 1 ? "task" : "tasks").
+        @:@_fileName contains @Plural(count, "task", "tasks").
+        @:@Problems()
     }
 </p>
 <p role="alert" class="error">
@@ -37,6 +39,18 @@
     private string? _fileName;
     private string? _error;
     private int? _taskCount;
+    private int _errors;
+    private int _warnings;
+
+    private static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
+
+    private string Problems() => (_errors, _warnings) switch
+    {
+        (0, 0) => "Loading reported no problems.",
+        (_, 0) => $"Loading reported {Plural(_errors, "error", "errors")}.",
+        (0, _) => $"Loading reported {Plural(_warnings, "warning", "warnings")}.",
+        _ => $"Loading reported {Plural(_errors, "error", "errors")} and {Plural(_warnings, "warning", "warnings")}.",
+    };
 
     private async Task OpenAsync(InputFileChangeEventArgs e)
     {
@@ -48,6 +62,8 @@
         _fileName = e.File.Name;
         _error = null;
         _taskCount = null;
+        _errors = 0;
+        _warnings = 0;
         if (e.File.Size == 0)
         {
             // The library reports an empty stream as an invalid argument rather than as unreadable data.
@@ -62,6 +78,8 @@
             await using var stream = e.File.OpenReadStream(maxAllowedSize: e.File.Size);
             var loaded = await TaskDataSet.LoadAsync(stream);
             _taskCount = loaded.TaskDataSet.TaskData.Tasks.Count;
+            _errors = loaded.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
+            _warnings = loaded.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
         }
         catch (IsoXmlException ex)
         {
