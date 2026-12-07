@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # New AgriSharp.IsoXml releases and framework updates arrive as pull requests.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # These packages follow the target framework, which is changed on purpose, not by an update.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,64 @@
+name: Build and deploy
+
+# Pull requests build and publish the app as a check. Pushes to main also deploy it to GitHub Pages.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run; runs on main always finish.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet publish src/AgriSharp.IsoXml.Explorer --configuration Release --output publish
+
+      - name: Prepare the site for GitHub Pages
+        working-directory: publish/wwwroot
+        env:
+          BASE: /${{ github.event.repository.name }}/
+        run: |
+          # The site is served from /<repository>/, not from the root.
+          sed -i "s|<base href=\"/\" />|<base href=\"$BASE\" />|" index.html
+          grep -q "<base href=\"$BASE\" />" index.html
+          # The compressed copies still hold the old base href; Pages compresses on its own.
+          rm index.html.gz index.html.br
+          # Without this, Pages runs Jekyll, which skips folders that start with an underscore such as _framework.
+          touch .nojekyll
+
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: publish/wwwroot
+          include-hidden-files: true
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

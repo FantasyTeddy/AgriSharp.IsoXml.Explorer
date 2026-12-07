@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AgriSharp.IsoXml.Explorer/AgriSharp.IsoXml.Explorer.csproj" />
+  </Folder>
+</Solution>

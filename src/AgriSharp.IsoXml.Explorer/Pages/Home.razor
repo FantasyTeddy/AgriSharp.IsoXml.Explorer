@@ -1,0 +1,85 @@
+@page "/"
+@using AgriSharp.IsoXml
+
+<PageTitle>ISOXML Explorer – view ISOXML task data in your browser</PageTitle>
+
+<h1>ISOXML Explorer</h1>
+
+<p>Look inside ISOXML task data (ISO 11783-10). Choose a TASKDATA zip file or a TASKDATA.XML file.</p>
+<p>Your file is read inside this browser tab. It is never uploaded.</p>
+
+<p>
+    <label for="taskdata">Task data file</label>
+    @* Not disabled while busy: that would move the keyboard focus away. A file chosen meanwhile is ignored. *@
+    <InputFile id="taskdata" OnChange="OpenAsync" accept=".zip,.xml" />
+</p>
+
+@* Both regions stay on the page, so that screen readers announce each new message. *@
+<p role="status">
+    @if (_busy)
+    {
+        @:Reading @_fileName …
+    }
+    else if (_taskCount is int count)
+    {
+        @:@_fileName contains @count @(count == 1 ? "task" : "tasks").
+    }
+</p>
+<p role="alert" class="error">
+    @if (!_busy && _error is not null)
+    {
+        @:@_fileName could not be read. @_error
+    }
+</p>
+
+@code {
+    private bool _busy;
+    private string? _fileName;
+    private string? _error;
+    private int? _taskCount;
+
+    private async Task OpenAsync(InputFileChangeEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _fileName = e.File.Name;
+        _error = null;
+        _taskCount = null;
+        if (e.File.Size == 0)
+        {
+            // The library reports an empty stream as an invalid argument rather than as unreadable data.
+            _error = "The file is empty.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            // The library enforces its own size limits, so the browser stream may be as long as the file.
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: e.File.Size);
+            var loaded = await TaskDataSet.LoadAsync(stream);
+            _taskCount = loaded.TaskDataSet.TaskData.Tasks.Count;
+        }
+        catch (IsoXmlException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (IOException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            // Anything else, e.g. the browser failing to read a file that changed after it was chosen. Without this,
+            // the page would keep showing "Reading" after the error.
+            _error = "Something went wrong: " + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
