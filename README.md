@@ -18,6 +18,25 @@ You need the .NET 11 SDK.
 dotnet run --project src/AgriSharp.IsoXml.Explorer
 ```
 
+## Example data
+
+To try the viewer without files of your own, create example task data. Run this in the repository's root folder:
+
+```shell
+dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData
+```
+
+It writes to `artifacts/example-data` (or to a folder given after `--`):
+
+- `example.zip` and the folder `example`: customers, farms, fields, products, workers, a device and tasks, without
+  any problems.
+- `example-problems.zip`: the same data with deliberate problems and with content the standard does not define, as
+  proprietary extensions add it. Each one is reported when the file is loaded.
+
+The tool checks that the library reports exactly what each file is meant to show, and fails otherwise.
+
+All names, places and values are made up.
+
 ## Licence
 
 Apache License 2.0, see [LICENSE](LICENSE).

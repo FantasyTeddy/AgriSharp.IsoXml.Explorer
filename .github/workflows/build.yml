@@ -27,6 +27,9 @@ jobs:
 
       - run: dotnet publish src/AgriSharp.IsoXml.Explorer --configuration Release --output publish
 
+      # Writes the example data and fails if the library no longer reports exactly what each set is meant to show.
+      - run: dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData --configuration Release
+
       - name: Prepare the site for GitHub Pages
         working-directory: publish/wwwroot
         env:
