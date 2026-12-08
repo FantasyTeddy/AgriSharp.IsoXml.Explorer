@@ -37,6 +37,28 @@ internal static class Checks
         return failed;
     }
 
+    /// <summary>
+    /// Compares what a conversion reported, as code and element (or file, for diagnostics without an element), with the
+    /// expected list. Returns the number of failed checks.
+    /// </summary>
+    public static int ExpectConversion(string name, IReadOnlyList<Diagnostic> reported, IReadOnlyList<(string Code, string Element)> expected)
+    {
+        Console.WriteLine($"{name}:");
+        Print("convert", reported);
+        var actualList = reported.Select(d => $"{d.Code} at {ElementOrFile(d)}").Order(StringComparer.Ordinal).ToList();
+        var expectedList = expected.Select(e => $"{e.Code} at {e.Element}").Order(StringComparer.Ordinal).ToList();
+        if (actualList.SequenceEqual(expectedList))
+        {
+            return 0;
+        }
+
+        Console.WriteLine($"  FAILED: converting reported [{string.Join(", ", actualList)}], expected [{string.Join(", ", expectedList)}]");
+        return 1;
+    }
+
+    private static string ElementOrFile(Diagnostic diagnostic) =>
+        diagnostic.Location.ElementPath is null ? diagnostic.Location.FilePath ?? "(no file)" : Element(diagnostic);
+
     private static string Element(Diagnostic diagnostic) =>
         diagnostic.Location.ElementPath is { } elementPath && elementPath.StartsWith(RootPath, StringComparison.Ordinal)
             ? elementPath[RootPath.Length..]

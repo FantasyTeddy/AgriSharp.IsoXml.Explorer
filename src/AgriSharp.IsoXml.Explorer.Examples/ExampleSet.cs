@@ -4,10 +4,26 @@ namespace AgriSharp.IsoXml.Explorer.Examples;
 
 /// <summary>
 /// Builds the example task data set. Names, places and values are made up. Every element and attribute is defined by
-/// the ISO 11783-10 schema of version 4.3; the device and its DDIs are those of the library's device tree sample.
+/// the ISO 11783-10 schemas of version 4.3 (task data and link list); the device and its DDIs are those of the
+/// library's device tree sample.
 /// </summary>
 public static class ExampleSet
 {
+    /// <summary>
+    /// What converting the set to version 3 reports, as code and element path: the version 4 content it removes. The
+    /// link list is a file, without an element.
+    /// </summary>
+    public static IReadOnlyList<(string Code, string Element)> ConversionToV3 { get; } =
+    [
+        ("ISOX7001", "LINKLIST.XML"), // the link list, with the attached file that announces it
+        ("ISOX7001", "CTP[0]"), // the crop type's product group (CTP.C)
+        ("ISOX7001", "CTP[0]/CVT[0]"), // the variety's product (CVT.C)
+        ("ISOX7001", "PDT[0]"), // the product type (PDT.F) of every product
+        ("ISOX7001", "PDT[3]"), // the tank mix's recipe quantity (PDT.G)
+        ("ISOX7001", "PDT[3]/PRN[0]"), // the tank mix's product relations
+        ("ISOX7001", "PGP[0]"), // the product group type (PGP.C) of both groups
+    ];
+
     /// <summary>Builds the set, as version 4.3.</summary>
     public static TaskDataSet Create()
     {
@@ -62,6 +78,23 @@ public static class ExampleSet
         var seed = new IsoProduct { Id = new IsoId("PDT", 2), Designator = "Wheat seed", ProductGroup = cereals, Type = IsoProductType.Single };
         root.Products.Add(nitrogen);
         root.Products.Add(seed);
+
+        // A tank mix (version 4: product type and product relations). The schema gives the recipe quantity (PDT.G) and
+        // the quantities of the relations (PRN.B) as plain numbers; the made-up values add up to the recipe quantity.
+        // No quantity DDI (PDT.E) is given.
+        var water = new IsoProduct { Id = new IsoId("PDT", 3), Designator = "Water", Type = IsoProductType.Single };
+        var tankMix = new IsoProduct
+        {
+            Id = new IsoId("PDT", 4),
+            Designator = "Nitrogen solution",
+            ProductGroup = fertilizers,
+            Type = IsoProductType.Mixture,
+            MixtureRecipeQuantity = 1000,
+        };
+        tankMix.ProductRelations.Add(new IsoProductRelation { Product = nitrogen, QuantityValue = 300 });
+        tankMix.ProductRelations.Add(new IsoProductRelation { Product = water, QuantityValue = 700 });
+        root.Products.Add(water);
+        root.Products.Add(tankMix);
 
         var wheat = new IsoCropType { Id = new IsoId("CTP", 1), Designator = "Winter wheat", ProductGroup = cereals };
         var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Example variety", Product = seed };
@@ -138,10 +171,26 @@ public static class ExampleSet
             Partfield = meadow,
             ResponsibleWorker = taylor,
         };
-        var template = new IsoTask { Id = new IsoId("TSK", 3), Designator = "Spraying template", Status = IsoTaskStatus.Template };
+        // Without a field yet. Status 1, which both versions define (version 3 calls it Initial), so that the set converts
+        // to version 3; the variant with problems makes another task a template, which version 3 does not define.
+        var spraying = new IsoTask { Id = new IsoId("TSK", 3), Designator = "Spraying", Status = IsoTaskStatus.Planned };
         root.Tasks.Add(fertilizing);
         root.Tasks.Add(mowing);
-        root.Tasks.Add(template);
+        root.Tasks.Add(spraying);
+
+        // A link list (version 4) gives the first task an ID of another system, as a UUID (made up).
+        var links = new IsoLinkGroup { Id = new IsoId("LGP", 1), Type = IsoLinkGroupType.Uuids, Designator = "Farm system IDs" };
+        links.Links.Add(new IsoLink { Element = fertilizing, Value = "{7a3c1e52-0d4b-4f6e-9b21-5c8d2e4f6a10}" });
+        var linkList = new IsoLinkList
+        {
+            VersionMajor = IsoVersion.V4,
+            VersionMinor = 3,
+            ManagementSoftwareManufacturer = root.ManagementSoftwareManufacturer,
+            ManagementSoftwareVersion = root.ManagementSoftwareVersion,
+            DataTransferOrigin = IsoDataTransferOrigin.Fmis,
+        };
+        linkList.Groups.Add(links);
+        set.LinkList = linkList;
 
         return set;
     }

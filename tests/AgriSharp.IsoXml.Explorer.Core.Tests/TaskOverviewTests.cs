@@ -278,7 +278,7 @@ public class TaskOverviewTests
         var fields = TaskOverview.Fields(set);
 
         Assert.Equal([second, root.Tasks[1]], fields[0].Tasks);
-        // Of the five tasks, the template has no partfield and the last refers to one that does not exist.
+        // Of the five tasks, the spraying task has no partfield and the last refers to one that does not exist.
         Assert.Equal(3, fields.Sum(f => f.Tasks.Count));
     }
 
@@ -292,8 +292,8 @@ public class TaskOverviewTests
         var nitrogen = ModelTree.Details(set, root.Products[0]);
 
         Assert.Equal([root.Farms[0], root.Partfields[0], root.Partfields[1], root.Tasks[0]], miller.ReferencedBy);
-        // Through the rate of the task's treatment zone.
-        Assert.Equal([root.Tasks[0]], nitrogen.ReferencedBy);
+        // Through the rate of the task's treatment zone, and as part of the tank mix.
+        Assert.Equal([root.Tasks[0], root.Products[3]], nitrogen.ReferencedBy);
     }
 
     private static IsoTask Task(params IsoTime[] times)

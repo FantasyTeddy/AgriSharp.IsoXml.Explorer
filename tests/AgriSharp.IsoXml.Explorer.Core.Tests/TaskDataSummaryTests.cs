@@ -15,10 +15,11 @@ public class TaskDataSummaryTests
         Assert.Equal("ISOXML Explorer Example data 1", summary.ManagementSoftware);
         Assert.Null(summary.TaskController);
         Assert.Equal(
-            ["TSK 3", "PFD 3", "FRM 2", "CTR 2", "DVC 1", "PDT 2", "WKR 2", "CTP 1", "PGP 2"],
+            ["TSK 3", "PFD 3", "FRM 2", "CTR 2", "DVC 1", "PDT 4", "WKR 2", "AFE 1", "CTP 1", "PGP 2"],
             summary.Elements.Select(e => $"{e.Code} {e.Count}"));
+        // The attached file announces the link list.
         Assert.Equal(
-            ["TASKDATA.XML TaskData", "PFD00001.XML External"],
+            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList"],
             summary.Files.Select(f => $"{f.Name} {f.Kind}"));
     }
 

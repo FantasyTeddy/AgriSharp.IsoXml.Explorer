@@ -9,6 +9,9 @@ public static class ExampleFiles
     /// <summary>The file name of the example with problems.</summary>
     public const string ProblemsName = "example-problems.zip";
 
+    /// <summary>The file name of the example converted to version 3.</summary>
+    public const string ExampleV3Name = "example-v3.zip";
+
     /// <summary>The file name of one of the examples.</summary>
     public static string Name(bool withProblems) => withProblems ? ProblemsName : ExampleName;
 
@@ -17,6 +20,19 @@ public static class ExampleFiles
     {
         using var zip = new MemoryStream();
         (await ExampleSet.Create().SaveZipAsync(zip, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
+        return zip.ToArray();
+    }
+
+    /// <summary>
+    /// The example converted to version 3 with the library, as a zip archive; what the conversion reports is
+    /// <see cref="ExampleSet.ConversionToV3"/>.
+    /// </summary>
+    public static async Task<byte[]> ExampleV3Async(CancellationToken cancellationToken = default)
+    {
+        var set = ExampleSet.Create();
+        (await set.ConvertAsync(IsoVersion.V3, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
+        using var zip = new MemoryStream();
+        (await set.SaveZipAsync(zip, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
         return zip.ToArray();
     }
 

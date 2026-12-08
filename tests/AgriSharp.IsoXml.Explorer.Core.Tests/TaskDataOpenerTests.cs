@@ -34,6 +34,37 @@ public class TaskDataOpenerTests
     }
 
     [Fact]
+    public async Task The_examples_convert_to_version_3_as_described()
+    {
+        // The plain example converts, with what it reports; the one with problems is refused for its template task.
+        var plain = Examples.ExampleSet.Create();
+        var converted = await plain.ConvertAsync(IsoVersion.V3, cancellationToken: Token);
+        var problems = Assert.IsType<OpenedTaskData>((await TaskDataOpener.OpenExampleAsync(withProblems: true, Token)).Opened).Set;
+        var refused = await problems.ConvertAsync(IsoVersion.V3, cancellationToken: Token);
+
+        Assert.False(converted.HasErrors);
+        Assert.Equal(
+            Examples.ExampleSet.ConversionToV3.Select(e => e.Code + " " + e.Element).Order(StringComparer.Ordinal),
+            converted.Diagnostics.Select(d => d.Code + " " + Where(d.Location)).Order(StringComparer.Ordinal));
+        var refusal = Assert.Single(refused.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(Examples.ProblemsVariant.ConversionToV3Refusal, (refusal.Code, Where(refusal.Location)));
+        Assert.Equal(IsoVersion.V4, problems.TaskData.VersionMajor);
+
+        var v3 = await Examples.ExampleFiles.ExampleV3Async(Token);
+        var opened = Assert.IsType<OpenedTaskData>((await TaskDataOpener.OpenFileAsync("example-v3.zip", v3.Length, new MemoryStream(v3), Token)).Opened);
+        Assert.Equal(IsoVersion.V3, opened.Set.TaskData.VersionMajor);
+        Assert.Empty(opened.LoadDiagnostics);
+        // Loading does not report content the version does not define; validation does.
+        Assert.Empty((await opened.Set.ValidateAsync(cancellationToken: Token)).Diagnostics);
+    }
+
+    // The element path below the root, or the file for a diagnostic without an element.
+    private static string? Where(Diagnostics.DiagnosticLocation location) =>
+        location.ElementPath is { } path && path.StartsWith("ISO11783_TaskData/", StringComparison.Ordinal)
+            ? path["ISO11783_TaskData/".Length..]
+            : location.ElementPath ?? location.FilePath;
+
+    [Fact]
     public async Task Files_of_a_zip_can_be_read_after_opening()
     {
         // The set reads a zip archive's other files on demand, from the copy of the browser's stream.

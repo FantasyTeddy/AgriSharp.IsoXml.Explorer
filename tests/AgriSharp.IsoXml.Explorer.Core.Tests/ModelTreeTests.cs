@@ -10,7 +10,7 @@ public class ModelTreeTests
         var groups = ModelTree.Groups(ExampleSet.Create());
 
         Assert.Equal(["CTR", "FRM", "PFD", "TSK", "DVC", "PDT", "WKR"], groups.Select(g => g.Code));
-        Assert.Equal([2, 2, 3, 3, 1, 2, 2], groups.Select(g => g.Elements.Count));
+        Assert.Equal([2, 2, 3, 3, 1, 4, 2], groups.Select(g => g.Elements.Count));
         Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[3].Elements[0]));
         Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[0].Elements[0]));
     }
@@ -56,13 +56,13 @@ public class ModelTreeTests
 
         var task = ModelTree.Details(loaded.TaskDataSet, root.Tasks[0]);
         var customer = ModelTree.Details(loaded.TaskDataSet, root.Customers[0]);
-        var template = ModelTree.Details(loaded.TaskDataSet, root.Tasks[2]);
+        var spraying = ModelTree.Details(loaded.TaskDataSet, root.Tasks[2]);
         var brook = ModelTree.Details(loaded.TaskDataSet, root.Customers[1]);
         var mowing = ModelTree.Details(loaded.TaskDataSet, root.Tasks[1]);
 
         Assert.Equal([new("PExample", "content the standard does not define")], task.UnknownAttributes);
         Assert.Equal("<PEX A=\"1\" />", Assert.Single(customer.UnknownElements));
-        Assert.Contains(new ModelField("Status", "9 (not defined by the standard)"), template.Fields);
+        Assert.Contains(new ModelField("Status", "9 (not defined by the standard)"), spraying.Fields);
         Assert.Contains(new ModelField("LastName", "(empty)"), brook.Fields);
         Assert.Contains(new ModelField("Partfield", "PFD9 (not found)"), mowing.Fields);
     }

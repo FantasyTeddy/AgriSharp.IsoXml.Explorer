@@ -19,7 +19,7 @@ public static class ProblemsVariant
         ("ISOX2001", "TSK[1]"), // the mowing task refers to a partfield that does not exist
         ("ISOX1005", "CTR[1]"), // the second customer has no last name, which is required
         ("ISOX1011", "FRM[1]"), // the second farm's designator is longer than 32 characters
-        ("ISOX1002", "TSK[2]"), // the template task has a status the standard does not define
+        ("ISOX1002", "TSK[2]"), // the spraying task has a status the standard does not define
         ("ISOX2002", "WKR[1]"), // the second worker has the same ID as the first
         ("ISOX2006", "TSK[0]"), // the fertilizing task refers to farm "FRM01", which matches FRM1 only as a number
         ("ISOX1003", "TSK[0]"), // the fertilizing task has an attribute the standard does not define
@@ -28,6 +28,9 @@ public static class ProblemsVariant
         ("ISOX1011", "XFC/PFD[2]"), // the meadow's designator, in the external file, is longer than 32 characters
         ("ISOX1001", "XFC/PFD[1]"), // the south field's area, in the external file, is written with its unit
     ];
+
+    /// <summary>Why converting the variant to version 3 is refused: the mowing task is a template.</summary>
+    public static (string Code, string Element) ConversionToV3Refusal { get; } = ("ISOX7003", "TSK[1]");
 
     private const string TaskDataFile = "TASKDATA.XML";
     private const string PartfieldFile = "PFD00001.XML";
@@ -94,6 +97,8 @@ public static class ProblemsVariant
         Find(root, "CTR", "CTR2").SetAttributeValue("B", null);
         Find(root, "FRM", "FRM2").SetAttributeValue("B", "River Farm with a designator that is far too long");
         Find(root, "TSK", "TSK3").SetAttributeValue("G", "9");
+        // A template (version 4 only): no diagnostic when read, but converting the set to version 3 is refused.
+        Find(root, "TSK", "TSK2").SetAttributeValue("G", "5");
         Find(root, "WKR", "WKR2").SetAttributeValue("A", "WKR1");
         var fertilizing = Find(root, "TSK", "TSK1");
         fertilizing.SetAttributeValue("D", "FRM01");
