@@ -1,0 +1,113 @@
+using System.Globalization;
+using AgriSharp.IsoXml.Diagnostics;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>Builds the one list of diagnostics the app shows for a set.</summary>
+public static class DiagnosticList
+{
+    /// <summary>
+    /// The diagnostics of loading, or after validation: the validation result, followed by each load diagnostic that
+    /// validation does not repeat.
+    /// </summary>
+    /// <remarks>
+    /// The library's guide advises replacing the load diagnostics with the validation result. But validation does not
+    /// repeat what only reading the files can find, such as preserved unknown content or a stray subfolder, and those
+    /// would disappear. A repeated problem has the same code, element path and element ID in both lists (only the
+    /// folder and the line differ), so it is matched on those; a problem without an element on its code and file name.
+    /// Each validation diagnostic matches at most one load diagnostic, so that two of a kind stay two.
+    /// </remarks>
+    public static IReadOnlyList<DiagnosticEntry> Create(IReadOnlyList<Diagnostic> loading, IReadOnlyList<Diagnostic>? validation)
+    {
+        ArgumentNullException.ThrowIfNull(loading);
+        if (validation is null)
+        {
+            return [.. loading.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Loading))];
+        }
+
+        var repeated = validation.GroupBy(Key).ToDictionary(g => g.Key, g => g.Count());
+        var entries = validation.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Validation)).ToList();
+        foreach (var diagnostic in loading)
+        {
+            var key = Key(diagnostic);
+            if (repeated.TryGetValue(key, out var count) && count > 0)
+            {
+                repeated[key] = count - 1;
+            }
+            else
+            {
+                entries.Add(new DiagnosticEntry(diagnostic, DiagnosticOrigin.Loading));
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>How many entries have each severity.</summary>
+    public static (int Errors, int Warnings, int Infos) Count(IEnumerable<DiagnosticEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var errors = 0;
+        var warnings = 0;
+        var infos = 0;
+        foreach (var entry in entries)
+        {
+            switch (entry.Diagnostic.Severity)
+            {
+                case DiagnosticSeverity.Error:
+                    errors++;
+                    break;
+                case DiagnosticSeverity.Warning:
+                    warnings++;
+                    break;
+                default:
+                    infos++;
+                    break;
+            }
+        }
+
+        return (errors, warnings, infos);
+    }
+
+    /// <summary>A sentence on how many problems a list holds, e.g. "4 errors, 2 warnings and 2 notes."</summary>
+    public static string Describe(IEnumerable<DiagnosticEntry> entries)
+    {
+        var (errors, warnings, infos) = Count(entries);
+        var parts = new List<string>(3);
+        if (errors > 0)
+        {
+            parts.Add(Plural(errors, "error", "errors"));
+        }
+
+        if (warnings > 0)
+        {
+            parts.Add(Plural(warnings, "warning", "warnings"));
+        }
+
+        if (infos > 0)
+        {
+            parts.Add(Plural(infos, "note", "notes"));
+        }
+
+        return parts.Count switch
+        {
+            0 => "No problems found.",
+            1 => $"{parts[0]}.",
+            _ => $"{string.Join(", ", parts[..^1])} and {parts[^1]}.",
+        };
+    }
+
+    private static string Plural(int count, string one, string many) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
+
+    // The file is part of the key: elements of external files have the same paths in every file.
+    private static (string Code, string? File, string? Path, string? Id) Key(Diagnostic diagnostic)
+    {
+        var location = diagnostic.Location;
+        return (diagnostic.Code, FileName(location.FilePath), location.ElementPath, location.ElementId?.ToString());
+    }
+
+    // Loading names the file with its folder inside the archive, validation without; names match ignoring case.
+    private static string? FileName(string? path) =>
+        path is null ? null : path[(path.LastIndexOfAny(['/', '\\']) + 1)..].ToUpperInvariant();
+}

@@ -7,7 +7,7 @@
     <div class="set-header">
         <div>
             <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
-            <p class="muted">@LoadReport(current)</p>
+            <p class="muted">@Report(current)</p>
         </div>
         <FileOpener />
     </div>
@@ -29,5 +29,8 @@ else
 
 @if (Session.Current is { } shown)
 {
-    <SummaryView Summary="Summary(shown)" />
+    <div class="panels">
+        <SummaryView Summary="Summary(shown)" />
+        <DiagnosticsView Set="shown" />
+    </div>
 }

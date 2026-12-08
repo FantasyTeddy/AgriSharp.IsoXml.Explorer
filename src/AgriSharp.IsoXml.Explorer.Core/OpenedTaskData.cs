@@ -10,6 +10,7 @@ public sealed class OpenedTaskData
         Name = name;
         Set = loaded.TaskDataSet;
         LoadDiagnostics = loaded.Diagnostics;
+        Diagnostics = DiagnosticList.Create(LoadDiagnostics, null);
     }
 
     /// <summary>The name of the file or folder that was opened.</summary>
@@ -20,4 +21,20 @@ public sealed class OpenedTaskData
 
     /// <summary>The diagnostics that loading reported.</summary>
     public IReadOnlyList<Diagnostic> LoadDiagnostics { get; }
+
+    /// <summary>The diagnostics of the last validation, or <see langword="null"/> if the set was not validated.</summary>
+    public IReadOnlyList<Diagnostic>? ValidationDiagnostics { get; private set; }
+
+    /// <summary>When the set was last validated.</summary>
+    public DateTimeOffset? ValidatedAt { get; private set; }
+
+    /// <summary>The diagnostics to show: those of loading, or after validation those of both (see <see cref="DiagnosticList"/>).</summary>
+    public IReadOnlyList<DiagnosticEntry> Diagnostics { get; private set; } = [];
+
+    internal void SetValidation(IReadOnlyList<Diagnostic> diagnostics, DateTimeOffset at)
+    {
+        ValidationDiagnostics = diagnostics;
+        ValidatedAt = at;
+        Diagnostics = DiagnosticList.Create(LoadDiagnostics, diagnostics);
+    }
 }

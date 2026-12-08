@@ -1,0 +1,140 @@
+@using AgriSharp.IsoXml.Diagnostics
+@using System.Globalization
+@implements IDisposable
+@inject TaskDataSession Session
+
+<section class="panel diagnostics" aria-labelledby="diagnostics-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="diagnostics-heading">Diagnostics</h2>
+            <p class="muted">@Origin()</p>
+        </div>
+        <button type="button" class="button button-primary" @onclick="ValidateAsync" aria-describedby="validate-hint"
+                aria-disabled="@(Session.Validating ? "true" : "false")">
+            <Icon Name="check" />
+            @(Set.ValidatedAt is null ? "Validate" : "Validate again")
+        </button>
+    </div>
+    <p id="validate-hint" class="hint">
+        Validation checks the data as it is against the standard's schema, the references, and rules about meaning such
+        as stated areas and the rings of polygons. What only loading can find, such as preserved unknown content or files
+        that are not part of the set, stays in the list, marked "From loading".
+    </p>
+
+    @* Announced when validation starts and ends; the list itself is not a live region. *@
+    <p role="status" class="@(Session.Validating ? "reading" : "visually-hidden")">
+        @if (Session.Validating)
+        {
+            <span class="spinner" aria-hidden="true"></span>
+            @:Validating …
+        }
+        else if (Set.ValidatedAt is not null && Session.ValidationFailure is null)
+        {
+            @:Validation finished. @DiagnosticList.Describe(Set.Diagnostics)
+        }
+    </p>
+    @if (Session.ValidationFailure is { } failure)
+    {
+        <div role="alert" class="message message-error">
+            <strong>Validation stopped.</strong> @failure
+        </div>
+    }
+
+    @if (Set.Diagnostics.Count == 0)
+    {
+        <p class="empty"><Icon Name="check" /> No problems found.</p>
+    }
+    else
+    {
+        var (errors, warnings, infos) = DiagnosticList.Count(Set.Diagnostics);
+        <div class="filters" role="group" aria-label="Show">
+            @FilterButton(null, "All", Set.Diagnostics.Count)
+            @FilterButton(DiagnosticSeverity.Error, "Errors", errors)
+            @FilterButton(DiagnosticSeverity.Warning, "Warnings", warnings)
+            @FilterButton(DiagnosticSeverity.Info, "Notes", infos)
+        </div>
+
+        @* role="list" keeps the list semantics in Safari, which drops them for unstyled lists. *@
+        <ol class="diagnostic-list" role="list">
+            @foreach (var entry in Shown())
+            {
+                var diagnostic = entry.Diagnostic;
+                <li class="diagnostic severity-@SeverityClass(diagnostic.Severity)">
+                    <span class="severity">
+                        <Icon Name="@SeverityClass(diagnostic.Severity)" />
+                        <span>@SeverityName(diagnostic.Severity)</span>
+                    </span>
+                    <div class="diagnostic-body">
+                        <p class="diagnostic-message">@diagnostic.Message</p>
+                        <p class="diagnostic-meta">
+                            <a href="@entry.HelpUrl" target="_blank" rel="noopener" title="What @diagnostic.Code means (opens in a new tab)">@diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
+                            @if (entry.LocationText is { Length: > 0 } where)
+                            {
+                                <span>@where</span>
+                            }
+                            @if (Set.ValidatedAt is not null && entry.Origin == DiagnosticOrigin.Loading)
+                            {
+                                <span class="tag">From loading</span>
+                            }
+                        </p>
+                    </div>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    private DiagnosticSeverity? _filter;
+    private OpenedTaskData? _shownSet;
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    protected override void OnInitialized() => Session.Changed += OnChanged;
+
+    protected override void OnParametersSet()
+    {
+        // Another set starts with all its diagnostics shown.
+        if (!ReferenceEquals(_shownSet, Set))
+        {
+            _shownSet = Set;
+            _filter = null;
+        }
+    }
+
+    public void Dispose() => Session.Changed -= OnChanged;
+
+    private string Origin() => Set.ValidatedAt is { } at
+        ? string.Create(CultureInfo.InvariantCulture, $"Found by validation at {at:HH:mm}, and when loading.")
+        : "Found when loading. Validate to check the whole set.";
+
+    private IEnumerable<DiagnosticEntry> Shown() =>
+        Set.Diagnostics
+            .Where(e => _filter is null || e.Diagnostic.Severity == _filter)
+            .OrderByDescending(e => e.Diagnostic.Severity);
+
+    private RenderFragment FilterButton(DiagnosticSeverity? severity, string label, int count) =>
+        @<button type="button" class="chip" aria-pressed="@(_filter == severity ? "true" : "false")"
+                 disabled="@(count == 0 && severity is not null)" @onclick="() => _filter = severity">
+            @label <span class="chip-count">@count</span>
+        </button>;
+
+    private static string SeverityClass(DiagnosticSeverity severity) => severity switch
+    {
+        DiagnosticSeverity.Error => "error",
+        DiagnosticSeverity.Warning => "warning",
+        _ => "info",
+    };
+
+    private static string SeverityName(DiagnosticSeverity severity) => severity switch
+    {
+        DiagnosticSeverity.Error => "Error",
+        DiagnosticSeverity.Warning => "Warning",
+        _ => "Note",
+    };
+
+    private Task ValidateAsync() => Session.ValidateAsync();
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+}

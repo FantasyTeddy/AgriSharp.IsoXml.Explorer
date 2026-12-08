@@ -1,0 +1,115 @@
+using AgriSharp.IsoXml.Diagnostics;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class DiagnosticListTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task After_validation_the_list_keeps_what_only_loading_found()
+    {
+        var opened = await OpenProblemsAsync();
+        var validation = (await opened.Set.ValidateAsync(cancellationToken: Token)).Diagnostics;
+
+        var entries = DiagnosticList.Create(opened.LoadDiagnostics, validation);
+
+        // Validation repeats 6 of the 8 load diagnostics; the two about preserved unknown content come from loading.
+        Assert.Equal(8, entries.Count);
+        Assert.Equal(6, entries.Count(e => e.Origin == DiagnosticOrigin.Validation));
+        Assert.Equal(
+            ["ISOX1003", "ISOX1004"],
+            entries.Where(e => e.Origin == DiagnosticOrigin.Loading).Select(e => e.Diagnostic.Code).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Before_validation_the_list_is_what_loading_found()
+    {
+        var opened = await OpenProblemsAsync();
+
+        Assert.All(opened.Diagnostics, e => Assert.Equal(DiagnosticOrigin.Loading, e.Origin));
+        Assert.Equal(opened.LoadDiagnostics, opened.Diagnostics.Select(e => e.Diagnostic));
+    }
+
+    [Fact]
+    public void Two_problems_of_a_kind_on_one_element_stay_two()
+    {
+        var load = new[] { Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML"), Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML") };
+        var validation = new[] { Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML") };
+
+        var entries = DiagnosticList.Create(load, validation);
+
+        Assert.Equal([DiagnosticOrigin.Validation, DiagnosticOrigin.Loading], entries.Select(e => e.Origin));
+    }
+
+    [Fact]
+    public void A_problem_with_a_file_is_matched_on_its_name_without_the_folder()
+    {
+        var load = new[] { Diagnostic("ISOX5016", null, "TASKDATA/ctr00001.xml") };
+        var validation = new[] { Diagnostic("ISOX5016", null, "CTR00001.XML") };
+
+        Assert.Single(DiagnosticList.Create(load, validation));
+    }
+
+    [Fact]
+    public void Counts_each_severity()
+    {
+        var entries = new[]
+        {
+            new DiagnosticEntry(Diagnostic("ISOX1001", null, null, DiagnosticSeverity.Error), DiagnosticOrigin.Loading),
+            new DiagnosticEntry(Diagnostic("ISOX1002", null, null, DiagnosticSeverity.Warning), DiagnosticOrigin.Loading),
+            new DiagnosticEntry(Diagnostic("ISOX1003", null, null, DiagnosticSeverity.Info), DiagnosticOrigin.Loading),
+            new DiagnosticEntry(Diagnostic("ISOX1004", null, null, DiagnosticSeverity.Info), DiagnosticOrigin.Loading),
+        };
+
+        Assert.Equal((1, 1, 2), DiagnosticList.Count(entries));
+    }
+
+    [Fact]
+    public void Describes_the_counts_in_a_sentence()
+    {
+        static DiagnosticEntry Entry(DiagnosticSeverity severity) => new(Diagnostic("ISOX1001", null, null, severity), DiagnosticOrigin.Loading);
+
+        Assert.Equal("No problems found.", DiagnosticList.Describe([]));
+        Assert.Equal("1 warning.", DiagnosticList.Describe([Entry(DiagnosticSeverity.Warning)]));
+        Assert.Equal(
+            "2 errors and 1 note.",
+            DiagnosticList.Describe([Entry(DiagnosticSeverity.Error), Entry(DiagnosticSeverity.Info), Entry(DiagnosticSeverity.Error)]));
+        Assert.Equal(
+            "1 error, 1 warning and 1 note.",
+            DiagnosticList.Describe([Entry(DiagnosticSeverity.Info), Entry(DiagnosticSeverity.Warning), Entry(DiagnosticSeverity.Error)]));
+    }
+
+    [Theory]
+    [InlineData("TASKDATA/TASKDATA.XML", 9, "ISO11783_TaskData/CTR[1]", "CTR2", "TASKDATA/TASKDATA.XML, line 9 · CTR[1] · CTR2")]
+    [InlineData("TASKDATA.XML", null, "ISO11783_TaskData/CTR[1]", "CTR2", "TASKDATA.XML · CTR[1] · CTR2")]
+    [InlineData("TASKDATA.XML", 2, "ISO11783_TaskData", null, "TASKDATA.XML, line 2 · root element")]
+    [InlineData("Export/sub", null, null, null, "Export/sub")]
+    [InlineData(null, null, null, null, "")]
+    public void Describes_where_a_problem_is(string? file, int? line, string? path, string? id, string expected)
+    {
+        var diagnostic = new Diagnostic(
+            IsoXmlDiagnostics.UnknownElement, DiagnosticSeverity.Error, "message",
+            new DiagnosticLocation(file, line, ElementPath: path, ElementId: id is null ? null : IsoId.Parse(id)));
+
+        Assert.Equal(expected, new DiagnosticEntry(diagnostic, DiagnosticOrigin.Loading).LocationText);
+    }
+
+    [Fact]
+    public void Links_to_the_code_s_documentation()
+    {
+        var entry = new DiagnosticEntry(Diagnostic("ISOX2001", null, null), DiagnosticOrigin.Validation);
+
+        Assert.EndsWith("/docs/diagnostics.md#isox2001", entry.HelpUrl.AbsoluteUri, StringComparison.Ordinal);
+    }
+
+    private static async Task<OpenedTaskData> OpenProblemsAsync()
+    {
+        var zip = await ExampleFiles.ProblemsZipAsync();
+        return (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), Token)).Opened!;
+    }
+
+    private static Diagnostic Diagnostic(string code, string? path, string? file, DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
+        new(new DiagnosticDescriptor(code, "title", "message", severity, DiagnosticCategory.Structure), severity, "message", new DiagnosticLocation(file, ElementPath: path));
+}

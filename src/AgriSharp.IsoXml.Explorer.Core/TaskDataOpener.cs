@@ -92,16 +92,9 @@ public static class TaskDataOpener
         {
             return await open().ConfigureAwait(false);
         }
-        catch (IsoXmlException ex)
-        {
-            // The library's messages are written for the user who chose the file.
-            return OpenOutcome.Failure(name, ex.Message);
-        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Anything else, e.g. the browser failing to read a file that changed after it was chosen. Only the first
-            // line: a browser error carries its script's stack after it.
-            return OpenOutcome.Failure(name, "Something went wrong: " + ex.Message.Split('\n')[0].TrimEnd());
+            return OpenOutcome.Failure(name, ErrorText.For(ex));
         }
     }
 }

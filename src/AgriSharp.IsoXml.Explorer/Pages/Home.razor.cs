@@ -1,4 +1,3 @@
-using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Explorer.Core;
 using Microsoft.AspNetCore.Components;
 
@@ -32,20 +31,8 @@ public sealed partial class Home : IDisposable
         }
     }
 
-    private static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
-
-    private static string LoadReport(OpenedTaskData set)
-    {
-        var errors = set.LoadDiagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
-        var warnings = set.LoadDiagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
-        return (errors, warnings) switch
-        {
-            (0, 0) => "Loading reported no problems.",
-            (_, 0) => $"Loading reported {Plural(errors, "error", "errors")}.",
-            (0, _) => $"Loading reported {Plural(warnings, "warning", "warnings")}.",
-            _ => $"Loading reported {Plural(errors, "error", "errors")} and {Plural(warnings, "warning", "warnings")}.",
-        };
-    }
+    private static string Report(OpenedTaskData set) =>
+        (set.ValidatedAt is null ? "Loading: " : "Validation and loading: ") + DiagnosticList.Describe(set.Diagnostics);
 
     // Summarized once per opened set, not on every render.
     private TaskDataSummary Summary(OpenedTaskData set)
