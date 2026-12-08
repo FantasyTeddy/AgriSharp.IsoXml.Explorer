@@ -4,10 +4,6 @@
     <TargetFramework>net11.0</TargetFramework>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <StaticWebAssetSpaFallbackEnabled>true</StaticWebAssetSpaFallbackEnabled>
-    <!-- Blazor WebAssembly replaces .NET's own error messages with their resource keys by default, to save download
-         size. Keep the real texts: the app shows error messages to its users, and the library's messages include
-         them. -->
-    <UseSystemResourceKeys>false</UseSystemResourceKeys>
   </PropertyGroup>
 
   <ItemGroup>

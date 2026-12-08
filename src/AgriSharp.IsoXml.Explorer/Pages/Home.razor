@@ -64,13 +64,6 @@
         _taskCount = null;
         _errors = 0;
         _warnings = 0;
-        if (e.File.Size == 0)
-        {
-            // The library reports an empty stream as an invalid argument rather than as unreadable data.
-            _error = "The file is empty.";
-            return;
-        }
-
         _busy = true;
         try
         {
