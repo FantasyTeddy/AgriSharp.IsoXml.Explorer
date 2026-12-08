@@ -74,6 +74,12 @@ public sealed partial class Home : IDisposable
     // Reads the opened file or folder again. The button leaves with the conversion: continue from the set's heading.
     private async Task BackAsync()
     {
+        // Like the other buttons, it waits for what is running; reading the original then would be refused anyway.
+        if (Session.Busy)
+        {
+            return;
+        }
+
         if (Session.Current is { } current && await Session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current)))
         {
             await _setHeading.FocusAsync();

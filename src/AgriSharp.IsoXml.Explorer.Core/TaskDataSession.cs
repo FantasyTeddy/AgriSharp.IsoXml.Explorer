@@ -42,7 +42,7 @@ public sealed class TaskDataSession
     /// <summary>The name of the last file saved for a download and what saving reported, until the next save, conversion or set.</summary>
     public (string FileName, IReadOnlyList<DiagnosticEntry> Report)? LastSave { get; private set; }
 
-    /// <summary>Why the last save for a download failed, as a sentence for the user, until the next save, conversion or set.</summary>
+    /// <summary>Why the last download failed, as a sentence for the user, until the next save, conversion or set.</summary>
     public string? SaveFailure { get; private set; }
 
     /// <summary>Whether the session is reading, validating, converting or saving, and so ignores other requests.</summary>
@@ -230,7 +230,7 @@ public sealed class TaskDataSession
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // E.g. a file of the set that cannot be read.
-            SaveFailure = ErrorText.For(ex);
+            SaveFailure = "The download could not be prepared. " + ErrorText.For(ex);
             return null;
         }
         finally
@@ -238,5 +238,14 @@ public sealed class TaskDataSession
             Saving = false;
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>Records that the browser did not take a saved file, so that the page does not say it is downloading.</summary>
+    /// <param name="reason">Why, as the browser reported it.</param>
+    public void DownloadFailed(string reason)
+    {
+        LastSave = null;
+        SaveFailure = "The browser did not take the download. " + reason;
+        Changed?.Invoke();
     }
 }

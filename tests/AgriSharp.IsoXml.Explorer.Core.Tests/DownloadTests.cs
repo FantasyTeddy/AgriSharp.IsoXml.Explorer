@@ -137,6 +137,23 @@ public class DownloadTests
         Assert.Null(session.LastSave);
     }
 
+    [Fact]
+    public async Task A_download_the_browser_refused_is_not_reported_as_downloading()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        Assert.NotNull(await session.SaveAsync(DownloadFormat.Zip));
+        Assert.NotNull(session.LastSave);
+
+        session.DownloadFailed("Blocked.");
+
+        Assert.Null(session.LastSave);
+        Assert.Equal("The browser did not take the download. Blocked.", session.SaveFailure);
+        await session.OpenAsync("example.zip", () => TaskDataOpener.ReopenAsync(session.Current!));
+        Assert.Null(session.SaveFailure);
+    }
+
     [Theory]
     [InlineData("example.zip", "example.zip")]
     [InlineData("Export", "Export.zip")]

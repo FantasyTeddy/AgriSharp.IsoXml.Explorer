@@ -57,7 +57,7 @@
     </div>
     @if (Session.SaveFailure is { } saveFailure)
     {
-        <div role="alert" class="message message-error"><strong>The download could not be prepared.</strong> @saveFailure</div>
+        <div role="alert" class="message message-error">@saveFailure</div>
     }
     <nav class="page-nav" aria-label="On this page">
         @if (ShowsConversion(current))

@@ -25,15 +25,10 @@
             </button>
         </div>
     }
-    @if (_failure is { } failure)
-    {
-        <p role="alert" class="message message-error">The browser did not take the download: @failure</p>
-    }
 </div>
 
 @code {
     private bool _open;
-    private string? _failure;
     private ElementReference _toggle;
     private IJSObjectReference? _page;
 
@@ -75,7 +70,6 @@
         // The choices leave with the list: continue from the button that opened it. The save starts first, so that
         // nothing else can start in between.
         _open = false;
-        _failure = null;
         var saving = Session.SaveAsync(format);
         await _toggle.FocusAsync();
         if (await saving is not { } saved)
@@ -92,7 +86,7 @@
         catch (JSException ex)
         {
             // The first line only: a script error carries its stack after it.
-            _failure = ex.Message.Split('\n')[0];
+            Session.DownloadFailed(ex.Message.Split('\n')[0]);
         }
     }
 

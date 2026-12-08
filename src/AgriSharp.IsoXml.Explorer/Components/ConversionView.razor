@@ -29,7 +29,8 @@
         </div>
         @if (Set.Conversion is not null)
         {
-            <button type="button" class="button" @onclick="OnBack" aria-describedby="back-hint">Back to the original</button>
+            <button type="button" class="button" @onclick="OnBack" aria-describedby="back-hint"
+                    aria-disabled="@(Session.Busy ? "true" : "false")">Back to the original</button>
         }
     </div>
     @if (Set.Conversion is not null)
@@ -97,7 +98,7 @@
     /// <summary>Whether the panel has something to show for the set.</summary>
     public bool Visible => Set.Conversion is not null || Session.Converting || Session.Refusal is not null || Session.ConversionFailure is not null;
 
-    protected override object?[] Shows() => [Set, Session.Refusal, Session.ConversionFailure, Session.Converting];
+    protected override object?[] Shows() => [Set, Session.Refusal, Session.ConversionFailure, Session.Converting, Session.Busy];
 
     /// <summary>A sentence on what a conversion did, e.g. "Converted from version 4.3 to 3.3: 7 warnings."</summary>
     public static string Outcome(ConversionReport report)

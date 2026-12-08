@@ -10,7 +10,7 @@
             <p class="muted">@Origin()</p>
         </div>
         <button type="button" class="button button-primary" @onclick="ValidateAsync" aria-describedby="validate-hint"
-                aria-disabled="@(Session.Validating ? "true" : "false")">
+                aria-disabled="@(Session.Busy ? "true" : "false")">
             <Icon Name="check" />
             @(Set.ValidatedAt is null ? "Validate" : "Validate again")
         </button>
@@ -95,7 +95,7 @@
     }
 
     // The page renders this panel when the session changes, e.g. when validation starts and ends.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.Validating, Session.ValidationFailure];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.Validating, Session.ValidationFailure, Session.Busy];
 
     private string Origin() => Set.ValidatedAt is { } at
         ? string.Create(CultureInfo.InvariantCulture, $"Found by validation at {at:HH:mm}, and when the files were read.")
