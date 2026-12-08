@@ -1,3 +1,4 @@
+using AgriSharp.IsoXml.Explorer.Examples;
 using AgriSharp.IsoXml.Storage;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
@@ -28,6 +29,32 @@ public static class TaskDataOpener
             var loaded = await TaskDataSet.LoadAsync(memory, cancellationToken: cancellationToken).ConfigureAwait(false);
             return OpenOutcome.Success(new OpenedTaskData(name, loaded));
         }).ConfigureAwait(false);
+    }
+
+    /// <summary>Opens one of the example sets, built here, as if its zip file had been chosen.</summary>
+    /// <param name="withProblems">Whether to open the example with problems rather than the plain one.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<OpenOutcome> OpenExampleAsync(bool withProblems, CancellationToken cancellationToken = default)
+    {
+        var name = ExampleFiles.Name(withProblems);
+        byte[] zip;
+        try
+        {
+            // Building and opening never wait on a single-threaded host such as the browser: let the page show that
+            // the example is being read first.
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+            zip = withProblems
+                ? await ExampleFiles.ProblemsAsync(cancellationToken).ConfigureAwait(false)
+                : await ExampleFiles.ExampleAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Not expected: the examples are built with the library and checked by the tests.
+            return OpenOutcome.Failure(name, ErrorText.For(ex));
+        }
+
+        // The same path as a chosen file, copy included, so that the examples show what opening a file does.
+        return await OpenFileAsync(name, zip.Length, new MemoryStream(zip, writable: false), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Opens a folder from the files the user chose with it.</summary>

@@ -113,14 +113,14 @@ public class DiagnosticListTests
 
     private static async Task<OpenedTaskData> OpenProblemsAsync()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         return (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), Token)).Opened!;
     }
 
     [Fact]
     public async Task Groups_the_entries_by_the_element_they_lead_to()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         var opened = (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken)).Opened!;
         var tasks = opened.Set.TaskData.Tasks;
 

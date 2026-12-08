@@ -1,14 +1,14 @@
 using System.IO.Compression;
 using System.Xml.Linq;
 
-namespace AgriSharp.IsoXml.Explorer.ExampleData;
+namespace AgriSharp.IsoXml.Explorer.Examples;
 
 /// <summary>
 /// The example set with deliberate problems, as they occur in real files, and with content the standard does not
 /// define, as proprietary extensions add it. Each change is meant to produce one diagnostic of the library's catalog,
 /// on the element listed next to it.
 /// </summary>
-internal static class ProblemsVariant
+public static class ProblemsVariant
 {
     /// <summary>
     /// The diagnostics loading the variant reports, one per change: code and element path, below the root of TASKDATA.XML
@@ -32,39 +32,58 @@ internal static class ProblemsVariant
     private const string TaskDataFile = "TASKDATA.XML";
     private const string PartfieldFile = "PFD00001.XML";
 
-    public static async Task WriteAsync(TaskDataSet set, string path)
+    /// <summary>Writes the variant of a set as a zip archive into a stream, which stays open.</summary>
+    /// <param name="set">The example set (see <see cref="ExampleSet.Create"/>).</param>
+    /// <param name="output">The stream to write to.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task WriteAsync(TaskDataSet set, Stream output, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(output);
         // Start from the set as the library saves it, so that files besides TASKDATA.XML are included.
         using var saved = new MemoryStream();
-        (await set.SaveZipAsync(saved)).ThrowIfErrors();
+        (await set.SaveZipAsync(saved, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
         saved.Position = 0;
         using var source = new ZipArchive(saved, ZipArchiveMode.Read);
 
-        await using var file = File.Create(path);
-        await using var target = new ZipArchive(file, ZipArchiveMode.Create);
-        foreach (var entry in source.Entries)
+        var target = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        await using (target.ConfigureAwait(false))
         {
-            // In a TASKDATA folder, as many terminals export it; the library writes the clean example without one.
-            var copy = target.CreateEntry("TASKDATA/" + entry.FullName);
-            await using var input = await entry.OpenAsync();
-            await using var output = await copy.OpenAsync();
-            if (entry.FullName is TaskDataFile or PartfieldFile)
+            foreach (var entry in source.Entries)
             {
-                var document = await XDocument.LoadAsync(input, default, CancellationToken.None);
-                if (entry.FullName == TaskDataFile)
+                await CopyAsync(entry, target, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task CopyAsync(ZipArchiveEntry entry, ZipArchive target, CancellationToken cancellationToken)
+    {
+        // In a TASKDATA folder, as many terminals export it; the library writes the clean example without one.
+        var copy = target.CreateEntry("TASKDATA/" + entry.FullName);
+        var input = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using (input.ConfigureAwait(false))
+        {
+            var output = await copy.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (output.ConfigureAwait(false))
+            {
+                if (entry.FullName is TaskDataFile or PartfieldFile)
                 {
-                    Change(document.Root!);
+                    var document = await XDocument.LoadAsync(input, default, cancellationToken).ConfigureAwait(false);
+                    if (entry.FullName == TaskDataFile)
+                    {
+                        Change(document.Root!);
+                    }
+                    else
+                    {
+                        ChangePartfields(document.Root!);
+                    }
+
+                    await document.SaveAsync(output, default, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    ChangePartfields(document.Root!);
+                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
                 }
-
-                await document.SaveAsync(output, default, CancellationToken.None);
-            }
-            else
-            {
-                await input.CopyToAsync(output);
             }
         }
     }

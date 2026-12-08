@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AgriSharp.IsoXml.Explorer.Examples\AgriSharp.IsoXml.Explorer.Examples.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="AgriSharp.IsoXml.Explorer.Core.Tests" />
   </ItemGroup>
 

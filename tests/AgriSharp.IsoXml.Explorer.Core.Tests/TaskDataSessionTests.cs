@@ -6,7 +6,7 @@ public class TaskDataSessionTests
     public async Task A_failed_attempt_keeps_the_open_set()
     {
         var session = new TaskDataSession();
-        var zip = await ExampleFiles.ZipAsync();
+        var zip = await TestFiles.ZipAsync();
         await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
         var first = session.Current;
 
@@ -49,7 +49,7 @@ public class TaskDataSessionTests
     public async Task Validating_adds_the_result_to_the_open_set()
     {
         var session = new TaskDataSession();
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero));
 
@@ -69,7 +69,7 @@ public class TaskDataSessionTests
     public async Task Refuses_to_open_while_validating_and_says_why()
     {
         var session = new TaskDataSession();
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
         var first = session.Current;
 

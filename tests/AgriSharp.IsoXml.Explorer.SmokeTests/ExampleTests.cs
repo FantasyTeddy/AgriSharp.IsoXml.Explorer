@@ -1,0 +1,74 @@
+using System.Collections.Concurrent;
+using Microsoft.Playwright;
+
+namespace AgriSharp.IsoXml.Explorer.SmokeTests;
+
+/// <summary>Opens the examples in the published app and checks what the page shows.</summary>
+public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSite>, IAsyncLifetime
+{
+    // Playwright reports errors on its own thread.
+    private readonly ConcurrentQueue<string> _errors = [];
+    private IBrowserContext _context = null!;
+    private IPage _page = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _context = await site.Browser.NewContextAsync();
+        _page = await _context.NewPageAsync();
+        _page.PageError += (_, message) => _errors.Enqueue(message);
+        _page.Console += (_, message) =>
+        {
+            if (message.Type == "error")
+            {
+                _errors.Enqueue(message.Text);
+            }
+        };
+        await _page.GotoAsync(site.Address);
+    }
+
+    public async ValueTask DisposeAsync() => await _context.DisposeAsync();
+
+    [Fact]
+    public async Task Opens_the_example()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeVisibleAsync();
+        await Expect(Report()).ToHaveTextAsync("When read: No problems found. (go to the diagnostics)");
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Summary", Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
+
+        // A task's details, and the page's own script that moves the focus to a panel.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "TSK1 · Spring fertilizing", Exact = true })).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Navigation, new() { Name = "On this page" }).GetByRole(AriaRole.Link, new() { Name = "Diagnostics", Exact = true }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Diagnostics", Exact = true })).ToBeFocusedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Opens_the_example_with_problems_and_validates_it()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToBeVisibleAsync();
+        await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (go to the diagnostics)");
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Validate", Exact = true }).ClickAsync();
+
+        await Expect(Report()).ToHaveTextAsync("After validation: 7 errors, 2 warnings and 2 notes. (go to the diagnostics)");
+        await NoErrorsAsync();
+    }
+
+    private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
+
+    // The set's report under its name, which links to the diagnostics.
+    private ILocator Report() => _page.Locator(".set-header a[href='#diagnostics-heading']");
+
+    // Blazor shows its error bar on an unhandled exception; the browser reports script errors.
+    private async Task NoErrorsAsync()
+    {
+        Assert.Empty(_errors);
+        Assert.False(await _page.Locator("#blazor-error-ui").IsVisibleAsync(), "The page shows Blazor's error bar.");
+    }
+}

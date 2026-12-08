@@ -2,9 +2,11 @@
   <Folder Name="/src/">
     <Project Path="src/AgriSharp.IsoXml.Explorer/AgriSharp.IsoXml.Explorer.csproj" />
     <Project Path="src/AgriSharp.IsoXml.Explorer.Core/AgriSharp.IsoXml.Explorer.Core.csproj" />
+    <Project Path="src/AgriSharp.IsoXml.Explorer.Examples/AgriSharp.IsoXml.Explorer.Examples.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AgriSharp.IsoXml.Explorer.Core.Tests/AgriSharp.IsoXml.Explorer.Core.Tests.csproj" />
+    <Project Path="tests/AgriSharp.IsoXml.Explorer.SmokeTests/AgriSharp.IsoXml.Explorer.SmokeTests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/AgriSharp.IsoXml.Explorer.ExampleData/AgriSharp.IsoXml.Explorer.ExampleData.csproj" />

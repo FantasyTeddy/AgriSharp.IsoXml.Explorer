@@ -1,5 +1,5 @@
 using System.Text;
-using AgriSharp.IsoXml.Explorer.ExampleData;
+using AgriSharp.IsoXml.Explorer.Examples;
 using AgriSharp.IsoXml.Model;
 using AgriSharp.IsoXml.Storage;
 
@@ -138,7 +138,7 @@ public class TaskOverviewTests
     [Fact]
     public async Task Says_when_an_area_cannot_be_read_instead_of_showing_the_default()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
 
         var rows = TaskOverview.Fields(loaded.TaskDataSet, loaded.Diagnostics);
@@ -243,7 +243,7 @@ public class TaskOverviewTests
     [Fact]
     public async Task Says_when_a_reference_leads_nowhere()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
 
         var mowing = TaskOverview.Tasks(loaded.TaskDataSet)[1];

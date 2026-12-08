@@ -91,7 +91,7 @@ public class ElementTargetTests
 
     private static async Task<OpenedTaskData> OpenProblemsAsync()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         var outcome = await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken);
         return outcome.Opened!;
     }

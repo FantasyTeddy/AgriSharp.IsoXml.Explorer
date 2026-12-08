@@ -1,5 +1,6 @@
 using AgriSharp.IsoXml;
 using AgriSharp.IsoXml.Explorer.ExampleData;
+using AgriSharp.IsoXml.Explorer.Examples;
 
 // Writes the example task data sets and checks that the library reports exactly what each one is meant to show.
 // Usage: dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData [-- [<output folder>] [--large]]
@@ -14,15 +15,15 @@ Directory.CreateDirectory(output);
 var set = ExampleSet.Create();
 var saveOptions = new SaveOptions { Overwrite = true };
 (await set.SaveAsync(Path.Combine(output, "example"), saveOptions)).ThrowIfErrors();
-(await set.SaveAsync(Path.Combine(output, "example.zip"), saveOptions)).ThrowIfErrors();
+(await set.SaveAsync(Path.Combine(output, ExampleFiles.ExampleName), saveOptions)).ThrowIfErrors();
 
 var problems = 0;
 problems += await Checks.ExpectAsync("example", Path.Combine(output, "example"), []);
-problems += await Checks.ExpectAsync("example.zip", Path.Combine(output, "example.zip"), []);
+problems += await Checks.ExpectAsync(ExampleFiles.ExampleName, Path.Combine(output, ExampleFiles.ExampleName), []);
 
-var problemsPath = Path.Combine(output, "example-problems.zip");
-await ProblemsVariant.WriteAsync(set, problemsPath);
-problems += await Checks.ExpectAsync("example-problems.zip", problemsPath, ProblemsVariant.Expected);
+var problemsPath = Path.Combine(output, ExampleFiles.ProblemsName);
+await File.WriteAllBytesAsync(problemsPath, await ExampleFiles.ProblemsAsync());
+problems += await Checks.ExpectAsync(ExampleFiles.ProblemsName, problemsPath, ProblemsVariant.Expected);
 
 if (large)
 {

@@ -8,7 +8,8 @@ are read inside the browser tab and never uploaded.
 It is built on [AgriSharp.IsoXml](https://github.com/FantasyTeddy/AgriSharp.IsoXml), a .NET library for ISOXML,
 and runs as a Blazor WebAssembly app.
 
-This is an early version. It opens a TASKDATA zip file, a TASKDATA.XML file or an export folder, and shows:
+This is an early version. It opens a TASKDATA zip file, a TASKDATA.XML file or an export folder, or one of two made-up
+examples, and shows:
 
 - a summary: the ISOXML version, the data transfer origin, how many elements of each kind the data holds, and its
   files;
@@ -33,9 +34,21 @@ The app's logic lives in `src/AgriSharp.IsoXml.Explorer.Core`, without any user 
 dotnet test --project tests/AgriSharp.IsoXml.Explorer.Core.Tests
 ```
 
+A smoke test opens the published app in a headless Chromium. Publish first, install the browser once (with PowerShell
+7, `pwsh`; on Linux add `--with-deps` for the system libraries it needs), then run it:
+
+```shell
+dotnet publish src/AgriSharp.IsoXml.Explorer --configuration Release --output publish
+dotnet build tests/AgriSharp.IsoXml.Explorer.SmokeTests --configuration Release
+pwsh tests/AgriSharp.IsoXml.Explorer.SmokeTests/bin/Release/net11.0/playwright.ps1 install chromium
+dotnet test --project tests/AgriSharp.IsoXml.Explorer.SmokeTests --configuration Release
+```
+
 ## Example data
 
-To try the viewer without files of your own, create example task data. Run this in the repository's root folder:
+The viewer's start page offers the examples to try; they are built in the browser by
+`src/AgriSharp.IsoXml.Explorer.Examples`. To have them as files, e.g. for other tools, run this in the repository's
+root folder:
 
 ```shell
 dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData

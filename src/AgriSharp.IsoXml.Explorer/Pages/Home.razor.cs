@@ -59,6 +59,11 @@ public sealed partial class Home : IDisposable
 
     private void ShowElement(ElementTarget target) => _model?.Show(target);
 
+    private Task<bool> TryAsync(bool withProblems) =>
+        Session.OpenAsync(
+            Examples.ExampleFiles.Name(withProblems),
+            () => TaskDataOpener.OpenExampleAsync(withProblems));
+
     // Moves the focus to a panel's heading, as following a link to it would.
     private async Task GoToAsync(string headingId)
     {

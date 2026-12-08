@@ -1,4 +1,4 @@
-using AgriSharp.IsoXml.Explorer.ExampleData;
+using AgriSharp.IsoXml.Explorer.Examples;
 
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 
@@ -50,7 +50,7 @@ public class ModelTreeTests
     [Fact]
     public async Task Shows_what_the_file_has_but_the_standard_does_not_define()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
         var root = loaded.TaskDataSet.TaskData;
 
@@ -70,7 +70,7 @@ public class ModelTreeTests
     [Fact]
     public async Task Marks_values_the_diagnostics_report_as_missing_or_unreadable()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
         var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
         var root = loaded.TaskDataSet.TaskData;
 

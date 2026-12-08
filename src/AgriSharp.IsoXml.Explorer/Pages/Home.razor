@@ -29,6 +29,13 @@ else
             browser tab: nothing leaves your computer.
         </p>
         <FileOpener Large="true" />
+        <p class="try-example">
+            No file at hand?
+            <button type="button" class="link-button" @onclick="() => TryAsync(withProblems: false)">Try an example</button>
+            or
+            <button type="button" class="link-button" @onclick="() => TryAsync(withProblems: true)">try one with problems</button>.
+            Both are made up and built in this tab.
+        </p>
     </section>
 }
 

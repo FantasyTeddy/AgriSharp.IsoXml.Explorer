@@ -395,6 +395,11 @@ code {
     margin-top: var(--space-4);
 }
 
+.try-example {
+    margin-top: var(--space-5);
+    color: var(--text-muted);
+}
+
 /* --- Opened set --- */
 
 .set-header {

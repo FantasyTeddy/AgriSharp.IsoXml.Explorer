@@ -1,13 +1,14 @@
 using AgriSharp.IsoXml.Model;
 
-namespace AgriSharp.IsoXml.Explorer.ExampleData;
+namespace AgriSharp.IsoXml.Explorer.Examples;
 
 /// <summary>
 /// Builds the example task data set. Names, places and values are made up. Every element and attribute is defined by
 /// the ISO 11783-10 schema of version 4.3; the device and its DDIs are those of the library's device tree sample.
 /// </summary>
-internal static class ExampleSet
+public static class ExampleSet
 {
+    /// <summary>Builds the set, as version 4.3.</summary>
     public static TaskDataSet Create()
     {
         var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);

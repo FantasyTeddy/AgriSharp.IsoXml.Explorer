@@ -1,31 +1,14 @@
 using System.IO.Compression;
-using AgriSharp.IsoXml.Explorer.ExampleData;
+using AgriSharp.IsoXml.Explorer.Examples;
 
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 
 /// <summary>The example sets as the bytes of the files a user would choose.</summary>
-internal static class ExampleFiles
+internal static class TestFiles
 {
-    public static async Task<byte[]> ZipAsync()
-    {
-        using var zip = new MemoryStream();
-        (await ExampleSet.Create().SaveZipAsync(zip, cancellationToken: TestContext.Current.CancellationToken)).ThrowIfErrors();
-        return zip.ToArray();
-    }
+    public static Task<byte[]> ZipAsync() => ExampleFiles.ExampleAsync(TestContext.Current.CancellationToken);
 
-    public static async Task<byte[]> ProblemsZipAsync()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"explorer-tests-{Guid.NewGuid():N}.zip");
-        try
-        {
-            await ProblemsVariant.WriteAsync(ExampleSet.Create(), path);
-            return await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
+    public static Task<byte[]> ProblemsZipAsync() => ExampleFiles.ProblemsAsync(TestContext.Current.CancellationToken);
 
     /// <summary>The files of the example zip as a folder of this name would give them, with their relative paths.</summary>
     public static async Task<List<FolderFile>> FolderAsync(string folder)

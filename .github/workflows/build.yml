@@ -32,6 +32,12 @@ jobs:
       # Writes the example data and fails if the library no longer reports exactly what each set is meant to show.
       - run: dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData --configuration Release
 
+      # Opens the published app in a headless Chromium, the one the Playwright package is made for, before the site is
+      # prepared for its address on Pages.
+      - run: dotnet build tests/AgriSharp.IsoXml.Explorer.SmokeTests --configuration Release
+      - run: pwsh tests/AgriSharp.IsoXml.Explorer.SmokeTests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+      - run: dotnet test --project tests/AgriSharp.IsoXml.Explorer.SmokeTests --configuration Release --no-build
+
       - name: Prepare the site for GitHub Pages
         working-directory: publish/wwwroot
         env:

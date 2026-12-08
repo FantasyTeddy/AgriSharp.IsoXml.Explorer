@@ -9,7 +9,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task Opens_a_zip_file()
     {
-        var zip = await ExampleFiles.ZipAsync();
+        var zip = await TestFiles.ZipAsync();
 
         var outcome = await TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new NonSeekableStream(zip), Token);
 
@@ -22,10 +22,22 @@ public class TaskDataOpenerTests
     }
 
     [Fact]
+    public async Task Opens_the_examples_as_files()
+    {
+        var plain = await TaskDataOpener.OpenExampleAsync(withProblems: false, Token);
+        var problems = await TaskDataOpener.OpenExampleAsync(withProblems: true, Token);
+
+        Assert.Equal("example.zip", plain.Name);
+        Assert.Empty(Assert.IsType<OpenedTaskData>(plain.Opened).LoadDiagnostics);
+        Assert.Equal("example-problems.zip", problems.Name);
+        Assert.Equal(Examples.ProblemsVariant.Expected.Count, Assert.IsType<OpenedTaskData>(problems.Opened).LoadDiagnostics.Count);
+    }
+
+    [Fact]
     public async Task Files_of_a_zip_can_be_read_after_opening()
     {
         // The set reads a zip archive's other files on demand, from the copy of the browser's stream.
-        var set = ExampleData.ExampleSet.Create();
+        var set = Examples.ExampleSet.Create();
         set.Files.Set("TLG00001.BIN", [1, 2, 3]);
         using var saved = new MemoryStream();
         (await set.SaveZipAsync(saved, cancellationToken: Token)).ThrowIfErrors();
@@ -42,7 +54,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task Keeps_what_loading_reported()
     {
-        var zip = await ExampleFiles.ProblemsZipAsync();
+        var zip = await TestFiles.ProblemsZipAsync();
 
         var outcome = await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new NonSeekableStream(zip), Token);
 
@@ -73,7 +85,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task A_size_that_differs_from_the_content_does_no_harm()
     {
-        var zip = await ExampleFiles.ZipAsync();
+        var zip = await TestFiles.ZipAsync();
 
         var outcome = await TaskDataOpener.OpenFileAsync("example.zip", 10, new NonSeekableStream(zip), Token);
 
@@ -91,7 +103,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task Opens_a_folder_named_after_the_chosen_folder()
     {
-        var files = await ExampleFiles.FolderAsync("Export");
+        var files = await TestFiles.FolderAsync("Export");
 
         var outcome = await TaskDataOpener.OpenFolderAsync(files, Token);
 
@@ -104,7 +116,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task Opens_a_folder_whose_task_data_is_in_a_subfolder()
     {
-        var files = await ExampleFiles.FolderAsync("Export/TASKDATA");
+        var files = await TestFiles.FolderAsync("Export/TASKDATA");
 
         var outcome = await TaskDataOpener.OpenFolderAsync(files, Token);
 
@@ -115,8 +127,8 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task A_subfolder_next_to_the_task_data_is_reported_by_the_library()
     {
-        var files = await ExampleFiles.FolderAsync("Export");
-        files.Add(ExampleFiles.Entry("Export/Backup/notes.txt", [1]));
+        var files = await TestFiles.FolderAsync("Export");
+        files.Add(TestFiles.Entry("Export/Backup/notes.txt", [1]));
 
         var outcome = await TaskDataOpener.OpenFolderAsync(files, Token);
 
@@ -127,7 +139,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task A_folder_without_task_data_is_reported()
     {
-        var outcome = await TaskDataOpener.OpenFolderAsync([ExampleFiles.Entry("Photos/field.jpg", [1, 2, 3])], Token);
+        var outcome = await TaskDataOpener.OpenFolderAsync([TestFiles.Entry("Photos/field.jpg", [1, 2, 3])], Token);
 
         Assert.Equal("Photos", outcome.Name);
         Assert.Contains("TASKDATA.XML", outcome.Error, StringComparison.Ordinal);
@@ -136,7 +148,7 @@ public class TaskDataOpenerTests
     [Fact]
     public async Task A_folder_given_without_its_paths_is_opened_by_file_names()
     {
-        var files = (await ExampleFiles.FolderAsync("Export")).Select(f => f with { RelativePath = f.RelativePath.Split('/')[^1] }).ToList();
+        var files = (await TestFiles.FolderAsync("Export")).Select(f => f with { RelativePath = f.RelativePath.Split('/')[^1] }).ToList();
 
         var outcome = await TaskDataOpener.OpenFolderAsync(files, Token);
 

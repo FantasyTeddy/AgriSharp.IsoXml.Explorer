@@ -11,8 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AgriSharp.IsoXml.Explorer.Core\AgriSharp.IsoXml.Explorer.Core.csproj" />
-    <!-- The example sets, built the same way as the files the generator writes. -->
-    <ProjectReference Include="..\..\tools\AgriSharp.IsoXml.Explorer.ExampleData\AgriSharp.IsoXml.Explorer.ExampleData.csproj" />
+    <!-- The example sets, as the app offers them and the generator writes them. -->
+    <ProjectReference Include="..\..\src\AgriSharp.IsoXml.Explorer.Examples\AgriSharp.IsoXml.Explorer.Examples.csproj" />
   </ItemGroup>
 
   <ItemGroup>

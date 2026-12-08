@@ -5,7 +5,7 @@ public class TaskDataSummaryTests
     [Fact]
     public async Task Summarizes_the_example_set()
     {
-        var zip = await ExampleFiles.ZipAsync();
+        var zip = await TestFiles.ZipAsync();
         var opened = (await TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken)).Opened!;
 
         var summary = TaskDataSummary.Create(opened.Set);

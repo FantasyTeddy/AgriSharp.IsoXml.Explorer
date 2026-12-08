@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The example task data, built with the library: the app offers it to try, the generator writes it to files, and
+       the tests open it. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AgriSharp.IsoXml" />
+  </ItemGroup>
+
+</Project>
