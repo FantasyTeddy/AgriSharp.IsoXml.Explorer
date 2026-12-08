@@ -1,0 +1,297 @@
+using System.Globalization;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>A kind of element the model tree shows, with the elements of that kind in the set.</summary>
+/// <param name="Code">The element code, e.g. <c>TSK</c>.</param>
+/// <param name="Name">The plural name, e.g. "Tasks".</param>
+/// <param name="Elements">The elements, in the order of the model.</param>
+public sealed record ModelGroup(string Code, string Name, IReadOnlyList<IsoElement> Elements);
+
+/// <summary>A value of an element.</summary>
+/// <param name="Name">The library's property name, e.g. <c>LastName</c>.</param>
+/// <param name="Value">The value as text.</param>
+/// <param name="Target">For a reference to an element the tree shows: that element.</param>
+public sealed record ModelField(string Name, string Value, IsoElement? Target = null);
+
+/// <summary>A list of child elements, counted.</summary>
+/// <param name="Name">The library's property name, e.g. <c>TreatmentZones</c>.</param>
+/// <param name="Code">The element code of the children, e.g. <c>TZN</c>.</param>
+/// <param name="Count">How many there are.</param>
+public sealed record ModelChildren(string Name, string Code, int Count);
+
+/// <summary>What the model tree shows of one element.</summary>
+/// <param name="Code">The element code.</param>
+/// <param name="Title">The ID and name, as in the list of elements.</param>
+/// <param name="File">The external file the element is saved in, e.g. <c>PFD00001</c>, or <see langword="null"/>.</param>
+/// <param name="Fields">The values that are present, in the order of the standard's attributes.</param>
+/// <param name="Children">The child lists that are not empty.</param>
+/// <param name="UnknownAttributes">Attributes the standard does not define, as read.</param>
+/// <param name="UnknownElements">Child elements the standard does not define, as XML.</param>
+public sealed record ModelDetails(
+    string Code,
+    string Title,
+    string? File,
+    IReadOnlyList<ModelField> Fields,
+    IReadOnlyList<ModelChildren> Children,
+    IReadOnlyList<KeyValuePair<string, string>> UnknownAttributes,
+    IReadOnlyList<string> UnknownElements);
+
+/// <summary>
+/// The typed view of the main elements: customers, farms, partfields, tasks, devices, products and workers. The library
+/// has no generic way to walk its model, so each kind is written out here.
+/// </summary>
+public static class ModelTree
+{
+    /// <summary>The groups of the set, in a fixed order, including empty ones.</summary>
+    public static IReadOnlyList<ModelGroup> Groups(TaskDataSet set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var root = set.TaskData;
+        return
+        [
+            new("CTR", "Customers", [.. root.Customers]),
+            new("FRM", "Farms", [.. root.Farms]),
+            new("PFD", "Partfields", [.. root.Partfields]),
+            new("TSK", "Tasks", [.. root.Tasks]),
+            new("DVC", "Devices", [.. root.Devices]),
+            new("PDT", "Products", [.. root.Products]),
+            new("WKR", "Workers", [.. root.Workers]),
+        ];
+    }
+
+    /// <summary>Whether the tree shows this element, i.e. it is one of the main kinds.</summary>
+    public static bool Shows(IsoElement element) =>
+        element is IsoCustomer or IsoFarm or IsoPartfield or IsoTask or IsoDevice or IsoProduct or IsoWorker;
+
+    /// <summary>The element code of an element the tree shows, e.g. <c>TSK</c>.</summary>
+    public static string Code(IsoElement element) => element switch
+    {
+        IsoCustomer => "CTR",
+        IsoFarm => "FRM",
+        IsoPartfield => "PFD",
+        IsoTask => "TSK",
+        IsoDevice => "DVC",
+        IsoProduct => "PDT",
+        IsoWorker => "WKR",
+        _ => throw new ArgumentException("The model tree does not show this kind of element.", nameof(element)),
+    };
+
+    /// <summary>The ID and the name, e.g. "TSK1 · Spring fertilizing".</summary>
+    public static string Title(IsoElement element)
+    {
+        var id = (element as IIsoIdentifiable)?.Id?.ToString() ?? "(no ID)";
+        var name = element switch
+        {
+            IsoCustomer c => Name(c.FirstName, c.LastName),
+            IsoFarm f => f.Designator,
+            IsoPartfield p => p.Designator,
+            IsoTask t => t.Designator,
+            IsoDevice d => d.Designator,
+            IsoProduct p => p.Designator,
+            IsoWorker w => Name(w.FirstName, w.LastName),
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(name) ? id : $"{id} · {name}";
+    }
+
+    /// <summary>What the tree shows of an element.</summary>
+    /// <param name="set">The set the element belongs to.</param>
+    /// <param name="element">An element the tree shows (see <see cref="Shows"/>).</param>
+    public static ModelDetails Details(TaskDataSet set, IsoElement element)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(element);
+        var fields = new Fields();
+        var children = new List<ModelChildren>();
+        void Count(string name, string code, int count)
+        {
+            if (count > 0)
+            {
+                children.Add(new(name, code, count));
+            }
+        }
+
+        switch (element)
+        {
+            case IsoCustomer c:
+                fields.Add(nameof(c.Id), c.Id);
+                fields.Add(nameof(c.LastName), c.LastName);
+                fields.Add(nameof(c.FirstName), c.FirstName);
+                fields.Add(nameof(c.Street), c.Street);
+                fields.Add(nameof(c.POBox), c.POBox);
+                fields.Add(nameof(c.PostalCode), c.PostalCode);
+                fields.Add(nameof(c.City), c.City);
+                fields.Add(nameof(c.State), c.State);
+                fields.Add(nameof(c.Country), c.Country);
+                fields.Add(nameof(c.Phone), c.Phone);
+                fields.Add(nameof(c.Mobile), c.Mobile);
+                fields.Add(nameof(c.Fax), c.Fax);
+                fields.Add(nameof(c.EMail), c.EMail);
+                break;
+
+            case IsoFarm f:
+                fields.Add(nameof(f.Id), f.Id);
+                fields.Add(nameof(f.Designator), f.Designator);
+                fields.Add(nameof(f.Street), f.Street);
+                fields.Add(nameof(f.POBox), f.POBox);
+                fields.Add(nameof(f.PostalCode), f.PostalCode);
+                fields.Add(nameof(f.City), f.City);
+                fields.Add(nameof(f.State), f.State);
+                fields.Add(nameof(f.Country), f.Country);
+                fields.Add(nameof(f.Customer), f.Customer);
+                break;
+
+            case IsoPartfield p:
+                fields.Add(nameof(p.Id), p.Id);
+                fields.Add(nameof(p.Code), p.Code);
+                fields.Add(nameof(p.Designator), p.Designator);
+                fields.Add(nameof(p.Area), Number<uint>(p.Area));
+                fields.Add(nameof(p.Customer), p.Customer);
+                fields.Add(nameof(p.Farm), p.Farm);
+                fields.Add(nameof(p.CropType), p.CropType);
+                fields.Add(nameof(p.CropVariety), p.CropVariety);
+                fields.Add(nameof(p.Field), p.Field);
+                Count(nameof(p.Polygons), "PLN", p.Polygons.Count);
+                Count(nameof(p.LineStrings), "LSG", p.LineStrings.Count);
+                Count(nameof(p.Points), "PNT", p.Points.Count);
+                Count(nameof(p.GuidanceGroups), "GGP", p.GuidanceGroups.Count);
+                break;
+
+            case IsoTask t:
+                fields.Add(nameof(t.Id), t.Id);
+                fields.Add(nameof(t.Designator), t.Designator);
+                fields.Add(nameof(t.Customer), t.Customer);
+                fields.Add(nameof(t.Farm), t.Farm);
+                fields.Add(nameof(t.Partfield), t.Partfield);
+                fields.Add(nameof(t.ResponsibleWorker), t.ResponsibleWorker);
+                fields.Add(nameof(t.Status), EnumText(t.Status));
+                fields.Add(nameof(t.DefaultTreatmentZoneCode), Number(t.DefaultTreatmentZoneCode));
+                fields.Add(nameof(t.PositionLostTreatmentZoneCode), Number(t.PositionLostTreatmentZoneCode));
+                fields.Add(nameof(t.OutOfFieldTreatmentZoneCode), Number(t.OutOfFieldTreatmentZoneCode));
+                Count(nameof(t.TreatmentZones), "TZN", t.TreatmentZones.Count);
+                Count(nameof(t.Times), "TIM", t.Times.Count);
+                Count(nameof(t.OperationTechniquePractices), "OTP", t.OperationTechniquePractices.Count);
+                Count(nameof(t.WorkerAllocations), "WAN", t.WorkerAllocations.Count);
+                Count(nameof(t.DeviceAllocations), "DAN", t.DeviceAllocations.Count);
+                Count(nameof(t.Connections), "CNN", t.Connections.Count);
+                Count(nameof(t.ProductAllocations), "PAN", t.ProductAllocations.Count);
+                Count(nameof(t.DataLogTriggers), "DLT", t.DataLogTriggers.Count);
+                Count(nameof(t.CommentAllocations), "CAN", t.CommentAllocations.Count);
+                Count(nameof(t.TimeLogs), "TLG", t.TimeLogs.Count);
+                Count(nameof(t.Grids), "GRD", t.Grids.Count);
+                Count(nameof(t.ControlAssignments), "CAT", t.ControlAssignments.Count);
+                Count(nameof(t.GuidanceAllocations), "GAN", t.GuidanceAllocations.Count);
+                break;
+
+            case IsoDevice d:
+                fields.Add(nameof(d.Id), d.Id);
+                fields.Add(nameof(d.Designator), d.Designator);
+                fields.Add(nameof(d.SoftwareVersion), d.SoftwareVersion);
+                fields.Add(nameof(d.ClientName), d.ClientName.ToString());
+                fields.Add(nameof(d.SerialNumber), d.SerialNumber);
+                fields.Add(nameof(d.StructureLabel), d.StructureLabel.ToString());
+                fields.Add(nameof(d.LocalizationLabel), d.LocalizationLabel.ToString());
+                Count(nameof(d.Elements), "DET", d.Elements.Count);
+                Count(nameof(d.Properties), "DPT", d.Properties.Count);
+                Count(nameof(d.ProcessData), "DPD", d.ProcessData.Count);
+                Count(nameof(d.ValuePresentations), "DVP", d.ValuePresentations.Count);
+                break;
+
+            case IsoProduct p:
+                fields.Add(nameof(p.Id), p.Id);
+                fields.Add(nameof(p.Designator), p.Designator);
+                fields.Add(nameof(p.ProductGroup), p.ProductGroup);
+                fields.Add(nameof(p.ValuePresentation), p.ValuePresentation);
+                fields.Add(nameof(p.QuantityDdi), p.QuantityDdi?.ToString());
+                fields.Add(nameof(p.Type), p.Type is { } type ? EnumText(type) : null);
+                fields.Add(nameof(p.MixtureRecipeQuantity), Number(p.MixtureRecipeQuantity));
+                fields.Add(nameof(p.DensityMassPerVolume), Number(p.DensityMassPerVolume));
+                fields.Add(nameof(p.DensityMassPerCount), Number(p.DensityMassPerCount));
+                fields.Add(nameof(p.DensityVolumePerCount), Number(p.DensityVolumePerCount));
+                Count(nameof(p.ProductRelations), "PRN", p.ProductRelations.Count);
+                break;
+
+            case IsoWorker w:
+                fields.Add(nameof(w.Id), w.Id);
+                fields.Add(nameof(w.LastName), w.LastName);
+                fields.Add(nameof(w.FirstName), w.FirstName);
+                fields.Add(nameof(w.Street), w.Street);
+                fields.Add(nameof(w.POBox), w.POBox);
+                fields.Add(nameof(w.PostalCode), w.PostalCode);
+                fields.Add(nameof(w.City), w.City);
+                fields.Add(nameof(w.State), w.State);
+                fields.Add(nameof(w.Country), w.Country);
+                fields.Add(nameof(w.Phone), w.Phone);
+                fields.Add(nameof(w.Mobile), w.Mobile);
+                fields.Add(nameof(w.LicenseNumber), w.LicenseNumber);
+                fields.Add(nameof(w.EMail), w.EMail);
+                break;
+
+            default:
+                throw new ArgumentException("The model tree does not show this kind of element.", nameof(element));
+        }
+
+        var unknownAttributes = element.GetUnknownAttributes()
+            .Select(a => new KeyValuePair<string, string>(a.Key.ToString(), a.Value))
+            .ToList();
+        var unknownElements = element.GetUnknownElements().Select(e => e.ToString()).ToList();
+        return new ModelDetails(
+            Code(element), Title(element), set.GetExternalFile(element), fields.List, children, unknownAttributes, unknownElements);
+    }
+
+    private static string? Name(string? first, string? last) =>
+        string.Join(" ", new[] { first, last }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private static string? Number<T>(T? value)
+        where T : struct, IFormattable =>
+        value?.ToString(null, CultureInfo.InvariantCulture);
+
+    // A value the standard does not define is kept as a number (reported as ISOX1002).
+    private static string EnumText<T>(T value)
+        where T : struct, Enum =>
+        Enum.IsDefined(value) ? value.ToString() : $"{Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)} (not defined by the standard)";
+
+    private sealed class Fields
+    {
+        public List<ModelField> List { get; } = [];
+
+        public void Add(string name, string? value)
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            // E.g. a required text without a value, which is read as empty (reported as ISOX1005).
+            List.Add(new ModelField(name, value.Length == 0 ? "(empty)" : value));
+        }
+
+        public void Add(string name, IsoId? id)
+        {
+            if (id is { } value)
+            {
+                List.Add(new ModelField(name, value.ToString()));
+            }
+        }
+
+        public void Add<T>(string name, Ref<T>? reference)
+            where T : IsoElement
+        {
+            if (reference is null)
+            {
+                return;
+            }
+
+            if (reference.Target is { } target)
+            {
+                List.Add(new ModelField(name, reference.ToString(), Shows(target) ? target : null));
+            }
+            else
+            {
+                List.Add(new ModelField(name, $"{reference} (not found)"));
+            }
+        }
+    }
+}

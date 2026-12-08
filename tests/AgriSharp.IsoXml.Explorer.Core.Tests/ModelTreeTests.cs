@@ -1,0 +1,78 @@
+using AgriSharp.IsoXml.Explorer.ExampleData;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class ModelTreeTests
+{
+    [Fact]
+    public void Lists_the_main_elements_by_kind()
+    {
+        var groups = ModelTree.Groups(ExampleSet.Create());
+
+        Assert.Equal(["CTR", "FRM", "PFD", "TSK", "DVC", "PDT", "WKR"], groups.Select(g => g.Code));
+        Assert.Equal([2, 2, 3, 3, 1, 2, 2], groups.Select(g => g.Elements.Count));
+        Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[3].Elements[0]));
+        Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[0].Elements[0]));
+    }
+
+    [Fact]
+    public void Shows_values_references_and_child_counts()
+    {
+        var set = ExampleSet.Create();
+        var task = set.TaskData.Tasks[0];
+
+        var details = ModelTree.Details(set, task);
+
+        Assert.Equal("TSK", details.Code);
+        Assert.Null(details.File);
+        Assert.Contains(new ModelField("Status", "Planned"), details.Fields);
+        var customer = Assert.Single(details.Fields, f => f.Name == "Customer");
+        Assert.Equal("CTR1", customer.Value);
+        Assert.Same(set.TaskData.Customers[0], customer.Target);
+        Assert.Equal(
+            [new("TreatmentZones", "TZN", 1), new("Times", "TIM", 1), new("WorkerAllocations", "WAN", 1), new("DeviceAllocations", "DAN", 1)],
+            details.Children);
+        Assert.Empty(details.UnknownAttributes);
+    }
+
+    [Fact]
+    public void Names_the_external_file_and_leaves_out_values_that_are_not_set()
+    {
+        var set = ExampleSet.Create();
+
+        var details = ModelTree.Details(set, set.TaskData.Partfields[1]);
+
+        Assert.Equal("PFD00001", details.File);
+        Assert.Equal(["Id", "Designator", "Area", "Customer", "Farm"], details.Fields.Select(f => f.Name));
+        Assert.Contains(new ModelField("Area", "82500"), details.Fields);
+    }
+
+    [Fact]
+    public async Task Shows_what_the_file_has_but_the_standard_does_not_define()
+    {
+        var zip = await ExampleFiles.ProblemsZipAsync();
+        var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
+        var root = loaded.TaskDataSet.TaskData;
+
+        var task = ModelTree.Details(loaded.TaskDataSet, root.Tasks[0]);
+        var customer = ModelTree.Details(loaded.TaskDataSet, root.Customers[0]);
+        var template = ModelTree.Details(loaded.TaskDataSet, root.Tasks[2]);
+        var brook = ModelTree.Details(loaded.TaskDataSet, root.Customers[1]);
+        var mowing = ModelTree.Details(loaded.TaskDataSet, root.Tasks[1]);
+
+        Assert.Equal([new("PExample", "content the standard does not define")], task.UnknownAttributes);
+        Assert.Equal("<PEX A=\"1\" />", Assert.Single(customer.UnknownElements));
+        Assert.Contains(new ModelField("Status", "9 (not defined by the standard)"), template.Fields);
+        Assert.Contains(new ModelField("LastName", "(empty)"), brook.Fields);
+        Assert.Contains(new ModelField("Partfield", "PFD9 (not found)"), mowing.Fields);
+    }
+
+    [Fact]
+    public void Refuses_an_element_it_does_not_show()
+    {
+        var set = ExampleSet.Create();
+
+        Assert.False(ModelTree.Shows(set.TaskData.CropTypes[0]));
+        Assert.Throws<ArgumentException>(() => ModelTree.Details(set, set.TaskData.CropTypes[0]));
+    }
+}

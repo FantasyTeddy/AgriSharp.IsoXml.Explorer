@@ -1,0 +1,109 @@
+<section class="panel model" aria-labelledby="model-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="model-heading">Elements</h2>
+            <p class="muted">Customers, farms, partfields, tasks, devices, products and workers. Choose one to see its values.</p>
+        </div>
+    </div>
+
+    <div class="model-layout">
+        <nav class="model-list" aria-label="Elements by kind">
+            @foreach (var group in _groups)
+            {
+                <h3 class="model-group">
+                    @group.Name <span class="model-code">@group.Code</span>
+                    <span class="model-count">@group.Elements.Count</span>
+                </h3>
+                @if (group.Elements.Count == 0)
+                {
+                    <p class="model-none">None</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var element in group.Elements)
+                        {
+                            <li>
+                                <button type="button" class="model-item" aria-current="@(ReferenceEquals(element, _target?.Element) ? "true" : null)"
+                                        @onclick="() => Select(new ElementTarget(element, null), focus: false)">
+                                    @ModelTree.Title(element)
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </nav>
+
+        <div class="model-details">
+            @if (_details is not { } details)
+            {
+                <p class="muted">Choose an element to see its values.</p>
+            }
+            else
+            {
+                <h3 tabindex="-1" @ref="_detailsHeading">@details.Title</h3>
+                <p class="muted">
+                    <span class="model-code">@details.Code</span>
+                    in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")
+                </p>
+                @if (_target?.Within is { } within)
+                {
+                    <p class="message message-info">The diagnostic is about its child element <code>@within</code>.</p>
+                }
+
+                <dl class="model-fields">
+                    @foreach (var field in details.Fields)
+                    {
+                        <dt>@field.Name</dt>
+                        <dd>
+                            @if (field.Target is { } target)
+                            {
+                                <button type="button" class="link-button" @onclick="() => Select(new ElementTarget(target, null), focus: true)">
+                                    @ModelTree.Title(target)
+                                </button>
+                            }
+                            else
+                            {
+                                @field.Value
+                            }
+                        </dd>
+                    }
+                </dl>
+
+                @if (details.Children.Count > 0)
+                {
+                    <h4>Child elements</h4>
+                    <dl class="model-fields">
+                        @foreach (var children in details.Children)
+                        {
+                            <dt>@children.Name <span class="model-code">@children.Code</span></dt>
+                            <dd>@children.Count</dd>
+                        }
+                    </dl>
+                }
+
+                @if (details.UnknownAttributes.Count > 0 || details.UnknownElements.Count > 0)
+                {
+                    <h4>Not defined by the standard</h4>
+                    <p class="hint">Kept as read, e.g. a manufacturer's own content.</p>
+                    @if (details.UnknownAttributes.Count > 0)
+                    {
+                        <dl class="model-fields">
+                            @foreach (var unknown in details.UnknownAttributes)
+                            {
+                                <dt><code>@unknown.Key</code></dt>
+                                <dd>@unknown.Value</dd>
+                            }
+                        </dl>
+                    }
+
+                    @foreach (var xml in details.UnknownElements)
+                    {
+                        <pre class="model-xml"><code>@xml</code></pre>
+                    }
+                }
+            }
+        </div>
+    </div>
+</section>

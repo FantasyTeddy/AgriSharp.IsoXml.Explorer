@@ -10,7 +10,10 @@ namespace AgriSharp.IsoXml.Explorer.ExampleData;
 /// </summary>
 internal static class ProblemsVariant
 {
-    /// <summary>The diagnostics loading the variant reports: code and element path below the root, one per change.</summary>
+    /// <summary>
+    /// The diagnostics loading the variant reports, one per change: code and element path, below the root of TASKDATA.XML
+    /// or from the root of an external file (XFC).
+    /// </summary>
     public static IReadOnlyList<(string Code, string Element)> Expected { get; } =
     [
         ("ISOX2001", "TSK[1]"), // the mowing task refers to a partfield that does not exist
@@ -21,9 +24,12 @@ internal static class ProblemsVariant
         ("ISOX2006", "TSK[0]"), // the fertilizing task refers to farm "FRM01", which matches FRM1 only as a number
         ("ISOX1003", "TSK[0]"), // the fertilizing task has an attribute the standard does not define
         ("ISOX1004", "CTR[0]"), // the first customer has a child element the standard does not define
+        ("ISOX1005", "TSK[0]/TZN[0]/PDV[0]"), // the fertilizing task's rate has no value, which is required
+        ("ISOX1011", "XFC/PFD[2]"), // the meadow's designator, in the external file, is longer than 32 characters
     ];
 
     private const string TaskDataFile = "TASKDATA.XML";
+    private const string PartfieldFile = "PFD00001.XML";
 
     public static async Task WriteAsync(TaskDataSet set, string path)
     {
@@ -41,10 +47,18 @@ internal static class ProblemsVariant
             var copy = target.CreateEntry("TASKDATA/" + entry.FullName);
             await using var input = await entry.OpenAsync();
             await using var output = await copy.OpenAsync();
-            if (entry.FullName == TaskDataFile)
+            if (entry.FullName is TaskDataFile or PartfieldFile)
             {
                 var document = await XDocument.LoadAsync(input, default, CancellationToken.None);
-                Change(document.Root!);
+                if (entry.FullName == TaskDataFile)
+                {
+                    Change(document.Root!);
+                }
+                else
+                {
+                    ChangePartfields(document.Root!);
+                }
+
                 await document.SaveAsync(output, default, CancellationToken.None);
             }
             else
@@ -65,7 +79,11 @@ internal static class ProblemsVariant
         fertilizing.SetAttributeValue("D", "FRM01");
         fertilizing.SetAttributeValue("PExample", "content the standard does not define");
         Find(root, "CTR", "CTR1").Add(new XElement("PEX", new XAttribute("A", "1")));
+        fertilizing.Element("TZN")!.Element("PDV")!.SetAttributeValue("B", null);
     }
+
+    private static void ChangePartfields(XElement root) =>
+        Find(root, "PFD", "PFD3").SetAttributeValue("C", "Meadow with a designator that is far too long");
 
     private static XElement Find(XElement root, string code, string id) =>
         root.Elements(code).Single(e => (string?)e.Attribute("A") == id);

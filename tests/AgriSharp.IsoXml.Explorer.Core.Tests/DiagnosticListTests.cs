@@ -15,9 +15,9 @@ public class DiagnosticListTests
 
         var entries = DiagnosticList.Create(opened.LoadDiagnostics, validation);
 
-        // Validation repeats 6 of the 8 load diagnostics; the two about preserved unknown content come from loading.
-        Assert.Equal(8, entries.Count);
-        Assert.Equal(6, entries.Count(e => e.Origin == DiagnosticOrigin.Validation));
+        // Validation repeats 8 of the 10 load diagnostics; the two about preserved unknown content come from loading.
+        Assert.Equal(10, entries.Count);
+        Assert.Equal(8, entries.Count(e => e.Origin == DiagnosticOrigin.Validation));
         Assert.Equal(
             ["ISOX1003", "ISOX1004"],
             entries.Where(e => e.Origin == DiagnosticOrigin.Loading).Select(e => e.Diagnostic.Code).Order(StringComparer.Ordinal));

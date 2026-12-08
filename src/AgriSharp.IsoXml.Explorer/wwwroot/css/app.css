@@ -794,3 +794,181 @@ tbody tr:nth-child(even) {
 .loading-progress-text::after {
     content: var(--blazor-load-percentage-text, "Loading");
 }
+
+/* A button that reads as a link: it acts on the page instead of leaving it. */
+.link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+}
+
+.link-button:hover {
+    color: var(--accent-hover);
+}
+
+.message-info {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+/* Elements: the list by kind beside the values of the chosen element. */
+.model-layout {
+    display: grid;
+    grid-template-columns: minmax(14rem, 20rem) 1fr;
+    gap: var(--space-5);
+    align-items: start;
+}
+
+@media (max-width: 48rem) {
+    .model-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* A long list scrolls on its own, so that the values stay near it, also below it in one column. */
+.model-list {
+    max-height: min(36rem, 50vh);
+    overflow-y: auto;
+    padding-right: var(--space-2);
+}
+
+.model-list ul {
+    list-style: none;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+}
+
+.model-group {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 var(--space-1);
+    font-size: var(--text-sm);
+}
+
+.model-group:first-child {
+    margin-top: 0;
+}
+
+.model-count {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+
+.model-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.model-none {
+    margin: 0 0 var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.model-item {
+    display: block;
+    width: 100%;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.model-item:hover {
+    background: var(--surface-sunken);
+}
+
+.model-item[aria-current="true"] {
+    border-left-color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 600;
+}
+
+@media (forced-colors: active) {
+    .model-item[aria-current="true"] {
+        border-left-color: Highlight;
+    }
+}
+
+.model-details {
+    min-width: 0;
+}
+
+.model-details h3 {
+    margin: 0;
+    font-size: var(--text-lg);
+    overflow-wrap: anywhere;
+}
+
+.model-details > .muted {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-sm);
+}
+
+.model-details h4 {
+    margin: var(--space-5) 0 var(--space-2);
+    font-size: var(--text-md);
+}
+
+.model-fields {
+    display: grid;
+    grid-template-columns: minmax(8rem, max-content) 1fr;
+    gap: var(--space-1) var(--space-4);
+    margin: var(--space-4) 0 0;
+}
+
+.model-fields dt {
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+.model-fields dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.model-details h4 + .model-fields,
+.model-details .hint + .model-fields {
+    margin-top: 0;
+}
+
+@media (max-width: 30rem) {
+    .model-fields {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .model-fields dd {
+        margin-bottom: var(--space-2);
+    }
+}
+
+.model-xml {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    overflow-x: auto;
+    font-size: var(--text-sm);
+}

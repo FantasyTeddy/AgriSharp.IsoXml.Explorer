@@ -1,3 +1,4 @@
+using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
 using Microsoft.AspNetCore.Components;
 
@@ -7,6 +8,7 @@ public sealed partial class Home : IDisposable
 {
     private (OpenedTaskData Set, TaskDataSummary Summary)? _summary;
     private ElementReference _setHeading;
+    private ModelView? _model;
     private bool _wasOpen;
 
     [Inject]
@@ -44,6 +46,8 @@ public sealed partial class Home : IDisposable
 
         return _summary.Value.Summary;
     }
+
+    private void ShowElement(ElementTarget target) => _model?.Show(target);
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 }

@@ -119,6 +119,12 @@ internal static class ExampleSet
             Partfield = north,
             ResponsibleWorker = taylor,
         };
+        // One treatment zone with the rate in the sprayer's DDI 1 (volume per area, mm³/m²): 200 l/ha.
+        fertilizing.DefaultTreatmentZoneCode = 1;
+        var zone = new IsoTreatmentZone { Code = 1, Designator = "Standard rate" };
+        zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 20_000, Product = nitrogen });
+        fertilizing.TreatmentZones.Add(zone);
+        fertilizing.Times.Add(new IsoTime { Start = new DateTimeOffset(2027, 3, 15, 8, 0, 0, TimeSpan.FromHours(1)), Type = IsoTimeType.Planned });
         fertilizing.WorkerAllocations.Add(new IsoWorkerAllocation { Worker = taylor });
         fertilizing.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = sprayer.ClientName, Device = sprayer });
         var mowing = new IsoTask

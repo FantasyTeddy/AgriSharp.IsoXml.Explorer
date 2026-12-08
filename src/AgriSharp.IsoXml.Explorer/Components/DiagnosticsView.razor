@@ -72,6 +72,10 @@
                             {
                                 <span>@where</span>
                             }
+                            @if (Set.Locator.Locate(diagnostic) is { } target)
+                            {
+                                <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
+                            }
                             @if (Set.ValidatedAt is not null && entry.Origin == DiagnosticOrigin.Loading)
                             {
                                 <span class="tag">From loading</span>
@@ -90,6 +94,10 @@
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called with the element a diagnostic is about, when the user asks to see it.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
 
     protected override void OnInitialized() => Session.Changed += OnChanged;
 
