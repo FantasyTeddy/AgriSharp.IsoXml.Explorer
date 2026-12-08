@@ -1,5 +1,5 @@
-/* ISOXML Explorer: plain CSS on native HTML. Every colour, size and spacing comes from the tokens below, defined once
-   for the light and once for the dark colour scheme; the scheme follows the system setting. */
+/* ISOXML Explorer: plain CSS on native HTML. Every colour, size and spacing comes from the tokens below. Each colour
+   is given for the light and the dark scheme together; which one applies follows color-scheme. */
 
 :root {
     color-scheme: light dark;
@@ -24,50 +24,37 @@
     --radius-sm: 0.25rem;
     --content-width: 72rem;
 
-    --bg: #f6f7f5;
-    --surface: #ffffff;
-    --surface-sunken: #eef1ec;
-    /* Lines between content; controls use the stronger border, 3:1 against their background (WCAG 1.4.11). */
-    --border: #d5dbd2;
-    --control-border: #7d887f;
-    --text: #1d2420;
-    --text-muted: #56615a;
-    --accent: #1f6f4a;
-    --accent-hover: #185a3c;
-    --accent-text: #ffffff;
-    --accent-soft: #e3f1e8;
-    --focus: #2f6fdb;
-    --error: #b3261e;
-    --error-soft: #fcebea;
-    --warning: #8a5300;
-    --warning-soft: #fdf1dc;
-    --ok: #1f6f4a;
-    --ok-soft: #e3f1e8;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.08);
+    /* Colours: light-dark(light, dark). Lines between content use --border; controls use --control-border, 3:1
+       against their background (WCAG 1.4.11). */
+    --bg: light-dark(#f6f7f5, #121614);
+    --surface: light-dark(#ffffff, #1a201c);
+    --surface-sunken: light-dark(#eef1ec, #151a17);
+    --border: light-dark(#d5dbd2, #313a34);
+    --control-border: light-dark(#7d887f, #6b776f);
+    --text: light-dark(#1d2420, #e4e9e5);
+    --text-muted: light-dark(#56615a, #a3aea7);
+    --accent: light-dark(#1f6f4a, #5fc993);
+    --accent-hover: light-dark(#185a3c, #7ad6a6);
+    --accent-text: light-dark(#ffffff, #0d1a12);
+    --accent-soft: light-dark(#e3f1e8, #1d3428);
+    --focus: light-dark(#2f6fdb, #7aa7ff);
+    --error: light-dark(#b3261e, #ff8f86);
+    --error-soft: light-dark(#fcebea, #3a1f1d);
+    --warning: light-dark(#8a5300, #f2c063);
+    --warning-soft: light-dark(#fdf1dc, #362a14);
+    --ok: light-dark(#1f6f4a, #5fc993);
+    --ok-soft: light-dark(#e3f1e8, #1d3428);
+    --shadow-color: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4));
+    --shadow: 0 1px 2px var(--shadow-color), 0 1px 3px var(--shadow-color);
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #121614;
-        --surface: #1a201c;
-        --surface-sunken: #151a17;
-        --border: #313a34;
-        --control-border: #6b776f;
-        --text: #e4e9e5;
-        --text-muted: #a3aea7;
-        --accent: #5fc993;
-        --accent-hover: #7ad6a6;
-        --accent-text: #0d1a12;
-        --accent-soft: #1d3428;
-        --focus: #7aa7ff;
-        --error: #ff8f86;
-        --error-soft: #3a1f1d;
-        --warning: #f2c063;
-        --warning-soft: #362a14;
-        --ok: #5fc993;
-        --ok-soft: #1d3428;
-        --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-    }
+/* The colour scheme follows the system unless the user chose one; the choice is set on <html> by the page. */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 
 /* --- Base --- */
@@ -198,8 +185,70 @@ code {
 }
 
 .tagline {
+    order: 2;
     color: var(--text-muted);
     font-size: var(--text-sm);
+}
+
+@media (max-width: 40rem) {
+    .tagline {
+        order: 4;
+        flex-basis: 100%;
+    }
+
+    .theme-switch label {
+        padding: var(--space-1);
+    }
+}
+
+/* Three radio buttons shown as one segmented control. */
+/* In the markup after the brand, so that both share the first row on a narrow screen; the tagline is shown between
+   them where there is room. */
+.theme-switch {
+    order: 3;
+    display: inline-flex;
+    margin: 0 0 0 auto;
+    padding: 2px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+    gap: 2px;
+}
+
+.theme-switch label {
+    display: inline-flex;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.theme-switch label:hover {
+    color: var(--text);
+}
+
+.theme-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.theme-switch label:has(:checked) {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* Forced colours (Windows High Contrast) drop the background that marks the chosen option. */
+@media (forced-colors: active) {
+    .theme-switch label:has(:checked) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
+.theme-switch label:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
 }
 
 .app-main {

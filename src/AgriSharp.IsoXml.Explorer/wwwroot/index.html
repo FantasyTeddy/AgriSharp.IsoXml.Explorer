@@ -10,6 +10,14 @@
     <base href="/" />
     <link rel="preload" id="webassembly" />
     <link rel="icon" type="image/png" href="icon-192.png" />
+    <!-- Applies the colour scheme the user chose before the app starts, so that the page does not flash in the other
+         one. The same key is used by js/theme.js. -->
+    <script>
+        try {
+            const theme = localStorage.getItem('isoxml-explorer.theme');
+            if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        } catch { }
+    </script>
     <link rel="stylesheet" href="css/app.css" />
     <script type="importmap"></script>
 </head>
