@@ -1,0 +1,61 @@
+@using AgriSharp.IsoXml.Diagnostics
+@* One diagnostic of a list: its severity, message, code with its documentation, and where it is. *@
+
+<li class="diagnostic severity-@SeverityClass(Entry.Diagnostic.Severity)">
+    <span class="severity">
+        <Icon Name="@SeverityClass(Entry.Diagnostic.Severity)" />
+        <span>@SeverityName(Entry.Diagnostic.Severity)</span>
+    </span>
+    <div class="diagnostic-body">
+        <p class="diagnostic-message">@Entry.Diagnostic.Message</p>
+        <p class="diagnostic-meta">
+            @if (Entry.HelpUrl is { } help)
+            {
+                <a href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @Entry.Diagnostic.Code means (opens in a new tab)">@Entry.Diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
+            }
+            else
+            {
+                <span>@Entry.Diagnostic.Code</span>
+            }
+            @if (Entry.LocationText is { Length: > 0 } where)
+            {
+                <span>@where</span>
+            }
+            @if (ElementTarget.Of(Entry.Diagnostic) is { } target)
+            {
+                <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
+            }
+            @if (Tag is { } tag)
+            {
+                <span class="tag">@tag</span>
+            }
+        </p>
+    </div>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public DiagnosticEntry Entry { get; set; } = null!;
+
+    /// <summary>A short note shown after the location, e.g. where the diagnostic came from.</summary>
+    [Parameter]
+    public string? Tag { get; set; }
+
+    /// <summary>Called with the element the diagnostic is about, when the user asks to see it.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    private static string SeverityClass(DiagnosticSeverity severity) => severity switch
+    {
+        DiagnosticSeverity.Error => "error",
+        DiagnosticSeverity.Warning => "warning",
+        _ => "info",
+    };
+
+    private static string SeverityName(DiagnosticSeverity severity) => severity switch
+    {
+        DiagnosticSeverity.Error => "Error",
+        DiagnosticSeverity.Warning => "Warning",
+        _ => "Note",
+    };
+}

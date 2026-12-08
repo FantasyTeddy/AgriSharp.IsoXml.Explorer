@@ -58,38 +58,8 @@
         <ol class="diagnostic-list" role="list">
             @foreach (var entry in Shown().Take(_limit))
             {
-                var diagnostic = entry.Diagnostic;
-                <li class="diagnostic severity-@SeverityClass(diagnostic.Severity)">
-                    <span class="severity">
-                        <Icon Name="@SeverityClass(diagnostic.Severity)" />
-                        <span>@SeverityName(diagnostic.Severity)</span>
-                    </span>
-                    <div class="diagnostic-body">
-                        <p class="diagnostic-message">@diagnostic.Message</p>
-                        <p class="diagnostic-meta">
-                            @if (entry.HelpUrl is { } help)
-                            {
-                                <a href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @diagnostic.Code means (opens in a new tab)">@diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
-                            }
-                            else
-                            {
-                                <span>@diagnostic.Code</span>
-                            }
-                            @if (entry.LocationText is { Length: > 0 } where)
-                            {
-                                <span>@where</span>
-                            }
-                            @if (ElementTarget.Of(diagnostic) is { } target)
-                            {
-                                <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
-                            }
-                            @if (Set.ValidatedAt is not null && entry.Origin == DiagnosticOrigin.Loading)
-                            {
-                                <span class="tag">Found when read</span>
-                            }
-                        </p>
-                    </div>
-                </li>
+                <DiagnosticItem Entry="entry" OnShow="OnShow"
+                                Tag="@(Set.ValidatedAt is not null && entry.Origin == DiagnosticOrigin.Loading ? "Found when read" : null)" />
             }
         </ol>
         <MoreButton Shown="Math.Min(_limit, Shown().Count)" Total="Shown().Count" What="diagnostics" OnMore="() => _limit += MoreButton.PageSize" />
@@ -151,20 +121,6 @@
                  disabled="@(count == 0 && severity is not null)" @onclick="() => Filter(severity)">
             @label <span class="chip-count">@count</span>
         </button>;
-
-    private static string SeverityClass(DiagnosticSeverity severity) => severity switch
-    {
-        DiagnosticSeverity.Error => "error",
-        DiagnosticSeverity.Warning => "warning",
-        _ => "info",
-    };
-
-    private static string SeverityName(DiagnosticSeverity severity) => severity switch
-    {
-        DiagnosticSeverity.Error => "Error",
-        DiagnosticSeverity.Warning => "Warning",
-        _ => "Note",
-    };
 
     private void Filter(DiagnosticSeverity? severity)
     {

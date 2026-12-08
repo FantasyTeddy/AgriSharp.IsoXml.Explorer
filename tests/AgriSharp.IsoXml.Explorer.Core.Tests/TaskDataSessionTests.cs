@@ -96,6 +96,167 @@ public class TaskDataSessionTests
         Assert.Equal(0, changes);
     }
 
+    [Fact]
+    public async Task Converting_replaces_the_set_with_a_validated_revision()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var original = session.Current!;
+
+        await session.ConvertAsync(IsoVersion.V3);
+
+        var revision = session.Current!;
+        Assert.NotSame(original, revision);
+        Assert.Same(original.Set, revision.Set);
+        Assert.Equal(IsoVersion.V3, revision.Set.TaskData.VersionMajor);
+        var conversion = Assert.IsType<ConversionReport>(revision.Conversion);
+        Assert.Equal(("4.3", "3.3", false), (conversion.From, conversion.ToText, conversion.Refused));
+        Assert.Equal(Examples.ExampleSet.ConversionToV3.Count, conversion.Entries.Count);
+        Assert.All(conversion.Entries, e => Assert.Equal(DiagnosticOrigin.Conversion, e.Origin));
+        Assert.NotNull(revision.ValidatedAt);
+        Assert.Empty(revision.Diagnostics);
+        Assert.Null(session.Refusal);
+        Assert.False(session.Converting);
+    }
+
+    [Fact]
+    public async Task A_refused_conversion_keeps_the_set_and_says_why()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ProblemsZipAsync();
+        await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
+        var original = session.Current!;
+
+        await session.ConvertAsync(IsoVersion.V3);
+
+        Assert.Same(original, session.Current);
+        Assert.Equal(IsoVersion.V4, original.Set.TaskData.VersionMajor);
+        var refusal = Assert.IsType<ConversionReport>(session.Refusal);
+        Assert.True(refusal.Refused);
+        Assert.Equal(Examples.ProblemsVariant.ConversionToV3Refusal.Code, Assert.Single(refusal.Entries, e => e.Diagnostic.Severity == Diagnostics.DiagnosticSeverity.Error).Diagnostic.Code);
+
+        // Opening a set, or the same one again, starts without the refusal.
+        await session.OpenAsync("problems.zip", () => TaskDataOpener.ReopenAsync(original));
+        Assert.Null(session.Refusal);
+    }
+
+    [Fact]
+    public async Task A_converted_set_keeps_what_was_found_when_read_only_for_elements_still_in_it()
+    {
+        // An unknown attribute on a product relation, which converting to version 3 removes, and one on a task, which stays.
+        var zip = await WithUnknownAttributesAsync(await TestFiles.ZipAsync(), "<PRN ", "<TSK ");
+        var session = new TaskDataSession();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var read = session.Current!.LoadDiagnostics;
+
+        await session.ConvertAsync(IsoVersion.V3);
+
+        Assert.Equal(["PRN", "TSK"], read.Select(d => d.Location.ElementPath!.Split('/')[^1][..3]).Order(StringComparer.Ordinal));
+        var kept = Assert.Single(session.Current!.LoadDiagnostics);
+        Assert.StartsWith("ISO11783_TaskData/TSK[", kept.Location.ElementPath, StringComparison.Ordinal);
+        var entry = Assert.Single(session.Current.Diagnostics);
+        Assert.Equal(DiagnosticOrigin.Loading, entry.Origin);
+    }
+
+    [Fact]
+    public async Task A_converted_set_keeps_only_what_validation_cannot_repeat()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ProblemsZipAsync();
+        await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
+        // The template task is what refuses the conversion; make it a planned one.
+        session.Current!.Set.TaskData.Tasks[1].Status = Model.IsoTaskStatus.Planned;
+
+        await session.ConvertAsync(IsoVersion.V3);
+
+        // Of the 11 found when read, the unknown element and attribute and the unreadable area remain; validation
+        // reports the rest again where it still applies.
+        Assert.NotNull(session.Current!.Conversion);
+        Assert.Equal(["ISOX1001", "ISOX1003", "ISOX1004"], session.Current.LoadDiagnostics.Select(d => d.Code).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Going_back_reads_the_original_again(bool asFolder)
+    {
+        var session = new TaskDataSession();
+        if (asFolder)
+        {
+            var files = await TestFiles.FolderAsync("Export");
+            await session.OpenAsync("Export", () => TaskDataOpener.OpenFolderAsync(files));
+        }
+        else
+        {
+            var zip = await TestFiles.ZipAsync();
+            await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        }
+
+        var name = session.Current!.Name;
+        await session.ConvertAsync(IsoVersion.V3);
+        var revision = session.Current!;
+
+        var reopened = await session.OpenAsync(name, () => TaskDataOpener.ReopenAsync(revision));
+
+        Assert.True(reopened);
+        var original = session.Current!;
+        Assert.Equal(name, original.Name);
+        Assert.Null(original.Conversion);
+        Assert.Equal(IsoVersion.V4, original.Set.TaskData.VersionMajor);
+        Assert.NotNull(original.Set.LinkList);
+        Assert.Equal(IsoVersion.V3, revision.Set.TaskData.VersionMajor);
+    }
+
+    [Fact]
+    public async Task Refuses_to_open_while_converting_and_says_why()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var original = session.Current!;
+
+        var converting = session.ConvertAsync(IsoVersion.V3);
+        var opened = await session.OpenAsync("other.zip", () => throw new InvalidOperationException("must not be called"));
+        await session.ValidateAsync();
+        await converting;
+
+        Assert.False(opened);
+        Assert.Contains("converted", session.Failure?.Error, StringComparison.Ordinal);
+        Assert.NotNull(session.Current!.Conversion);
+        Assert.Null(original.ValidatedAt);
+    }
+
+    // The zip with an unknown attribute added to the first element that each start tag opens.
+    private static async Task<byte[]> WithUnknownAttributesAsync(byte[] zip, params string[] startTags)
+    {
+        var output = new MemoryStream();
+        await output.WriteAsync(zip, TestContext.Current.CancellationToken);
+        using (var archive = new System.IO.Compression.ZipArchive(output, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = archive.Entries.Single(e => e.Name == "TASKDATA.XML");
+            string xml;
+            using (var reader = new StreamReader(await entry.OpenAsync(TestContext.Current.CancellationToken)))
+            {
+                xml = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+            }
+
+            foreach (var tag in startTags)
+            {
+                var at = xml.IndexOf(tag, StringComparison.Ordinal);
+                Assert.True(at >= 0, tag);
+                xml = xml.Insert(at + tag.Length, "PExample=\"1\" ");
+            }
+
+            var path = entry.FullName;
+            entry.Delete();
+            await using var writer = new StreamWriter(await archive.CreateEntry(path).OpenAsync(TestContext.Current.CancellationToken));
+            await writer.WriteAsync(xml);
+        }
+
+        return output.ToArray();
+    }
+
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

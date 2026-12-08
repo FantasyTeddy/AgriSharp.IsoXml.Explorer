@@ -27,7 +27,13 @@ public static class TaskDataOpener
             await content.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
             memory.Position = 0;
             var loaded = await TaskDataSet.LoadAsync(memory, cancellationToken: cancellationToken).ConfigureAwait(false);
-            return OpenOutcome.Success(new OpenedTaskData(name, loaded));
+
+            // Reading the original again uses the same bytes through a stream of its own, as the set keeps reading
+            // from the first one.
+            var bytes = memory.GetBuffer();
+            var length = (int)memory.Length;
+            return OpenOutcome.Success(new OpenedTaskData(name, loaded, token =>
+                TaskDataSet.LoadAsync(new MemoryStream(bytes, 0, length, writable: false), cancellationToken: token)));
         }).ConfigureAwait(false);
     }
 
@@ -98,8 +104,25 @@ public static class TaskDataOpener
             }
 
             var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: cancellationToken).ConfigureAwait(false);
-            return OpenOutcome.Success(new OpenedTaskData(name, loaded));
+
+            // A conversion changes only the set, never the store it was read from.
+            return OpenOutcome.Success(new OpenedTaskData(name, loaded, token => TaskDataSet.LoadAsync(store, cancellationToken: token)));
         }).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads an opened set again from its file or folder, as it was before any conversion.</summary>
+    /// <param name="opened">The set, or a revision of it.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static Task<OpenOutcome> ReopenAsync(OpenedTaskData opened, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(opened);
+        return OpenAsync(opened.Name, async () =>
+        {
+            // Reading never waits on a single-threaded host such as the browser: let the page show it first.
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+            var loaded = await opened.Reload(cancellationToken).ConfigureAwait(false);
+            return OpenOutcome.Success(new OpenedTaskData(opened.Name, loaded, opened.Reload));
+        });
     }
 
     private const string TooLarge = "It is larger than 2 GB, more than a browser tab can hold.";

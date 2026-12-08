@@ -10,6 +10,9 @@ public enum DiagnosticOrigin
 
     /// <summary>Validating the set.</summary>
     Validation,
+
+    /// <summary>Converting the set to another version.</summary>
+    Conversion,
 }
 
 /// <summary>A diagnostic as the app lists it.</summary>

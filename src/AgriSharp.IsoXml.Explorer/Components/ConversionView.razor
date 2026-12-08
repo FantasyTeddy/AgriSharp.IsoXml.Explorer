@@ -1,0 +1,134 @@
+@using AgriSharp.IsoXml.Diagnostics
+@inherits PanelBase
+@inject TaskDataSession Session
+
+@* What converting the set reported: shown from the start of a conversion, for the revision it made or the refusal.
+   The status is announced when a conversion starts and ends. It stays on the page without the panel, as many screen
+   readers do not announce a live region that appears with its content. *@
+<p role="status" class="visually-hidden">
+    @if (Session.Converting)
+    {
+        @:Converting …
+    }
+    else if (Report() is { } done)
+    {
+        @Outcome(done)
+    }
+</p>
+
+@if (!Visible)
+{
+    return;
+}
+
+<section class="panel conversion" aria-labelledby="conversion-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="conversion-heading" tabindex="-1">Conversion</h2>
+            <p class="muted">@Origin()</p>
+        </div>
+        @if (Set.Conversion is not null)
+        {
+            <button type="button" class="button" @onclick="OnBack" aria-describedby="back-hint">Back to the original</button>
+        }
+    </div>
+    @if (Set.Conversion is not null)
+    {
+        <p id="back-hint" class="hint">
+            The conversion changed the set in this tab only; the file or folder you opened is unchanged. Going back reads
+            it again.
+        </p>
+    }
+
+    @if (Session.Converting)
+    {
+        <p class="reading" aria-hidden="true"><span class="spinner"></span> Converting …</p>
+    }
+    @if (Session.ConversionFailure is { } failure)
+    {
+        <div role="alert" class="message message-error">
+            <strong>The conversion could not be done; nothing changed.</strong> @failure
+        </div>
+    }
+
+    @if (Report() is { } report && !Session.Converting)
+    {
+        @if (report.Refused)
+        {
+            <div class="message message-error">
+                <strong>Converting to version @report.ToText was refused, so nothing changed.</strong>
+                The errors below say why. The other entries are what the conversion would change once they are resolved.
+            </div>
+        }
+
+        @if (report.Entries.Count == 0)
+        {
+            <p class="empty"><Icon Name="check" /> Nothing needed to change.</p>
+        }
+        else
+        {
+            <ol class="diagnostic-list" role="list">
+                @foreach (var entry in Sorted(report).Take(_limit))
+                {
+                    <DiagnosticItem Entry="entry" OnShow="OnShow" />
+                }
+            </ol>
+            <MoreButton Shown="Math.Min(_limit, report.Entries.Count)" Total="report.Entries.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
+        }
+    }
+</section>
+
+@code {
+    private ConversionReport? _shownReport;
+    private IReadOnlyList<DiagnosticEntry> _sorted = [];
+    private int _limit = MoreButton.PageSize;
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called with the element a change is about, when the user asks to see it.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    /// <summary>Called when the user asks for the set as it was opened.</summary>
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    /// <summary>Whether the panel has something to show for the set.</summary>
+    public bool Visible => Set.Conversion is not null || Session.Converting || Session.Refusal is not null || Session.ConversionFailure is not null;
+
+    protected override object?[] Shows() => [Set, Session.Refusal, Session.ConversionFailure, Session.Converting];
+
+    /// <summary>A sentence on what a conversion did, e.g. "Converted from version 4.3 to 3.3: 7 warnings."</summary>
+    public static string Outcome(ConversionReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (report.Refused)
+        {
+            return $"Converting to version {report.ToText} was refused: {DiagnosticList.Describe(report.Entries)}";
+        }
+
+        return $"Converted from version {report.From} to {report.ToText}: "
+            + (report.Entries.Count == 0 ? "nothing needed to change." : DiagnosticList.Describe(report.Entries));
+    }
+
+    // A refusal of the set shown, else the conversion that made it.
+    private ConversionReport? Report() => Session.Refusal ?? Set.Conversion;
+
+    private string Origin() => Report() is { Refused: false } report
+        ? $"What changed from version {report.From} to {report.ToText}."
+        : "What converting the set reported.";
+
+    // Errors first; sorted once per report, not on every render.
+    private IReadOnlyList<DiagnosticEntry> Sorted(ConversionReport report)
+    {
+        if (!ReferenceEquals(_shownReport, report))
+        {
+            _shownReport = report;
+            _limit = MoreButton.PageSize;
+            _sorted = [.. report.Entries.OrderByDescending(e => e.Diagnostic.Severity)];
+        }
+
+        return _sorted;
+    }
+}

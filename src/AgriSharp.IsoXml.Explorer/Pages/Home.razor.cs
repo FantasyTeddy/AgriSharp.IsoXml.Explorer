@@ -16,6 +16,7 @@ public sealed partial class Home : IDisposable
     private const string Fields = "fields-heading";
     private const string Diagnostics = "diagnostics-heading";
     private const string Details = "model-heading";
+    private const string Conversion = "conversion-heading";
 
     [Inject]
     private IJSRuntime JS { get; set; } = null!;
@@ -58,6 +59,26 @@ public sealed partial class Home : IDisposable
     }
 
     private void ShowElement(ElementTarget target) => _model?.Show(target);
+
+    // Version 3 converts to 4 and back; the library converts no other version.
+    private static IsoVersion? ConvertTo(OpenedTaskData set) => set.Set.TaskData.VersionMajor switch
+    {
+        IsoVersion.V4 => IsoVersion.V3,
+        IsoVersion.V3 => IsoVersion.V4,
+        _ => null,
+    };
+
+    private bool ShowsConversion(OpenedTaskData set) =>
+        set.Conversion is not null || Session.Converting || Session.Refusal is not null || Session.ConversionFailure is not null;
+
+    // Reads the opened file or folder again. The button leaves with the conversion: continue from the set's heading.
+    private async Task BackAsync()
+    {
+        if (Session.Current is { } current && await Session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current)))
+        {
+            await _setHeading.FocusAsync();
+        }
+    }
 
     private Task<bool> TryAsync(bool withProblems) =>
         Session.OpenAsync(

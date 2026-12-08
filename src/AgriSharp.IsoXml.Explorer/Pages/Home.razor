@@ -9,11 +9,30 @@
             <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
             <p class="muted">
                 <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>@Report(current)<span class="visually-hidden"> (go to the diagnostics)</span></a>
+                @if (current.Conversion is { } conversion)
+                {
+                    <br />
+                    <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>@ConversionView.Outcome(conversion)<span class="visually-hidden"> (go to the conversion)</span></a>
+                }
             </p>
         </div>
-        <FileOpener />
+        <div class="button-row">
+            @if (ConvertTo(current) is { } target)
+            {
+                <button type="button" class="button" @onclick="() => Session.ConvertAsync(target)"
+                        aria-disabled="@(Session.Converting || Session.Validating || Session.Reading is not null ? "true" : "false")">
+                    <Icon Name="convert" />
+                    Convert to version @((int)target)
+                </button>
+            }
+            <FileOpener />
+        </div>
     </div>
     <nav class="page-nav" aria-label="On this page">
+        @if (ShowsConversion(current))
+        {
+            <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>Conversion</a>
+        }
         <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
         <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
         <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>Diagnostics</a>
@@ -45,6 +64,7 @@ else
 @if (Session.Current is { } shown)
 {
     <div class="panels">
+        <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" />
         <SummaryView Summary="Summary(shown)" />
         <TasksView Set="shown" OnShow="ShowElement" />
         <FieldsView Set="shown" OnShow="ShowElement" />

@@ -20,6 +20,9 @@ examples, and shows:
 - the details of each customer, farm, partfield, task, device, product and worker, including content the standard
   does not define, kept as read.
 
+It also converts the data from ISOXML version 4 to 3 or back, in the browser tab, and lists what the conversion
+changed, or why it was refused. The opened file or folder is not changed, and the original is one click away.
+
 ## Build and run
 
 You need the .NET 11 SDK.

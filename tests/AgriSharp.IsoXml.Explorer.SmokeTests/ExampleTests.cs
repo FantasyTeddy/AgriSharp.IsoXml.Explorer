@@ -60,6 +60,40 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await NoErrorsAsync();
     }
 
+    [Fact]
+    public async Task Converts_the_example_to_version_3_and_back()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
+
+        await Expect(_page.Locator(".set-header a[href='#conversion-heading']")).ToHaveTextAsync("Converted from version 4.3 to 3.3: 7 warnings. (go to the conversion)");
+        await Expect(Report()).ToHaveTextAsync("After validation: No problems found. (go to the diagnostics)");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
+
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeFocusedAsync();
+        await Expect(Report()).ToHaveTextAsync("When read: No problems found. (go to the diagnostics)");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Conversion", Exact = true })).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Shows_why_converting_the_example_with_problems_is_refused()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
+
+        await Expect(_page.GetByText("Converting to version 3.3 was refused, so nothing changed.")).ToBeVisibleAsync();
+        await Expect(_page.Locator(".conversion .diagnostic-list li.severity-error")).ToHaveCountAsync(1);
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" })).ToHaveCountAsync(0);
+        await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (go to the diagnostics)");
+        await NoErrorsAsync();
+    }
+
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 
     // The set's report under its name, which links to the diagnostics.
