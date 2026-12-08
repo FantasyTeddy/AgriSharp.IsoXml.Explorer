@@ -1,0 +1,86 @@
+<section class="panel fields" aria-labelledby="fields-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="fields-heading">Partfields</h2>
+            <p class="muted">
+                @(_rows.Count == 0 ? "The set has no partfields." : "Each partfield with its stated area, read as square metres (the schema gives no unit), and the tasks for it.")
+            </p>
+        </div>
+    </div>
+
+    @if (_rows.Count > 0)
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Partfield</th>
+                        @if (_hasFields)
+                        {
+                            <th scope="col">Part of field</th>
+                        }
+                        <th scope="col" class="number">Stated area</th>
+                        <th scope="col">Farm</th>
+                        <th scope="col">Customer</th>
+                        <th scope="col">Tasks</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _rows)
+                    {
+                        <tr>
+                            <th scope="row">@Link(new Named(row.Title, row.Partfield))</th>
+                            @if (_hasFields)
+                            {
+                                <td>@Link(row.Field)</td>
+                            }
+                            <td class="number">@row.Area</td>
+                            <td>@Link(row.Farm)</td>
+                            <td>@Link(row.Customer)</td>
+                            <td>
+                                @if (row.Tasks.Count == 0)
+                                {
+                                    <span class="muted">None</span>
+                                }
+                                @foreach (var task in row.Tasks)
+                                {
+                                    <span class="field-task">@Link(new Named(ModelTree.Name(task), task))</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private OpenedTaskData? _shownSet;
+    private IReadOnlyList<FieldRow> _rows = [];
+    private bool _hasFields;
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called with an element the user wants to see all values of.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_shownSet, Set))
+        {
+            _shownSet = Set;
+            _rows = TaskOverview.Fields(Set.Set);
+            _hasFields = _rows.Any(r => r.Field is not null);
+        }
+    }
+
+    private RenderFragment Link(Named? value) => value switch
+    {
+        null => _ => { },
+        { Target: { } target } => @<button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(target, null))">@value.Text</button>,
+        _ => @<span>@value.Text</span>,
+    };
+}

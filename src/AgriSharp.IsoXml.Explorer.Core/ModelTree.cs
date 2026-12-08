@@ -29,6 +29,7 @@ public sealed record ModelChildren(string Name, string Code, int Count);
 /// <param name="Children">The child lists that are not empty.</param>
 /// <param name="UnknownAttributes">Attributes the standard does not define, as read.</param>
 /// <param name="UnknownElements">Child elements the standard does not define, as XML.</param>
+/// <param name="ReferencedBy">The main elements that refer to this one, directly or from their child elements.</param>
 public sealed record ModelDetails(
     string Code,
     string Title,
@@ -36,7 +37,8 @@ public sealed record ModelDetails(
     IReadOnlyList<ModelField> Fields,
     IReadOnlyList<ModelChildren> Children,
     IReadOnlyList<KeyValuePair<string, string>> UnknownAttributes,
-    IReadOnlyList<string> UnknownElements);
+    IReadOnlyList<string> UnknownElements,
+    IReadOnlyList<IsoElement> ReferencedBy);
 
 /// <summary>
 /// The typed view of the main elements: customers, farms, partfields, tasks, devices, products and workers. The library
@@ -81,8 +83,23 @@ public static class ModelTree
     /// <summary>The ID and the name, e.g. "TSK1 · Spring fertilizing".</summary>
     public static string Title(IsoElement element)
     {
-        var id = (element as IIsoIdentifiable)?.Id?.ToString() ?? "(no ID)";
-        var name = element switch
+        var id = Id(element) ?? "(no ID)";
+        var name = NameOrNull(element);
+        return string.IsNullOrWhiteSpace(name) ? id : $"{id} · {name}";
+    }
+
+    /// <summary>The name, e.g. "Spring fertilizing", or the ID if it has none.</summary>
+    public static string Name(IsoElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        var name = NameOrNull(element);
+        return string.IsNullOrWhiteSpace(name) ? Id(element) ?? "(no name or ID)" : name;
+    }
+
+    private static string? Id(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
+
+    private static string? NameOrNull(IsoElement element) =>
+        element switch
         {
             IsoCustomer c => Name(c.FirstName, c.LastName),
             IsoFarm f => f.Designator,
@@ -91,10 +108,11 @@ public static class ModelTree
             IsoDevice d => d.Designator,
             IsoProduct p => p.Designator,
             IsoWorker w => Name(w.FirstName, w.LastName),
+            IsoCropType c => c.Designator,
+            IsoCropVariety v => v.Designator,
+            IsoProductGroup g => g.Designator,
             _ => null,
         };
-        return string.IsNullOrWhiteSpace(name) ? id : $"{id} · {name}";
-    }
 
     /// <summary>What the tree shows of an element.</summary>
     /// <param name="set">The set the element belongs to.</param>
@@ -238,8 +256,41 @@ public static class ModelTree
             .ToList();
         var unknownElements = element.GetUnknownElements().Select(e => e.ToString()).ToList();
         return new ModelDetails(
-            Code(element), Title(element), set.GetExternalFile(element), fields.List, children, unknownAttributes, unknownElements);
+            Code(element),
+            Title(element),
+            set.GetExternalFile(element),
+            fields.List,
+            children,
+            unknownAttributes,
+            unknownElements,
+            [.. Groups(set).SelectMany(g => g.Elements).Where(e => References(e).Any(r => ReferenceEquals(r, element)))]);
     }
+
+    // The elements a main element refers to, including through its allocations and treatment zones.
+    private static IEnumerable<IsoElement> References(IsoElement element)
+    {
+        IEnumerable<IsoElement?> targets = element switch
+        {
+            IsoFarm f => [f.Customer?.Target],
+            IsoPartfield p => [p.Customer?.Target, p.Farm?.Target, p.CropType?.Target, p.CropVariety?.Target, p.Field?.Target],
+            IsoTask t =>
+            [
+                t.Customer?.Target, t.Farm?.Target, t.Partfield?.Target, t.ResponsibleWorker?.Target,
+                .. t.WorkerAllocations.Select(a => a.Worker?.Target),
+                .. t.DeviceAllocations.Select(a => a.Device?.Target),
+                .. t.ProductAllocations.SelectMany(a => new[] { a.Product?.Target, a.ProductSubType?.Target }),
+                .. t.Connections.SelectMany(c => new[] { c.FirstDevice?.Target, c.SecondDevice?.Target }),
+                .. t.TreatmentZones.SelectMany(z => Flatten(z.ProcessDataVariables)).Select(v => v.Product?.Target),
+            ],
+            IsoProduct p => [p.ProductGroup?.Target, .. p.ProductRelations.Select(r => r.Product?.Target)],
+            _ => [],
+        };
+        return targets.OfType<IsoElement>();
+    }
+
+    // Process data variables may nest, e.g. for the parts of a mixture.
+    private static IEnumerable<IsoProcessDataVariable> Flatten(IEnumerable<IsoProcessDataVariable> variables) =>
+        variables.SelectMany(v => Flatten(v.ProcessDataVariables).Prepend(v));
 
     private static string? Name(string? first, string? last) =>
         string.Join(" ", new[] { first, last }.Where(s => !string.IsNullOrWhiteSpace(s)));
@@ -249,7 +300,7 @@ public static class ModelTree
         value?.ToString(null, CultureInfo.InvariantCulture);
 
     // A value the standard does not define is kept as a number (reported as ISOX1002).
-    private static string EnumText<T>(T value)
+    internal static string EnumText<T>(T value)
         where T : struct, Enum =>
         Enum.IsDefined(value) ? value.ToString() : $"{Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)} (not defined by the standard)";
 

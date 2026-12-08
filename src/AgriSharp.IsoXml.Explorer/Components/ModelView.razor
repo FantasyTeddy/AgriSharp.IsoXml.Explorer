@@ -1,8 +1,8 @@
 <section class="panel model" aria-labelledby="model-heading">
     <div class="panel-header">
         <div>
-            <h2 id="model-heading">Elements</h2>
-            <p class="muted">Customers, farms, partfields, tasks, devices, products and workers. Choose one to see its values.</p>
+            <h2 id="model-heading">All values</h2>
+            <p class="muted">Every customer, farm, partfield, task, device, product and worker with its values as the file states them. Choose one.</p>
         </div>
     </div>
 
@@ -70,6 +70,21 @@
                         </dd>
                     }
                 </dl>
+
+                @if (details.ReferencedBy.Count > 0)
+                {
+                    <h4>Referred to by</h4>
+                    <ul class="model-references">
+                        @foreach (var referrer in details.ReferencedBy)
+                        {
+                            <li>
+                                <button type="button" class="link-button" @onclick="() => Select(new ElementTarget(referrer, null), focus: true)">
+                                    @ModelTree.Title(referrer)
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
 
                 @if (details.Children.Count > 0)
                 {

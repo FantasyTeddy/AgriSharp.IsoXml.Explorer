@@ -1,0 +1,205 @@
+using AgriSharp.IsoXml.Explorer.ExampleData;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class TaskOverviewTests
+{
+    [Fact]
+    public void Describes_a_task_with_what_it_refers_to()
+    {
+        var set = ExampleSet.Create();
+        var root = set.TaskData;
+
+        var card = TaskOverview.Tasks(set)[0];
+
+        Assert.Equal("Spring fertilizing", card.Title);
+        Assert.Equal("TSK1", card.Id);
+        Assert.Equal("Planned", card.Status);
+        Assert.Equal(new Named("North field (12.5 ha)", root.Partfields[0]), card.Field);
+        Assert.Equal(new Named("Hillside Farm", root.Farms[0]), card.Farm);
+        Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
+        Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
+        Assert.Null(card.Worked);
+        Assert.Equal(["Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 0001 = 20000"], card.Rates);
+        // The responsible worker is also allocated: listed once.
+        Assert.Equal([new Named("Robin Taylor (responsible)", root.Workers[0])], card.Workers);
+        Assert.Equal([new Named("Sprayer", root.Devices[0])], card.Devices);
+        Assert.Equal(0, card.Grids);
+    }
+
+    [Fact]
+    public void Gives_the_worked_period_from_the_effective_times()
+    {
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Designator = "Harvest", Status = IsoTaskStatus.Completed };
+        task.Times.Add(new IsoTime { Start = new IsoDateTime(new DateTime(2027, 8, 2, 14, 0, 0)), Duration = TimeSpan.FromHours(2), Type = IsoTimeType.Effective });
+        task.Times.Add(new IsoTime { Start = new IsoDateTime(new DateTime(2027, 8, 1, 9, 30, 0)), Stop = new IsoDateTime(new DateTime(2027, 8, 1, 12, 0, 0)), Type = IsoTimeType.Effective });
+        task.Times.Add(new IsoTime { Start = new IsoDateTime(new DateTime(2027, 8, 1, 12, 0, 0)), Type = IsoTimeType.Ineffective });
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.Tasks.Add(task);
+
+        var card = Assert.Single(TaskOverview.Tasks(set));
+
+        Assert.Equal("2027-08-01 09:30 to 2027-08-02 16:00, in 2 periods", card.Worked);
+        Assert.Null(card.Planned);
+        Assert.Null(card.Field);
+        Assert.Equal("Completed", card.Status);
+    }
+
+    [Fact]
+    public void Leaves_the_end_open_when_a_period_has_none()
+    {
+        var task = Task(
+            new IsoTime { Start = Local(2027, 8, 1, 9, 0), Stop = Local(2027, 8, 1, 10, 0), Type = IsoTimeType.Effective },
+            new IsoTime { Start = Local(2027, 8, 1, 11, 0), Type = IsoTimeType.Effective });
+
+        Assert.Equal("from 2027-08-01 09:00, not ended, in 2 periods", Card(task).Worked);
+    }
+
+    [Fact]
+    public void Orders_times_by_their_offsets_and_shows_them()
+    {
+        // 08:00 at +02:00 is 06:00 UTC, before 07:00 UTC.
+        var task = Task(
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T07:00:00Z"), Type = IsoTimeType.Planned },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Type = IsoTimeType.Planned },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T09:00:00Z"), Type = IsoTimeType.Effective },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:30:00Z"), Stop = IsoDateTime.Parse("2027-08-01T10:30:00+02:00"), Type = IsoTimeType.Effective });
+
+        var card = Card(task);
+
+        Assert.Equal("2027-08-01 08:00 UTC+02:00", card.Planned);
+        Assert.Equal("2027-08-01 08:00 UTC+02:00 to 2027-08-01 09:00 UTC, in 2 periods", card.Worked);
+    }
+
+    [Fact]
+    public void Lists_allocations_once_each_with_the_transfer_mode()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var product = new IsoProduct { Id = new IsoId("PDT", 1), Designator = "Seed" };
+        set.TaskData.Products.Add(product);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Running };
+        task.ResponsibleWorker = Ref.Unresolved<IsoWorker>(new IsoId("WKR", 9));
+        task.WorkerAllocations.Add(new IsoWorkerAllocation { Worker = Ref.Unresolved<IsoWorker>(new IsoId("WKR", 9)) });
+        task.ProductAllocations.Add(new IsoProductAllocation { Product = product, TransferMode = IsoTransferMode.Filling, QuantityDdi = new IsoDdi(0x50), QuantityValue = 1000 });
+        task.ProductAllocations.Add(new IsoProductAllocation { Product = product, TransferMode = IsoTransferMode.Emptying });
+        var name = IsoName.Parse("A00084000E2A9B12");
+        task.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = name });
+        task.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = name });
+        set.TaskData.Tasks.Add(task);
+
+        var card = Assert.Single(TaskOverview.Tasks(set));
+
+        Assert.Equal("TSK1", card.Title);
+        Assert.Equal([new Named("WKR9 (not found) (responsible)")], card.Workers);
+        Assert.Equal([new Named("Seed: filling, DDI 0050 = 1000", product), new Named("Seed: emptying", product)], card.Products);
+        Assert.Equal([new Named("Device with client NAME A00084000E2A9B12")], card.Devices);
+    }
+
+    [Fact]
+    public void Lists_the_default_zone_first()
+    {
+        var task = Task();
+        task.DefaultTreatmentZoneCode = 2;
+        foreach (var code in new byte[] { 3, 1, 2 })
+        {
+            var zone = new IsoTreatmentZone { Code = code };
+            zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = new IsoDdi(1), Value = code * 100 });
+            task.TreatmentZones.Add(zone);
+        }
+
+        Assert.Equal(
+            ["Zone 2 (default): DDI 0001 = 200", "Zone 1: DDI 0001 = 100", "Zone 3: DDI 0001 = 300"],
+            Card(task).Rates);
+    }
+
+    [Fact]
+    public void Finds_references_through_sub_types_and_nested_values()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var mixture = new IsoProduct { Id = new IsoId("PDT", 1), Designator = "Mixture" };
+        var water = new IsoProduct { Id = new IsoId("PDT", 2), Designator = "Water" };
+        var additive = new IsoProduct { Id = new IsoId("PDT", 3), Designator = "Additive" };
+        set.TaskData.Products.Add(mixture);
+        set.TaskData.Products.Add(water);
+        set.TaskData.Products.Add(additive);
+        var task = Task();
+        task.ProductAllocations.Add(new IsoProductAllocation { Product = mixture, ProductSubType = water });
+        var zone = new IsoTreatmentZone { Code = 1 };
+        var outer = new IsoProcessDataVariable { Ddi = new IsoDdi(1), Value = 1, Product = mixture };
+        outer.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = new IsoDdi(1), Value = 1, Product = additive });
+        zone.ProcessDataVariables.Add(outer);
+        task.TreatmentZones.Add(zone);
+        set.TaskData.Tasks.Add(task);
+
+        Assert.Equal([task], ModelTree.Details(set, water).ReferencedBy);
+        Assert.Equal([task], ModelTree.Details(set, additive).ReferencedBy);
+    }
+
+    [Theory]
+    [InlineData(125_000u, "12.5 ha")]
+    [InlineData(45u, "0.0045 ha")]
+    [InlineData(0u, "0 ha")]
+    public void Gives_the_area_in_hectares(uint squareMetres, string expected) =>
+        Assert.Equal(expected, TaskOverview.Area(squareMetres));
+
+    [Fact]
+    public async Task Says_when_a_reference_leads_nowhere()
+    {
+        var zip = await ExampleFiles.ProblemsZipAsync();
+        var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
+
+        var mowing = TaskOverview.Tasks(loaded.TaskDataSet)[1];
+
+        Assert.Equal(new Named("PFD9 (not found)"), mowing.Field);
+    }
+
+    [Fact]
+    public void Lists_the_fields_with_their_tasks()
+    {
+        var set = ExampleSet.Create();
+
+        var fields = TaskOverview.Fields(set);
+
+        Assert.Equal(["North field", "South field", "Meadow"], fields.Select(f => f.Title));
+        Assert.Equal(["12.5 ha", "8.25 ha", "4 ha"], fields.Select(f => f.Area));
+        Assert.Same(set.TaskData.Tasks[0], Assert.Single(fields[0].Tasks));
+        Assert.Empty(fields[1].Tasks);
+        Assert.Equal(new Named("Brook Agriculture", set.TaskData.Customers[1]), fields[2].Customer);
+    }
+
+    [Fact]
+    public void Shows_what_refers_to_an_element()
+    {
+        var set = ExampleSet.Create();
+        var root = set.TaskData;
+
+        var miller = ModelTree.Details(set, root.Customers[0]);
+        var nitrogen = ModelTree.Details(set, root.Products[0]);
+
+        Assert.Equal([root.Farms[0], root.Partfields[0], root.Partfields[1], root.Tasks[0]], miller.ReferencedBy);
+        // Through the rate of the task's treatment zone.
+        Assert.Equal([root.Tasks[0]], nitrogen.ReferencedBy);
+    }
+
+    private static IsoTask Task(params IsoTime[] times)
+    {
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Running };
+        foreach (var time in times)
+        {
+            task.Times.Add(time);
+        }
+
+        return task;
+    }
+
+    private static TaskCard Card(IsoTask task)
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.Tasks.Add(task);
+        return Assert.Single(TaskOverview.Tasks(set));
+    }
+
+    private static IsoDateTime Local(int year, int month, int day, int hour, int minute) =>
+        new(new DateTime(year, month, day, hour, minute, 0));
+}

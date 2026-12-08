@@ -1,5 +1,6 @@
 using System.Globalization;
 using AgriSharp.IsoXml.Diagnostics;
+using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
 
@@ -110,4 +111,22 @@ public static class DiagnosticList
     // Loading names the file with its folder inside the archive, validation without; names match ignoring case.
     private static string? FileName(string? path) =>
         path is null ? null : path[(path.LastIndexOfAny(['/', '\\']) + 1)..].ToUpperInvariant();
+
+    /// <summary>The entries by the main element they lead to (see <see cref="ElementLocator"/>); others are left out.</summary>
+    public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(
+        IReadOnlyList<DiagnosticEntry> entries, ElementLocator locator)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(locator);
+        var result = new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>(ReferenceEqualityComparer.Instance);
+        foreach (var group in entries.GroupBy(e => locator.Locate(e.Diagnostic)?.Element))
+        {
+            if (group.Key is { } element)
+            {
+                result[element] = [.. group];
+            }
+        }
+
+        return result;
+    }
 }

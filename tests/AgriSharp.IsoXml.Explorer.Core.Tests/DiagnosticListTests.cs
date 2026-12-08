@@ -110,6 +110,21 @@ public class DiagnosticListTests
         return (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), Token)).Opened!;
     }
 
+    [Fact]
+    public async Task Groups_the_entries_by_the_element_they_lead_to()
+    {
+        var zip = await ExampleFiles.ProblemsZipAsync();
+        var opened = (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken)).Opened!;
+        var tasks = opened.Set.TaskData.Tasks;
+
+        var grouped = DiagnosticList.ByElement(opened.Diagnostics, opened.Locator);
+
+        // The fertilizing task: the farm matched only as a number, its own attribute, and its zone's missing value.
+        Assert.Equal(3, grouped[tasks[0]].Count);
+        Assert.Single(grouped[tasks[1]]);
+        Assert.Equal(10, grouped.Values.Sum(g => g.Count));
+    }
+
     private static Diagnostic Diagnostic(string code, string? path, string? file, DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
         new(new DiagnosticDescriptor(code, "title", "message", severity, DiagnosticCategory.Structure), severity, "message", new DiagnosticLocation(file, ElementPath: path));
 }

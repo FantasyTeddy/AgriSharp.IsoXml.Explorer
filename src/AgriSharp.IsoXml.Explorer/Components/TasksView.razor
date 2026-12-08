@@ -1,0 +1,152 @@
+@using System.Globalization
+@using AgriSharp.IsoXml.Model
+
+<section class="panel tasks" aria-labelledby="tasks-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="tasks-heading">Tasks</h2>
+            <p class="muted">@Intro()</p>
+        </div>
+    </div>
+
+    @if (_cards.Count > 0)
+    {
+        <ul class="task-cards" role="list">
+            @for (var i = 0; i < _cards.Count; i++)
+            {
+                var card = _cards[i];
+                var headingId = $"task-{i}";
+                var found = Found(card);
+                <li>
+                    <article class="task-card" aria-labelledby="@headingId">
+                        <header class="task-card-header">
+                            <h3 id="@headingId">@card.Title</h3>
+                            <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
+                        </header>
+                        <dl class="task-facts">
+                            @Fact("Partfield", card.Field)
+                            @Fact("Farm", card.Farm)
+                            @Fact("Customer", card.Customer)
+                            @Text("Planned", card.Planned)
+                            @Text("Worked", card.Worked)
+                            @Lines("Setpoints", card.Rates, "zone values")
+                            @Facts("Products", card.Products)
+                            @Facts("Workers", card.Workers)
+                            @Facts("Devices", card.Devices)
+                            @Text("Data", Data(card))
+                        </dl>
+                        <footer class="task-card-footer">
+                            <span class="@(found.Errors > 0 ? "task-problems" : "muted")">@found.Text</span>
+                            <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(card.Task, null))">
+                                All values<span class="visually-hidden">@($" of {card.Title}")</span>
+                            </button>
+                        </footer>
+                    </article>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private OpenedTaskData? _shownSet;
+    private List<TaskCard> _cards = [];
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called with an element the user wants to see all values of.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_shownSet, Set))
+        {
+            _shownSet = Set;
+            _cards = [.. TaskOverview.Tasks(Set.Set)];
+        }
+    }
+
+    private string Intro() => _cards.Count == 0
+        ? "The set has no tasks."
+        : "What each task is for, when and with what, as the file states it. Setpoints and quantities are shown as their "
+          + "DDI and raw value; areas are read as square metres, as the implementations we know write them (the schema "
+          + "gives no unit). Times are shown as written.";
+
+    private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
+    private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
+        new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
+
+    // What the diagnostics say about a task. Validation replaces the list, so it is grouped again only then.
+    private (int Errors, string Text) Found(TaskCard card)
+    {
+        if (!ReferenceEquals(_groupedFrom, Set.Diagnostics))
+        {
+            _groupedFrom = Set.Diagnostics;
+            _byElement = DiagnosticList.ByElement(Set.Diagnostics, Set.Locator);
+        }
+
+        var entries = _byElement.TryGetValue(card.Task, out var found) ? found : [];
+        var text = DiagnosticList.Describe(entries);
+        return (DiagnosticList.Count(entries).Errors, Set.ValidatedAt is null ? $"Loading: {text}" : text);
+    }
+
+    private static string? Data(TaskCard card)
+    {
+        var parts = new List<string>();
+        if (card.Grids > 0)
+        {
+            parts.Add(Plural(card.Grids, "grid (e.g. a prescription map)", "grids"));
+        }
+
+        if (card.TimeLogs > 0)
+        {
+            parts.Add(Plural(card.TimeLogs, "TimeLog (recorded data)", "TimeLogs (recorded data)"));
+        }
+
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    private static string Plural(int count, string one, string many) =>
+        string.Create(CultureInfo.InvariantCulture, $"{(count == 0 ? "No" : count.ToString(CultureInfo.InvariantCulture))} {(count == 1 ? one : many)}");
+
+    private RenderFragment Fact(string label, Named? value) => value is null ? _ => { } : Facts(label, [value]);
+
+    private RenderFragment Facts(string label, IReadOnlyList<Named> values) => values.Count == 0 ? _ => { } :
+        @<div class="task-fact">
+            <dt>@label</dt>
+            @foreach (var value in values)
+            {
+                <dd>
+                    @if (value.Target is { } target)
+                    {
+                        <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(target, null))">@value.Text</button>
+                    }
+                    else
+                    {
+                        @value.Text
+                    }
+                </dd>
+            }
+        </div>;
+
+    private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
+        @<div class="task-fact"><dt>@label</dt><dd>@value</dd></div>;
+
+    // A prescription may have many zones: the first lines, and how many more "All values" has.
+    private const int MaximumLines = 5;
+
+    private static RenderFragment Lines(string label, IReadOnlyList<string> values, string more) => values.Count == 0 ? _ => { } :
+        @<div class="task-fact">
+            <dt>@label</dt>
+            @foreach (var value in values.Take(MaximumLines))
+            {
+                <dd>@value</dd>
+            }
+            @if (values.Count > MaximumLines)
+            {
+                <dd class="muted">@Plural(values.Count - MaximumLines, $"more {more[..^1]}", $"more {more}")</dd>
+            }
+        </div>;
+}

@@ -31,6 +31,8 @@ else
 {
     <div class="panels">
         <SummaryView Summary="Summary(shown)" />
+        <TasksView Set="shown" OnShow="ShowElement" />
+        <FieldsView Set="shown" OnShow="ShowElement" />
         <DiagnosticsView Set="shown" OnShow="ShowElement" />
         <ModelView Set="shown" @ref="_model" />
     </div>
