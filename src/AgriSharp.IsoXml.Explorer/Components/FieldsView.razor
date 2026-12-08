@@ -60,6 +60,7 @@
 
 @code {
     private OpenedTaskData? _shownSet;
+    private IReadOnlyList<DiagnosticEntry>? _rowsFrom;
     private IReadOnlyList<FieldRow> _rows = [];
     private bool _hasFields;
     private int _limit = MoreButton.PageSize;
@@ -76,15 +77,21 @@
         if (!ReferenceEquals(_shownSet, Set))
         {
             _shownSet = Set;
-            _rows = TaskOverview.Fields(Set.Set);
-            _hasFields = _rows.Any(r => r.Field is not null);
             _limit = MoreButton.PageSize;
+        }
+
+        // The diagnostics say which areas are missing or cannot be read; validation replaces them.
+        if (!ReferenceEquals(_rowsFrom, Set.Diagnostics))
+        {
+            _rowsFrom = Set.Diagnostics;
+            _rows = TaskOverview.Fields(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic));
+            _hasFields = _rows.Any(r => r.Field is not null);
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set];
+    protected override object?[] Shows() => [Set, Set.Diagnostics];
 
     private RenderFragment Link(Named? value) => value switch
     {

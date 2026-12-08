@@ -30,6 +30,7 @@
                             @Fact("Customer", card.Customer)
                             @Text("Planned", card.Planned)
                             @Text("Worked", card.Worked)
+                            @Text("Times left out", NotRead(card))
                             @Lines("Setpoints", card.Rates, "zone values")
                             @Facts("Products", card.Products)
                             @Facts("Workers", card.Workers)
@@ -52,6 +53,7 @@
 
 @code {
     private OpenedTaskData? _shownSet;
+    private IReadOnlyList<DiagnosticEntry>? _cardsFrom;
     private List<TaskCard> _cards = [];
     private int _limit = MoreButton.PageSize;
 
@@ -67,8 +69,14 @@
         if (!ReferenceEquals(_shownSet, Set))
         {
             _shownSet = Set;
-            _cards = [.. TaskOverview.Tasks(Set.Set)];
             _limit = MoreButton.PageSize;
+        }
+
+        // The diagnostics say which values are missing or cannot be read; validation replaces them.
+        if (!ReferenceEquals(_cardsFrom, Set.Diagnostics))
+        {
+            _cardsFrom = Set.Diagnostics;
+            _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic))];
         }
 
         base.OnParametersSet();
@@ -99,6 +107,9 @@
         var text = DiagnosticList.Describe(entries);
         return (DiagnosticList.Count(entries).Errors, Set.ValidatedAt is null ? $"When read: {text}" : text);
     }
+
+    private static string? NotRead(TaskCard card) => card.TimesNotRead == 0 ? null :
+        string.Create(CultureInfo.InvariantCulture, $"{card.TimesNotRead} (start missing or cannot be read)");
 
     private static string? Data(TaskCard card)
     {

@@ -954,6 +954,14 @@ tbody th {
     overflow-wrap: anywhere;
 }
 
+/* A value the file lacks or that cannot be read: the model holds a default instead, which is not shown. */
+.value-problem {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--error-soft);
+    color: var(--error);
+}
+
 .model-details h4 + .model-fields,
 .model-details .hint + .model-fields {
     margin-top: 0;

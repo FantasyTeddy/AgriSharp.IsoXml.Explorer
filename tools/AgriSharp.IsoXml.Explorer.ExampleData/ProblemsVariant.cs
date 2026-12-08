@@ -26,6 +26,7 @@ internal static class ProblemsVariant
         ("ISOX1004", "CTR[0]"), // the first customer has a child element the standard does not define
         ("ISOX1005", "TSK[0]/TZN[0]/PDV[0]"), // the fertilizing task's rate has no value, which is required
         ("ISOX1011", "XFC/PFD[2]"), // the meadow's designator, in the external file, is longer than 32 characters
+        ("ISOX1001", "XFC/PFD[1]"), // the south field's area, in the external file, is written with its unit
     ];
 
     private const string TaskDataFile = "TASKDATA.XML";
@@ -82,8 +83,11 @@ internal static class ProblemsVariant
         fertilizing.Element("TZN")!.Element("PDV")!.SetAttributeValue("B", null);
     }
 
-    private static void ChangePartfields(XElement root) =>
+    private static void ChangePartfields(XElement root)
+    {
         Find(root, "PFD", "PFD3").SetAttributeValue("C", "Meadow with a designator that is far too long");
+        Find(root, "PFD", "PFD2").SetAttributeValue("D", "8.25 ha");
+    }
 
     private static XElement Find(XElement root, string code, string id) =>
         root.Elements(code).Single(e => (string?)e.Attribute("A") == id);

@@ -15,11 +15,12 @@ public class DiagnosticListTests
 
         var entries = DiagnosticList.Create(opened.LoadDiagnostics, validation);
 
-        // Validation repeats 8 of the 10 load diagnostics; the two about preserved unknown content come from loading.
-        Assert.Equal(10, entries.Count);
+        // Validation repeats 8 of the 11 load diagnostics; the two about preserved unknown content and the unreadable
+        // value come from loading only.
+        Assert.Equal(11, entries.Count);
         Assert.Equal(8, entries.Count(e => e.Origin == DiagnosticOrigin.Validation));
         Assert.Equal(
-            ["ISOX1003", "ISOX1004"],
+            ["ISOX1001", "ISOX1003", "ISOX1004"],
             entries.Where(e => e.Origin == DiagnosticOrigin.Loading).Select(e => e.Diagnostic.Code).Order(StringComparer.Ordinal));
     }
 
@@ -128,7 +129,7 @@ public class DiagnosticListTests
         // The fertilizing task: the farm matched only as a number, its own attribute, and its zone's missing value.
         Assert.Equal(3, grouped[tasks[0]].Count);
         Assert.Single(grouped[tasks[1]]);
-        Assert.Equal(10, grouped.Values.Sum(g => g.Count));
+        Assert.Equal(11, grouped.Values.Sum(g => g.Count));
     }
 
     [Fact]

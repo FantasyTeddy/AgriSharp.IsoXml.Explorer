@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
@@ -9,11 +10,25 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="Elements">The elements, in the order of the model.</param>
 public sealed record ModelGroup(string Code, string Name, IReadOnlyList<IsoElement> Elements);
 
+/// <summary>What the file has for a value, if not a value the library could read.</summary>
+public enum ValueProblem
+{
+    /// <summary>A value as read.</summary>
+    None,
+
+    /// <summary>A required value the file does not have; the model holds a default instead.</summary>
+    Missing,
+
+    /// <summary>A value that cannot be read as its type; the model holds a default or nothing instead.</summary>
+    Unreadable,
+}
+
 /// <summary>A value of an element.</summary>
 /// <param name="Name">The library's property name, e.g. <c>LastName</c>.</param>
-/// <param name="Value">The value as text.</param>
+/// <param name="Value">The value as text; for an unreadable value the text as written; for a missing one "missing".</param>
 /// <param name="Target">For a reference to an element the tree shows: that element.</param>
-public sealed record ModelField(string Name, string Value, IsoElement? Target = null);
+/// <param name="Problem">Whether the value is missing or cannot be read, as the diagnostics say.</param>
+public sealed record ModelField(string Name, string Value, IsoElement? Target = null, ValueProblem Problem = ValueProblem.None);
 
 /// <summary>A list of child elements, counted.</summary>
 /// <param name="Name">The library's property name, e.g. <c>TreatmentZones</c>.</param>
@@ -25,7 +40,10 @@ public sealed record ModelChildren(string Name, string Code, int Count);
 /// <param name="Code">The element code.</param>
 /// <param name="Title">The ID and name, as in the list of elements.</param>
 /// <param name="File">The external file the element is saved in, e.g. <c>PFD00001</c>, or <see langword="null"/>.</param>
-/// <param name="Fields">The values that are present, in the order of the standard's attributes.</param>
+/// <param name="Fields">
+/// The values that are present, in the order of the standard's attributes, and those the diagnostics report as missing
+/// or unreadable.
+/// </param>
 /// <param name="Children">The child lists that are not empty.</param>
 /// <param name="UnknownAttributes">Attributes the standard does not define, as read.</param>
 /// <param name="UnknownElements">Child elements the standard does not define, as XML.</param>
@@ -110,11 +128,15 @@ public static class ModelTree
     /// <summary>What the tree shows of an element.</summary>
     /// <param name="set">The set the element belongs to.</param>
     /// <param name="element">An element the tree shows (see <see cref="Shows"/>).</param>
-    public static ModelDetails Details(TaskDataSet set, IsoElement element)
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set. Those about a missing or unreadable value of the element mark that value, as
+    /// the model holds a default (or nothing) in its place.
+    /// </param>
+    public static ModelDetails Details(TaskDataSet set, IsoElement element, IEnumerable<Diagnostic>? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(element);
-        var fields = new Fields();
+        var fields = new Fields(ValueMarks.From(diagnostics?.Where(d => ReferenceEquals(d.Element, element))).Of(element));
         var children = new List<ModelChildren>();
         void Count(string name, string code, int count)
         {
@@ -297,12 +319,17 @@ public static class ModelTree
         where T : struct, Enum =>
         Enum.IsDefined(value) ? value.ToString() : $"{Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)} (not defined by the standard)";
 
-    private sealed class Fields
+    private sealed class Fields(IReadOnlyDictionary<string, ModelField> marks)
     {
         public List<ModelField> List { get; } = [];
 
         public void Add(string name, string? value)
         {
+            if (Marked(name))
+            {
+                return;
+            }
+
             if (value is null)
             {
                 return;
@@ -314,6 +341,11 @@ public static class ModelTree
 
         public void Add(string name, IsoId? id)
         {
+            if (Marked(name))
+            {
+                return;
+            }
+
             if (id is { } value)
             {
                 List.Add(new ModelField(name, value.ToString()));
@@ -323,7 +355,7 @@ public static class ModelTree
         public void Add<T>(string name, Ref<T>? reference)
             where T : IsoElement
         {
-            if (reference is null)
+            if (Marked(name) || reference is null)
             {
                 return;
             }
@@ -336,6 +368,18 @@ public static class ModelTree
             {
                 List.Add(new ModelField(name, $"{reference} (not found)"));
             }
+        }
+
+        // A missing or unreadable value is shown as such instead of the default the model holds.
+        private bool Marked(string name)
+        {
+            if (!marks.TryGetValue(name, out var mark))
+            {
+                return false;
+            }
+
+            List.Add(mark);
+            return true;
         }
     }
 }

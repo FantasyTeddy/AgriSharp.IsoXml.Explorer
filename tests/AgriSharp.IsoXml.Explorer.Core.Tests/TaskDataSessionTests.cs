@@ -58,7 +58,7 @@ public class TaskDataSessionTests
         var current = session.Current!;
         Assert.Equal(8, current.ValidationDiagnostics?.Count);
         Assert.Equal(clock.GetUtcNow(), current.ValidatedAt);
-        Assert.Equal(10, current.Diagnostics.Count);
+        Assert.Equal(11, current.Diagnostics.Count);
         Assert.All(current.Diagnostics.Take(8), e => Assert.Equal(DiagnosticOrigin.Validation, e.Origin));
         Assert.All(current.Diagnostics.Skip(8), e => Assert.Equal(DiagnosticOrigin.Loading, e.Origin));
         Assert.False(session.Validating);

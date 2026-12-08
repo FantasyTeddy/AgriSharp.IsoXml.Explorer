@@ -46,7 +46,7 @@ public class TaskDataOpenerTests
 
         var outcome = await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new NonSeekableStream(zip), Token);
 
-        Assert.Equal(10, Assert.IsType<OpenedTaskData>(outcome.Opened).LoadDiagnostics.Count);
+        Assert.Equal(11, Assert.IsType<OpenedTaskData>(outcome.Opened).LoadDiagnostics.Count);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
@@ -24,6 +25,10 @@ public sealed record Named(string Text, IsoElement? Target = null);
 /// <param name="Devices">The allocated devices.</param>
 /// <param name="Grids">How many grids (e.g. a prescription map) it has.</param>
 /// <param name="TimeLogs">How many TimeLogs (recorded data) it has.</param>
+/// <param name="TimesNotRead">
+/// How many of its times have a start that is missing or cannot be read; they are left out of <paramref name="Planned"/>
+/// and <paramref name="Worked"/>.
+/// </param>
 public sealed record TaskCard(
     IsoTask Task,
     string Title,
@@ -39,12 +44,16 @@ public sealed record TaskCard(
     IReadOnlyList<Named> Workers,
     IReadOnlyList<Named> Devices,
     int Grids,
-    int TimeLogs);
+    int TimeLogs,
+    int TimesNotRead);
 
 /// <summary>A partfield with what it belongs to and the tasks for it.</summary>
 /// <param name="Partfield">The partfield.</param>
 /// <param name="Title">Its name, or its ID if it has none.</param>
-/// <param name="Area">Its stated area in hectares (see <see cref="TaskOverview.Area"/>).</param>
+/// <param name="Area">
+/// Its stated area in hectares (see <see cref="TaskOverview.Area"/>), or what the diagnostics say about it, e.g.
+/// "missing".
+/// </param>
 /// <param name="Field">The field it is part of (PFD.I), itself a partfield.</param>
 /// <param name="Farm">The farm.</param>
 /// <param name="Customer">The customer.</param>
@@ -56,16 +65,26 @@ public sealed record FieldRow(
 public static class TaskOverview
 {
     /// <summary>The tasks, in the order of the set.</summary>
-    public static IReadOnlyList<TaskCard> Tasks(TaskDataSet set)
+    /// <param name="set">The set.</param>
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
+    /// default the model holds.
+    /// </param>
+    public static IReadOnlyList<TaskCard> Tasks(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(set);
-        return [.. set.TaskData.Tasks.Select(Card)];
+        var marks = ValueMarks.From(diagnostics);
+        var assumed = AssumedOffset(set, marks);
+        return [.. set.TaskData.Tasks.Select(t => Card(t, assumed, marks))];
     }
 
     /// <summary>The partfields, in the order of the set, each with the tasks that refer to it.</summary>
-    public static IReadOnlyList<FieldRow> Fields(TaskDataSet set)
+    /// <param name="set">The set.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Tasks"/>).</param>
+    public static IReadOnlyList<FieldRow> Fields(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(set);
+        var marks = ValueMarks.From(diagnostics);
         // Once for all partfields: a large set may have thousands of each.
         var tasks = set.TaskData.Tasks
             .Where(t => t.Partfield?.Target is not null)
@@ -75,7 +94,7 @@ public static class TaskOverview
             .. set.TaskData.Partfields.Select(p => new FieldRow(
                 p,
                 ModelTree.Name(p),
-                Area(p.Area),
+                marks.Of(p, nameof(p.Area)) is { } mark ? ValueMarks.Describe(mark) : Area(p.Area),
                 Name(p.Field),
                 Name(p.Farm),
                 Name(p.Customer),
@@ -93,11 +112,18 @@ public static class TaskOverview
             ? "0 ha (stated; may mean not known)"
             : string.Create(CultureInfo.InvariantCulture, $"{squareMetres / 10_000.0:0.####} ha");
 
-    private static TaskCard Card(IsoTask task)
+    private static TaskCard Card(IsoTask task, TimeSpan assumed, ValueMarks marks)
     {
         var field = task.Partfield?.Target is { } partfield
-            ? new Named($"{ModelTree.Name(partfield)} ({Area(partfield.Area)})", partfield)
+            ? new Named(
+                marks.Of(partfield, nameof(partfield.Area)) is { } area
+                    ? $"{ModelTree.Name(partfield)} (area {ValueMarks.Describe(area)})"
+                    : $"{ModelTree.Name(partfield)} ({Area(partfield.Area)})",
+                partfield)
             : Name(task.Partfield);
+
+        // A start that is missing or cannot be read holds a default (year 1), which would always come first.
+        var times = task.Times.Where(t => marks.Of(t, nameof(t.Start)) is null).ToList();
 
         var workers = new List<Named>();
         if (Name(task.ResponsibleWorker) is { } responsible)
@@ -161,14 +187,15 @@ public static class TaskOverview
             field,
             Name(task.Farm),
             Name(task.Customer),
-            Planned(task),
-            Worked(task),
+            Planned(times, assumed),
+            Worked(times, assumed),
             Rates(task),
             products,
             workers,
             devices,
             task.Grids.Count,
-            task.TimeLogs.Count);
+            task.TimeLogs.Count,
+            task.Times.Count - times.Count);
     }
 
     // Each value a treatment zone sets: the default zone first, then the others by code.
@@ -212,25 +239,27 @@ public static class TaskOverview
     private static string Quantity(IsoDdi ddi, int value) =>
         string.Create(CultureInfo.InvariantCulture, $"DDI {ddi.Value} (hex {ddi}) = {value}");
 
-    private static string? Planned(IsoTask task) =>
-        task.Times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start)) is { } planned ? Format(planned.Start) : null;
+    private static string? Planned(List<IsoTime> times, TimeSpan assumed) =>
+        times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start, assumed)) is { } planned
+            ? Format(planned.Start)
+            : null;
 
     // The effective times: from the first start to the last stop, if every period states its stop. Otherwise the
     // stated durations: the standard does not say that start plus duration is the stop (a duration may leave out
     // pauses), so no end is computed from them.
-    private static string? Worked(IsoTask task)
+    private static string? Worked(List<IsoTime> times, TimeSpan assumed)
     {
-        var periods = task.Times.Where(t => t.Type == IsoTimeType.Effective).ToList();
+        var periods = times.Where(t => t.Type == IsoTimeType.Effective).ToList();
         if (periods.Count == 0)
         {
             return null;
         }
 
-        var first = periods.MinBy(t => Instant(t.Start))!.Start;
+        var first = periods.MinBy(t => Instant(t.Start, assumed))!.Start;
         string text;
         if (periods.All(p => p.Stop is not null))
         {
-            text = $"{Format(first)} to {Format(periods.Select(p => p.Stop!.Value).MaxBy(Instant))}";
+            text = $"{Format(first)} to {Format(periods.Select(p => p.Stop!.Value).MaxBy(t => Instant(t, assumed)))}";
         }
         else if (periods.All(p => p.Duration is not null))
         {
@@ -250,9 +279,21 @@ public static class TaskOverview
             ? string.Create(CultureInfo.InvariantCulture, $"{(long)duration.TotalHours} h {duration.Minutes:00} min")
             : string.Create(CultureInfo.InvariantCulture, $"{(long)duration.TotalHours} h {duration.Minutes:00} min {duration.Seconds:00} s");
 
-    // For ordering: a time with an offset as UTC; one without as written.
-    private static DateTime Instant(IsoDateTime time) =>
-        time.Offset is { } offset ? DateTime.SpecifyKind(time.Value, DateTimeKind.Unspecified) - offset : time.Value;
+    // For ordering, times without an offset are read with the offset the set's times state most often (on a tie, the
+    // one stated first): one export usually comes from one writer and one clock. Without any stated offset the choice
+    // does not matter, as all times are then compared as written.
+    private static TimeSpan AssumedOffset(TaskDataSet set, ValueMarks marks) =>
+        set.TaskData.Tasks
+            .SelectMany(t => t.Times)
+            .Where(t => marks.Of(t, nameof(t.Start)) is null)
+            .SelectMany(t => new[] { t.Start.Offset, t.Stop?.Offset })
+            .OfType<TimeSpan>()
+            .GroupBy(o => o)
+            .MaxBy(g => g.Count())?.Key ?? TimeSpan.Zero;
+
+    // The point in time as ticks in UTC, ordered as ToDateTimeOffset(assumed) would be. Plain arithmetic, because
+    // ToDateTimeOffset throws for a time before year 1 in UTC, e.g. the default a missing or unreadable start holds.
+    private static long Instant(IsoDateTime time, TimeSpan assumed) => time.Value.Ticks - (time.Offset ?? assumed).Ticks;
 
     // As written, with the offset the file states, if any.
     private static string Format(IsoDateTime time)

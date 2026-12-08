@@ -1,4 +1,5 @@
 using AgriSharp.IsoXml.Explorer.Core;
+using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
 
 namespace AgriSharp.IsoXml.Explorer.Components;
@@ -10,6 +11,7 @@ public sealed partial class ModelView
     private IReadOnlyList<ModelGroup> _groups = [];
     private ElementTarget? _target;
     private ModelDetails? _details;
+    private IReadOnlyList<DiagnosticEntry>? _detailsFrom;
     private ElementReference _detailsHeading;
     private bool _focusDetails;
     private readonly Dictionary<string, int> _limits = [];
@@ -35,11 +37,16 @@ public sealed partial class ModelView
             _details = null;
             _limits.Clear();
         }
+        else if (_target is { } target && !ReferenceEquals(_detailsFrom, Set.Diagnostics))
+        {
+            // Validation changes the diagnostics, and with them which values are marked as missing or unreadable.
+            _details = Details(target.Element);
+        }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set];
+    protected override object?[] Shows() => [Set, Set.Diagnostics];
 
     private static int IndexOf(ModelGroup group, object element)
     {
@@ -81,7 +88,13 @@ public sealed partial class ModelView
         }
 
         _target = target;
-        _details = ModelTree.Details(Set.Set, target.Element);
+        _details = Details(target.Element);
         _focusDetails = focus;
+    }
+
+    private ModelDetails Details(IsoElement element)
+    {
+        _detailsFrom = Set.Diagnostics;
+        return ModelTree.Details(Set.Set, element, Set.Diagnostics.Select(d => d.Diagnostic));
     }
 }

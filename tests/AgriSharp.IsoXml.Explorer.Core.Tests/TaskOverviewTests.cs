@@ -1,5 +1,7 @@
+using System.Text;
 using AgriSharp.IsoXml.Explorer.ExampleData;
 using AgriSharp.IsoXml.Model;
+using AgriSharp.IsoXml.Storage;
 
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 
@@ -91,6 +93,78 @@ public class TaskOverviewTests
 
         Assert.Equal("2027-08-01 08:00 UTC+02:00", card.Planned);
         Assert.Equal("2027-08-01 08:00 UTC+02:00 to 2027-08-01 09:00 UTC, in 2 periods", card.Worked);
+    }
+
+    [Fact]
+    public void Reads_times_without_an_offset_with_the_offset_the_set_states_most_often()
+    {
+        // With +02:00 assumed, 07:30 without an offset is 05:30 UTC, before 06:00 UTC (08:00+02:00); read as UTC it
+        // would come after it.
+        var task = Task(
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Type = IsoTimeType.Planned },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T07:30:00"), Type = IsoTimeType.Planned },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T09:00:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T10:00:00+02:00"), Type = IsoTimeType.Effective },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00Z"), Type = IsoTimeType.Planned });
+
+        Assert.Equal("2027-08-01 07:30", Card(task).Planned);
+    }
+
+    [Fact]
+    public void Reads_a_stop_without_an_offset_with_the_offset_the_set_states_most_often()
+    {
+        // With +02:00 assumed, the stop 09:30 without an offset is 07:30 UTC, before the stop 08:00 UTC; read as UTC it
+        // would be the last one.
+        var task = Task(
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T09:00:00+02:00"), Type = IsoTimeType.Effective },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:30:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T09:30:00"), Type = IsoTimeType.Effective },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T05:00:00Z"), Stop = IsoDateTime.Parse("2027-08-01T08:00:00Z"), Type = IsoTimeType.Effective });
+
+        Assert.Equal("2027-08-01 05:00 UTC to 2027-08-01 08:00 UTC, in 3 periods", Card(task).Worked);
+    }
+
+    [Fact]
+    public void Orders_a_time_without_a_value_without_failing()
+    {
+        // A start that is missing or cannot be read holds the default, year 1; with +02:00 assumed it lies before year 1
+        // in UTC.
+        var task = Task(
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Type = IsoTimeType.Planned },
+            new IsoTime { Start = default, Type = IsoTimeType.Planned });
+
+        // Without the diagnostics that mark it, the default comes first.
+        Assert.Equal("0001-01-01 00:00", Card(task).Planned);
+    }
+
+    [Fact]
+    public async Task Says_when_an_area_cannot_be_read_instead_of_showing_the_default()
+    {
+        var zip = await ExampleFiles.ProblemsZipAsync();
+        var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
+
+        var rows = TaskOverview.Fields(loaded.TaskDataSet, loaded.Diagnostics);
+
+        // The south field's area is written with its unit; the model holds 0 in its place.
+        Assert.Equal("cannot be read: '8.25 ha' as written", rows[1].Area);
+        Assert.Equal("12.5 ha", rows[0].Area);
+        Assert.Equal("0 ha (stated; may mean not known)", TaskOverview.Fields(loaded.TaskDataSet)[1].Area);
+    }
+
+    [Fact]
+    public async Task Leaves_out_times_whose_start_cannot_be_read()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<PFD A=\"PFD1\" C=\"Field\" D=\"\"/>"
+            + "<TSK A=\"TSK1\" E=\"PFD1\" G=\"1\"><TIM A=\"soon\" D=\"1\"/><TIM A=\"2027-08-01T08:00:00+02:00\" D=\"1\"/></TSK>"
+            + "</ISO11783_TaskData>"));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+
+        var card = Assert.Single(TaskOverview.Tasks(loaded.TaskDataSet, loaded.Diagnostics));
+
+        Assert.Equal("2027-08-01 08:00 UTC+02:00", card.Planned);
+        Assert.Equal(1, card.TimesNotRead);
+        Assert.Equal("Field (area cannot be read: empty)", card.Field?.Text);
     }
 
     [Fact]

@@ -68,6 +68,31 @@ public class ModelTreeTests
     }
 
     [Fact]
+    public async Task Marks_values_the_diagnostics_report_as_missing_or_unreadable()
+    {
+        var zip = await ExampleFiles.ProblemsZipAsync();
+        var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
+        var root = loaded.TaskDataSet.TaskData;
+
+        var brook = ModelTree.Details(loaded.TaskDataSet, root.Customers[1], loaded.Diagnostics);
+        var south = ModelTree.Details(loaded.TaskDataSet, root.Partfields[1], loaded.Diagnostics);
+        var north = ModelTree.Details(loaded.TaskDataSet, root.Partfields[0], loaded.Diagnostics);
+
+        // The model holds "" and 0 in their place; the file has no last name, and the area with its unit.
+        Assert.Contains(new ModelField("LastName", "missing", null, ValueProblem.Missing), brook.Fields);
+        Assert.Contains(new ModelField("Area", "8.25 ha", null, ValueProblem.Unreadable), south.Fields);
+        Assert.Equal(["Id", "Designator", "Area", "Customer", "Farm"], south.Fields.Select(f => f.Name));
+        Assert.DoesNotContain(north.Fields, f => f.Problem != ValueProblem.None);
+
+        // After validation the page shows the merged list: the missing value from validation, the unreadable one from
+        // loading only.
+        var validation = await loaded.TaskDataSet.ValidateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var shown = DiagnosticList.Create(loaded.Diagnostics, validation.Diagnostics).Select(e => e.Diagnostic).ToList();
+        Assert.Contains(new ModelField("LastName", "missing", null, ValueProblem.Missing), ModelTree.Details(loaded.TaskDataSet, root.Customers[1], shown).Fields);
+        Assert.Contains(new ModelField("Area", "8.25 ha", null, ValueProblem.Unreadable), ModelTree.Details(loaded.TaskDataSet, root.Partfields[1], shown).Fields);
+    }
+
+    [Fact]
     public void Refuses_an_element_it_does_not_show()
     {
         var set = ExampleSet.Create();

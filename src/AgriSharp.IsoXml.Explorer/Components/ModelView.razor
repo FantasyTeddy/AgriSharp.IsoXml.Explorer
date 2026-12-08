@@ -72,6 +72,24 @@
                                     @ModelTree.Title(target)
                                 </button>
                             }
+                            else if (field.Problem == ValueProblem.Unreadable)
+                            {
+                                @if (field.Value.Length == 0)
+                                {
+                                    <span class="value-problem">(empty)</span>
+                                    <span class="muted"> (cannot be read)</span>
+                                }
+                                else
+                                {
+                                    <span class="value-problem">@field.Value</span>
+                                    <span class="muted"> (as written; cannot be read)</span>
+                                }
+                            }
+                            else if (field.Problem == ValueProblem.Missing)
+                            {
+                                <span class="value-problem">@field.Value</span>
+                                <span class="muted"> (required)</span>
+                            }
                             else
                             {
                                 @field.Value

@@ -17,7 +17,7 @@ public class ElementTargetTests
         var validation = await set.Set.ValidateAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         var all = set.LoadDiagnostics.Concat(validation.Diagnostics).ToList();
-        Assert.Equal(18, all.Count);
+        Assert.Equal(19, all.Count);
         Assert.All(all, d => Assert.NotNull(ElementTarget.Of(d)));
 
         var child = set.LoadDiagnostics.Single(d => d.Location.ElementPath?.EndsWith("/PDV[0]", StringComparison.Ordinal) == true);
