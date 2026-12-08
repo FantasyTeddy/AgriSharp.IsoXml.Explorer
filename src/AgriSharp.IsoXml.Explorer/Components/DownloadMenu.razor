@@ -1,0 +1,107 @@
+@using System.Globalization
+@inject TaskDataSession Session
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* A button that shows the two ways to download the set: a disclosure, so that the choices are ordinary buttons. *@
+<div class="download" @onkeydown="OnKeyDownAsync">
+    <button type="button" class="button" @ref="_toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? "download-choices" : null)"
+            @onclick="() => _open = !_open">
+        <Icon Name="download" />
+        Download
+    </button>
+    @if (_open)
+    {
+        <div id="download-choices" class="download-choices">
+            <button type="button" class="download-choice" @onclick="() => DownloadAsync(DownloadFormat.Zip)"
+                    aria-disabled="@(Session.Busy ? "true" : "false")">
+                As a zip file
+                <span class="download-hint">@TaskDataDownload.FileName(Set, DownloadFormat.Zip); the list of files says what it holds</span>
+            </button>
+            <button type="button" class="download-choice" @onclick="() => DownloadAsync(DownloadFormat.Xml)"
+                    aria-disabled="@(Session.Busy ? "true" : "false")">
+                Only TASKDATA.XML
+                <span class="download-hint">@XmlHint()</span>
+            </button>
+        </div>
+    }
+    @if (_failure is { } failure)
+    {
+        <p role="alert" class="message message-error">The browser did not take the download: @failure</p>
+    }
+</div>
+
+@code {
+    private bool _open;
+    private string? _failure;
+    private ElementReference _toggle;
+    private IJSObjectReference? _page;
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>How many files a download of only TASKDATA.XML leaves out.</summary>
+    [Parameter]
+    public int LeftOutOfXml { get; set; }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_page is not null)
+        {
+            try
+            {
+                await _page.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private string XmlHint() => LeftOutOfXml switch
+    {
+        0 => "no other files to leave out",
+        1 => "leaves out 1 other file",
+        var count => string.Create(CultureInfo.InvariantCulture, $"leaves out {count} other files"),
+    };
+
+    private async Task DownloadAsync(DownloadFormat format)
+    {
+        if (Session.Busy)
+        {
+            return;
+        }
+
+        // The choices leave with the list: continue from the button that opened it. The save starts first, so that
+        // nothing else can start in between.
+        _open = false;
+        _failure = null;
+        var saving = Session.SaveAsync(format);
+        await _toggle.FocusAsync();
+        if (await saving is not { } saved)
+        {
+            return;
+        }
+
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            using var content = new DotNetStreamReference(new MemoryStream(saved.Content, writable: false));
+            await _page.InvokeVoidAsync("download", saved.FileName, content);
+        }
+        catch (JSException ex)
+        {
+            // The first line only: a script error carries its stack after it.
+            _failure = ex.Message.Split('\n')[0];
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (_open && e.Key == "Escape")
+        {
+            _open = false;
+            await _toggle.FocusAsync();
+        }
+    }
+}

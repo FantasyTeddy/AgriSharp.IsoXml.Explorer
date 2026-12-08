@@ -36,6 +36,18 @@ public sealed class TaskDataSession
     /// <summary>Why the last conversion could not be done, as a sentence for the user, until the next conversion or set.</summary>
     public string? ConversionFailure { get; private set; }
 
+    /// <summary>Whether the open set is being saved for a download.</summary>
+    public bool Saving { get; private set; }
+
+    /// <summary>The name of the last file saved for a download and what saving reported, until the next save, conversion or set.</summary>
+    public (string FileName, IReadOnlyList<DiagnosticEntry> Report)? LastSave { get; private set; }
+
+    /// <summary>Why the last save for a download failed, as a sentence for the user, until the next save, conversion or set.</summary>
+    public string? SaveFailure { get; private set; }
+
+    /// <summary>Whether the session is reading, validating, converting or saving, and so ignores other requests.</summary>
+    public bool Busy => Reading is not null || Validating || Converting || Saving;
+
     /// <summary>The outcome of the last attempt to open something that failed, until the next attempt.</summary>
     public OpenOutcome? Failure { get; private set; }
 
@@ -51,12 +63,14 @@ public sealed class TaskDataSession
             return false;
         }
 
-        if (Validating || Converting)
+        if (Validating || Converting || Saving)
         {
             // The busy state is shown in a panel, possibly out of view: say why the choice is ignored.
             Failure = OpenOutcome.Failure(name, Validating
                 ? "The open set is being validated. Choose it again when validation has finished."
-                : "The open set is being converted. Choose it again when the conversion has finished.");
+                : Converting
+                    ? "The open set is being converted. Choose it again when the conversion has finished."
+                    : "The open set is being saved for a download. Choose it again when the download has started.");
             Changed?.Invoke();
             return false;
         }
@@ -74,6 +88,8 @@ public sealed class TaskDataSession
                 ValidationFailure = null;
                 Refusal = null;
                 ConversionFailure = null;
+                LastSave = null;
+                SaveFailure = null;
             }
             else
             {
@@ -93,7 +109,7 @@ public sealed class TaskDataSession
     /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
     public async Task ValidateAsync(TimeProvider? timeProvider = null)
     {
-        if (Current is not { } current || Reading is not null || Validating || Converting)
+        if (Current is not { } current || Busy)
         {
             return;
         }
@@ -130,7 +146,7 @@ public sealed class TaskDataSession
     /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
     public async Task ConvertAsync(IsoVersion version, TimeProvider? timeProvider = null)
     {
-        if (Current is not { } current || Reading is not null || Validating || Converting)
+        if (Current is not { } current || Busy)
         {
             return;
         }
@@ -138,6 +154,8 @@ public sealed class TaskDataSession
         Converting = true;
         Refusal = null;
         ConversionFailure = null;
+        LastSave = null;
+        SaveFailure = null;
         Changed?.Invoke();
         try
         {
@@ -182,6 +200,42 @@ public sealed class TaskDataSession
         finally
         {
             Converting = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Saves the open set for a download, as it is, problems included. Does nothing while busy.
+    /// </summary>
+    /// <returns>The saved file, or <see langword="null"/> if nothing was saved (see <see cref="SaveFailure"/>).</returns>
+    public async Task<SavedFile?> SaveAsync(DownloadFormat format)
+    {
+        if (Current is not { } current || Busy)
+        {
+            return null;
+        }
+
+        Saving = true;
+        LastSave = null;
+        SaveFailure = null;
+        Changed?.Invoke();
+        try
+        {
+            // Preparing the XML files runs without a break on a single-threaded host: let the page show it first.
+            await Task.Delay(1).ConfigureAwait(false);
+            var saved = await TaskDataDownload.SaveAsync(current, format).ConfigureAwait(false);
+            LastSave = (saved.FileName, saved.Report);
+            return saved;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // E.g. a file of the set that cannot be read.
+            SaveFailure = ErrorText.For(ex);
+            return null;
+        }
+        finally
+        {
+            Saving = false;
             Changed?.Invoke();
         }
     }

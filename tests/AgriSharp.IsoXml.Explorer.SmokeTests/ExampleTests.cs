@@ -94,6 +94,51 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await NoErrorsAsync();
     }
 
+    [Fact]
+    public async Task Downloads_the_converted_example_and_its_xml()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Row, new() { Name = "LINKLIST.XML" })).ToContainTextAsync("No: removed by the conversion");
+
+        var zip = await _page.RunAndWaitForDownloadAsync(async () =>
+        {
+            await _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync();
+            await _page.GetByRole(AriaRole.Button, new() { Name = "As a zip file" }).ClickAsync();
+        });
+
+        Assert.Equal("example-v3.zip", zip.SuggestedFilename);
+        await using (var content = await zip.CreateReadStreamAsync())
+        {
+            using var archive = new System.IO.Compression.ZipArchive(await CopyAsync(content));
+            using var reader = new StreamReader(await archive.GetEntry("TASKDATA.XML")!.OpenAsync(TestContext.Current.CancellationToken));
+            Assert.Contains("VersionMajor=\"3\"", await reader.ReadToEndAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+
+        await Expect(_page.Locator(".save-status")).ToHaveTextAsync("Downloading example-v3.zip.");
+
+        // Back to version 4, whose link list a download of only the XML leaves out.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
+        var xml = await _page.RunAndWaitForDownloadAsync(async () =>
+        {
+            await _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync();
+            await _page.GetByRole(AriaRole.Button, new() { Name = "Only TASKDATA.XML" }).ClickAsync();
+        });
+
+        Assert.Equal("TASKDATA.XML", xml.SuggestedFilename);
+        await Expect(_page.Locator(".save-status")).ToContainTextAsync("Downloading TASKDATA.XML. Saving reported 1 error.");
+        await NoErrorsAsync();
+    }
+
+    private static async Task<MemoryStream> CopyAsync(Stream content)
+    {
+        var copy = new MemoryStream();
+        await content.CopyToAsync(copy, TestContext.Current.CancellationToken);
+        copy.Position = 0;
+        return copy;
+    }
+
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 
     // The set's report under its name, which links to the diagnostics.

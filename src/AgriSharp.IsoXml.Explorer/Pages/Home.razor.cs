@@ -52,7 +52,7 @@ public sealed partial class Home : IDisposable
     {
         if (_summary is not { } cached || !ReferenceEquals(cached.Set, set))
         {
-            _summary = (set, TaskDataSummary.Create(set.Set));
+            _summary = (set, TaskDataSummary.Create(set.Set, set.Source, set.Conversion is not null, set.LoadDiagnostics));
         }
 
         return _summary.Value.Summary;

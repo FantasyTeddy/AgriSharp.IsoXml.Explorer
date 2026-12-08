@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
@@ -10,9 +11,14 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="TaskController">The task controller's manufacturer and version, if the file states them.</param>
 /// <param name="Language">The language of the texts, if the file states it.</param>
 /// <param name="Elements">How many elements of each kind the root holds, for the kinds that occur.</param>
-/// <param name="Files">The files of the set as the library lists them: TASKDATA.XML; the external files that hold
-/// elements or unknown content, or could not be read (an empty external file is not listed); LINKLIST.XML if it was
-/// read; and the other files, such as TimeLogs. External files are named as TASKDATA.XML refers to them.</param>
+/// <param name="Files">
+/// Every file of the opened zip file or folder, by its path there (TASKDATA.XML first, then in the order stored), each
+/// with whether a zip download writes it; then the
+/// files of the set that it does not hold (an external file that could not be found). Without a listing, the files of
+/// the set as the library lists them: TASKDATA.XML; the external files that hold elements or unknown content, or could
+/// not be read (an empty external file is not listed); LINKLIST.XML if it was read; and the other files, such as
+/// TimeLogs.
+/// </param>
 public sealed record TaskDataSummary(
     string Version,
     string Origin,
@@ -22,8 +28,15 @@ public sealed record TaskDataSummary(
     IReadOnlyList<ElementCount> Elements,
     IReadOnlyList<SetFileInfo> Files)
 {
+    /// <summary>How many files a download of only TASKDATA.XML leaves out: those a zip holds besides the XML files of the elements.</summary>
+    public int LeftOutOfXml => Files.Count(f => f.InZip && f.Kind is SetFileKind.LinkList or SetFileKind.Other);
+
     /// <summary>Summarizes a set.</summary>
-    public static TaskDataSummary Create(TaskDataSet set)
+    /// <param name="set">The set.</param>
+    /// <param name="source">The files of the zip file or folder it was opened from, if known.</param>
+    /// <param name="converted">Whether the set was converted since it was read.</param>
+    /// <param name="loadDiagnostics">What loading reported, to tell which files could not be read.</param>
+    public static TaskDataSummary Create(TaskDataSet set, SourceListing? source = null, bool converted = false, IEnumerable<Diagnostic>? loadDiagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(set);
         var root = set.TaskData;
@@ -39,7 +52,7 @@ public sealed record TaskDataSummary(
             TaskController: Join(root.TaskControllerManufacturer, root.TaskControllerVersion),
             Language: root.Language,
             Elements: CountElements(root),
-            Files: ListFiles(set));
+            Files: source is null ? ListFiles(set) : ListFiles(set, source, converted, loadDiagnostics ?? []));
     }
 
     private static string? Join(string? manufacturer, string? version) =>
@@ -81,6 +94,51 @@ public sealed record TaskDataSummary(
         files.AddRange(set.Files.Select(f => new SetFileInfo(f.Name, SetFileKind.Other, f.Length, f.UnavailableReason)));
         return files;
     }
+
+    // Every file of the source as the storage guide lists them, with what a zip download makes of it.
+    private static List<SetFileInfo> ListFiles(TaskDataSet set, SourceListing source, bool converted, IEnumerable<Diagnostic> loadDiagnostics)
+    {
+        var diagnostics = loadDiagnostics.ToList();
+        var keptUnread = SourceListing.KeptUnread(diagnostics);
+        var files = new List<SetFileInfo>();
+
+        // TASKDATA.XML first, then the others in the order stored.
+        foreach (var file in source.Files.OrderBy(f => f.Path == source.TaskDataPath ? 0 : 1))
+        {
+            var name = source.NameInFolder(file.Path);
+            var kind = file.Path == source.TaskDataPath ? SetFileKind.TaskData : KindOf(set, name ?? "");
+            var reason = kind switch
+            {
+                SetFileKind.External => set.ExternalFiles.FirstOrDefault(f => Same(f.Name + ".XML", name))?.UnavailableReason,
+                SetFileKind.Other => set.Files.Find(name ?? "")?.UnavailableReason,
+                _ => null,
+            } ?? diagnostics.FirstOrDefault(d => d.Location.FilePath == file.Path
+                && (d.Descriptor == IsoXmlDiagnostics.ExternalFileUnreadable || d.Descriptor == IsoXmlDiagnostics.LinkListUnreadable))?.Message;
+
+            // The set keeps a link list or external file it cannot read as it is stored; another file that cannot be
+            // read is left out of a save elsewhere.
+            var (written, download) =
+                keptUnread.Contains(file.Path) ? (true, "Yes, unchanged (not read)")
+                : !source.InSet(file.Path, set) ? (false,
+                    converted && source.InSetWhenRead.Contains(file.Path) ? "No: removed by the conversion" : "No: not part of the set")
+                : reason is not null ? (false, "No: not read")
+                : (true, "Yes");
+            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, written, download));
+        }
+
+        // An external file the set refers to but the source does not hold: there is nothing to write.
+        files.AddRange(set.ExternalFiles
+            .Where(f => !source.Files.Any(s => Same(source.NameInFolder(s.Path), f.Name + ".XML")))
+            .Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, false, "No: missing")));
+        return files;
+    }
+
+    private static SetFileKind KindOf(TaskDataSet set, string name) =>
+        Same(name, "LINKLIST.XML") ? SetFileKind.LinkList
+        : set.ExternalFiles.Any(f => Same(f.Name + ".XML", name)) ? SetFileKind.External
+        : SetFileKind.Other;
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>How many elements of one kind the root of a set holds.</summary>
@@ -89,12 +147,14 @@ public sealed record TaskDataSummary(
 /// <param name="Count">How many there are.</param>
 public sealed record ElementCount(string Code, string Name, int Count);
 
-/// <summary>A file of a set.</summary>
-/// <param name="Name">The file name.</param>
+/// <summary>A file of a set, or of the zip file or folder it was opened from.</summary>
+/// <param name="Name">The file name, or for a file of a zip file or folder its path there.</param>
 /// <param name="Kind">What the file holds.</param>
 /// <param name="Size">The size in bytes, if known.</param>
 /// <param name="UnavailableReason">Why the file could not be read, or <see langword="null"/> if it could.</param>
-public sealed record SetFileInfo(string Name, SetFileKind Kind, long? Size, string? UnavailableReason);
+/// <param name="InZip">Whether a zip download writes the file.</param>
+/// <param name="ZipDownload">What a zip download makes of the file, for the user, e.g. "No: removed by the conversion".</param>
+public sealed record SetFileInfo(string Name, SetFileKind Kind, long? Size, string? UnavailableReason, bool InZip = true, string ZipDownload = "Yes");
 
 /// <summary>What a file of a set holds.</summary>
 public enum SetFileKind

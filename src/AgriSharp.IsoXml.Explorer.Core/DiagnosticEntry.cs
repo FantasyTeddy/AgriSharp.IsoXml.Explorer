@@ -13,6 +13,9 @@ public enum DiagnosticOrigin
 
     /// <summary>Converting the set to another version.</summary>
     Conversion,
+
+    /// <summary>Saving the set for a download.</summary>
+    Saving,
 }
 
 /// <summary>A diagnostic as the app lists it.</summary>

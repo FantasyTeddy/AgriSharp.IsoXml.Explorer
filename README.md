@@ -21,7 +21,9 @@ examples, and shows:
   does not define, kept as read.
 
 It also converts the data from ISOXML version 4 to 3 or back, in the browser tab, and lists what the conversion
-changed, or why it was refused. The opened file or folder is not changed, and the original is one click away.
+changed, or why it was refused. The opened file or folder is not changed, and the original is one click away. The data,
+converted or not, can be downloaded as a zip file or as a single TASKDATA.XML; the list of files says which of the
+opened files a zip download writes.
 
 ## Build and run
 

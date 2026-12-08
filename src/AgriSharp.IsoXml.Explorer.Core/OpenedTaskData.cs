@@ -13,9 +13,10 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// </remarks>
 public sealed class OpenedTaskData
 {
-    internal OpenedTaskData(string name, LoadResult loaded, Func<CancellationToken, Task<LoadResult>> reload)
+    internal OpenedTaskData(string name, LoadResult loaded, SourceListing source, Func<CancellationToken, Task<LoadResult>> reload)
     {
         Name = name;
+        Source = source;
         Set = loaded.TaskDataSet;
         LoadDiagnostics = loaded.Diagnostics;
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, null);
@@ -25,6 +26,7 @@ public sealed class OpenedTaskData
     private OpenedTaskData(OpenedTaskData converted, ConversionReport conversion, IReadOnlyList<Diagnostic> loadDiagnostics)
     {
         Name = converted.Name;
+        Source = converted.Source;
         Set = converted.Set;
         LoadDiagnostics = loadDiagnostics;
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, null);
@@ -34,6 +36,9 @@ public sealed class OpenedTaskData
 
     /// <summary>The name of the file or folder that was opened.</summary>
     public string Name { get; }
+
+    /// <summary>The files of the opened zip file or folder, as they are stored there; a conversion does not change them.</summary>
+    public SourceListing Source { get; }
 
     /// <summary>The loaded set. A zip archive is read from memory on demand, so the set keeps its content.</summary>
     public TaskDataSet Set { get; }

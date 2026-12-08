@@ -1,0 +1,85 @@
+using AgriSharp.IsoXml.Diagnostics;
+using AgriSharp.IsoXml.Storage;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>The files of an opened zip file or folder, as they are stored there.</summary>
+/// <param name="Files">Every file, with its path in the zip file or folder and its length.</param>
+/// <param name="TaskDataPath">The path of the TASKDATA.XML the set was read from.</param>
+/// <param name="InSetWhenRead">The paths of the files that were part of the set when it was read.</param>
+public sealed record SourceListing(IReadOnlyList<TaskDataFile> Files, string TaskDataPath, IReadOnlySet<string> InSetWhenRead)
+{
+    /// <summary>The folder of TASKDATA.XML, with a trailing <c>/</c>, or empty if it is at the top.</summary>
+    public string Folder => TaskDataPath[..(TaskDataPath.LastIndexOf('/') + 1)];
+
+    /// <summary>The name of a file in the folder of TASKDATA.XML, or <see langword="null"/> for a file elsewhere.</summary>
+    public string? NameInFolder(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return path.StartsWith(Folder, StringComparison.Ordinal) && path.IndexOf('/', Folder.Length) < 0 ? path[Folder.Length..] : null;
+    }
+
+    /// <summary>Lists a source as the library loaded it, e.g. a zip archive through a <see cref="ZipTaskDataSource"/>.</summary>
+    internal static async Task<SourceListing> CreateAsync(ITaskDataSource source, LoadResult loaded, CancellationToken cancellationToken)
+    {
+        var files = await source.ListFilesAsync(cancellationToken).ConfigureAwait(false);
+
+        // With several TASKDATA.XML, loading names the one it used; otherwise there is one.
+        var taskData = loaded.Diagnostics.FirstOrDefault(d => d.Descriptor == IsoXmlDiagnostics.MultipleTaskDataFiles)?.Location.FilePath
+            ?? files.First(f => string.Equals(f.Path[(f.Path.LastIndexOf('/') + 1)..], "TASKDATA.XML", StringComparison.OrdinalIgnoreCase)).Path;
+        var listing = new SourceListing(files, taskData, new HashSet<string>(StringComparer.Ordinal));
+
+        // A link list or external file that cannot be read stays part of the set, kept as stored.
+        var unreadable = KeptUnread(loaded.Diagnostics);
+        return listing with
+        {
+            InSetWhenRead = new HashSet<string>(
+                files.Where(f => listing.InSet(f.Path, loaded.TaskDataSet) || unreadable.Contains(f.Path)).Select(f => f.Path),
+                StringComparer.Ordinal),
+        };
+    }
+
+    /// <summary>
+    /// The paths of the link list and external files that loading could not read. The set keeps them as they are
+    /// stored, so a zip download writes them unchanged.
+    /// </summary>
+    internal static HashSet<string> KeptUnread(IEnumerable<Diagnostic> loadDiagnostics)
+    {
+        ArgumentNullException.ThrowIfNull(loadDiagnostics);
+        return new HashSet<string>(
+            loadDiagnostics
+                .Where(d => d.Descriptor == IsoXmlDiagnostics.ExternalFileUnreadable || d.Descriptor == IsoXmlDiagnostics.LinkListUnreadable)
+                .Select(d => d.Location.FilePath)
+                .OfType<string>(),
+            StringComparer.Ordinal);
+    }
+
+    /// <summary>A single TASKDATA.XML file of the given length.</summary>
+    internal static SourceListing SingleXml(long length) =>
+        new([new TaskDataFile("TASKDATA.XML", length)], "TASKDATA.XML", new HashSet<string>(["TASKDATA.XML"], StringComparer.Ordinal));
+
+    /// <summary>Whether a file of the source is part of the set as it is now, and so written by a save.</summary>
+    internal bool InSet(string path, TaskDataSet set)
+    {
+        if (path == TaskDataPath)
+        {
+            return true;
+        }
+
+        if (NameInFolder(path) is not { } name)
+        {
+            return false;
+        }
+
+        if (string.Equals(name, "LINKLIST.XML", StringComparison.OrdinalIgnoreCase))
+        {
+            return set.LinkList is not null;
+        }
+
+        // Of two names that differ only in case, the set holds the first (in the order listed).
+        var first = Files.FirstOrDefault(f => string.Equals(f.Path, Folder + name, StringComparison.OrdinalIgnoreCase))?.Path;
+        return first == path
+            && (set.ExternalFiles.Any(f => string.Equals(f.Name + ".XML", name, StringComparison.OrdinalIgnoreCase))
+                || set.Files.Find(name) is not null);
+    }
+}

@@ -20,14 +20,45 @@
             @if (ConvertTo(current) is { } target)
             {
                 <button type="button" class="button" @onclick="() => Session.ConvertAsync(target)"
-                        aria-disabled="@(Session.Converting || Session.Validating || Session.Reading is not null ? "true" : "false")">
+                        aria-disabled="@(Session.Busy ? "true" : "false")">
                     <Icon Name="convert" />
                     Convert to version @((int)target)
                 </button>
             }
+            <DownloadMenu Set="current" LeftOutOfXml="Summary(current).LeftOutOfXml" />
             <FileOpener />
         </div>
     </div>
+    @* Announced when a download starts; stays on the page so that the first one is announced too. *@
+    <div role="status" class="save-status">
+        @if (Session.Saving)
+        {
+            <p class="reading"><span class="spinner" aria-hidden="true"></span> Preparing the download …</p>
+        }
+        else if (Session.LastSave is { } save)
+        {
+            <div class="message @(save.Report.Count == 0 ? "message-info" : "message-warning")">
+                Downloading @save.FileName.
+                @if (save.Report.Count > 0)
+                {
+                    @:Saving reported @DiagnosticList.Describe(save.Report)
+                    <details>
+                        <summary>Show what saving reported</summary>
+                        <ol class="diagnostic-list" role="list">
+                            @foreach (var entry in save.Report.OrderByDescending(e => e.Diagnostic.Severity))
+                            {
+                                <DiagnosticItem Entry="entry" OnShow="ShowElement" />
+                            }
+                        </ol>
+                    </details>
+                }
+            </div>
+        }
+    </div>
+    @if (Session.SaveFailure is { } saveFailure)
+    {
+        <div role="alert" class="message message-error"><strong>The download could not be prepared.</strong> @saveFailure</div>
+    }
     <nav class="page-nav" aria-label="On this page">
         @if (ShowsConversion(current))
         {

@@ -26,13 +26,25 @@ public static class TaskDataOpener
             var memory = new MemoryStream((int)size);
             await content.CopyToAsync(memory, cancellationToken).ConfigureAwait(false);
             memory.Position = 0;
-            var loaded = await TaskDataSet.LoadAsync(memory, cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            // Reading the original again uses the same bytes through a stream of its own, as the set keeps reading
-            // from the first one.
             var bytes = memory.GetBuffer();
             var length = (int)memory.Length;
-            return OpenOutcome.Success(new OpenedTaskData(name, loaded, token =>
+
+            // A zip archive is loaded through a source that can also list its files; anything else is read as
+            // TASKDATA.XML, as the library does with a stream (it tells them apart by the same first bytes).
+            if (IsZip(bytes.AsSpan(0, length)))
+            {
+                var source = new ZipTaskDataSource(memory);
+                var loadedZip = await TaskDataSet.LoadAsync(source, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var listing = await SourceListing.CreateAsync(source, loadedZip, cancellationToken).ConfigureAwait(false);
+
+                // Reading the original again uses the same bytes through a stream of its own, as the set keeps
+                // reading from the first one.
+                return OpenOutcome.Success(new OpenedTaskData(name, loadedZip, listing, token =>
+                    TaskDataSet.LoadAsync(new ZipTaskDataSource(new MemoryStream(bytes, 0, length, writable: false)), cancellationToken: token)));
+            }
+
+            var loaded = await TaskDataSet.LoadAsync(memory, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return OpenOutcome.Success(new OpenedTaskData(name, loaded, SourceListing.SingleXml(length), token =>
                 TaskDataSet.LoadAsync(new MemoryStream(bytes, 0, length, writable: false), cancellationToken: token)));
         }).ConfigureAwait(false);
     }
@@ -104,9 +116,10 @@ public static class TaskDataOpener
             }
 
             var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var listing = await SourceListing.CreateAsync(store, loaded, cancellationToken).ConfigureAwait(false);
 
             // A conversion changes only the set, never the store it was read from.
-            return OpenOutcome.Success(new OpenedTaskData(name, loaded, token => TaskDataSet.LoadAsync(store, cancellationToken: token)));
+            return OpenOutcome.Success(new OpenedTaskData(name, loaded, listing, token => TaskDataSet.LoadAsync(store, cancellationToken: token)));
         }).ConfigureAwait(false);
     }
 
@@ -121,9 +134,14 @@ public static class TaskDataOpener
             // Reading never waits on a single-threaded host such as the browser: let the page show it first.
             await Task.Delay(1, cancellationToken).ConfigureAwait(false);
             var loaded = await opened.Reload(cancellationToken).ConfigureAwait(false);
-            return OpenOutcome.Success(new OpenedTaskData(opened.Name, loaded, opened.Reload));
+            return OpenOutcome.Success(new OpenedTaskData(opened.Name, loaded, opened.Source, opened.Reload));
         });
     }
+
+    // The first bytes of a zip archive: a local file header, or the end record of an empty archive.
+    private static bool IsZip(ReadOnlySpan<byte> content) =>
+        content.Length >= 4 && content[0] == (byte)'P' && content[1] == (byte)'K'
+        && ((content[2] == 3 && content[3] == 4) || (content[2] == 5 && content[3] == 6));
 
     private const string TooLarge = "It is larger than 2 GB, more than a browser tab can hold.";
 
