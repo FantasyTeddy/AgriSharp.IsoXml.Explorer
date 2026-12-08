@@ -1,0 +1,35 @@
+@* Opens a file or folder. The inputs stay enabled while reading, so that the keyboard focus stays where it is; the
+   session ignores a choice made meanwhile. *@
+
+@if (Large)
+{
+    <div class="drop-zone">
+        <InputFile @ref="_fileInput" class="drop-input" OnChange="OpenFileAsync" accept=".zip,.xml"
+                   aria-labelledby="drop-title drop-hint" />
+        <Icon Name="upload" Class="drop-icon" />
+        <p class="drop-title" id="drop-title">Drop a TASKDATA zip or XML file here</p>
+        <p class="drop-hint" id="drop-hint">or click to choose one</p>
+    </div>
+    <p class="or-folder">
+        <label class="button">
+            <InputFile @ref="_folderInput" class="visually-hidden" OnChange="OpenFolderAsync" webkitdirectory multiple />
+            <Icon Name="folder" />
+            Choose an export folder
+        </label>
+    </p>
+}
+else
+{
+    <div class="button-row">
+        <label class="button">
+            <InputFile @ref="_fileInput" class="visually-hidden" OnChange="OpenFileAsync" accept=".zip,.xml" />
+            <Icon Name="file" />
+            Open file
+        </label>
+        <label class="button">
+            <InputFile @ref="_folderInput" class="visually-hidden" OnChange="OpenFolderAsync" webkitdirectory multiple />
+            <Icon Name="folder" />
+            Open folder
+        </label>
+    </div>
+}

@@ -25,6 +25,8 @@ jobs:
         with:
           global-json-file: global.json
 
+      - run: dotnet test --project tests/AgriSharp.IsoXml.Explorer.Core.Tests --configuration Release
+
       - run: dotnet publish src/AgriSharp.IsoXml.Explorer --configuration Release --output publish
 
       # Writes the example data and fails if the library no longer reports exactly what each set is meant to show.

@@ -1,0 +1,108 @@
+@using System.Globalization
+
+<section class="summary" aria-labelledby="summary-heading">
+    <h2 id="summary-heading">Summary</h2>
+
+    <dl class="facts">
+        <div>
+            <dt>ISOXML version</dt>
+            <dd>@Summary.Version</dd>
+        </div>
+        <div>
+            <dt>Created by</dt>
+            <dd>@Summary.Origin</dd>
+        </div>
+        <div>
+            <dt>Management software</dt>
+            <dd>@(Summary.ManagementSoftware is { Length: > 0 } software ? software : "Not stated")</dd>
+        </div>
+        @if (Summary.TaskController is { } taskController)
+        {
+            <div>
+                <dt>Task controller</dt>
+                <dd>@taskController</dd>
+            </div>
+        }
+        @if (Summary.Language is { } language)
+        {
+            <div>
+                <dt>Language</dt>
+                <dd>@language</dd>
+            </div>
+        }
+    </dl>
+
+    <h3>Elements</h3>
+    @if (Summary.Elements.Count == 0)
+    {
+        <p class="muted">The file holds no elements.</p>
+    }
+    else
+    {
+        <ul class="counts">
+            @foreach (var element in Summary.Elements)
+            {
+                <li>
+                    <span class="count">@element.Count</span>
+                    <span class="count-name">@element.Name</span>
+                    <code class="code">@element.Code</code>
+                </li>
+            }
+        </ul>
+    }
+
+    <h3>Files</h3>
+    <div class="table-wrap">
+        <table class="files">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Holds</th>
+                    <th scope="col" class="number">Size</th>
+                    <th scope="col">State</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var file in Summary.Files)
+                {
+                    <tr>
+                        <td><code>@file.Name</code></td>
+                        <td>@Kind(file.Kind)</td>
+                        <td class="number">@(file.Size is { } size ? FormatSize(size) : "–")</td>
+                        <td>
+                            @if (file.UnavailableReason is { } reason)
+                            {
+                                <span class="badge badge-error">Not read</span> @reason
+                            }
+                            else
+                            {
+                                <span class="badge badge-ok">Read</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public TaskDataSummary Summary { get; set; } = null!;
+
+    private static string Kind(SetFileKind kind) => kind switch
+    {
+        SetFileKind.TaskData => "Main file",
+        SetFileKind.External => "Elements of the main file",
+        SetFileKind.LinkList => "Link list",
+        _ => "Other data",
+    };
+
+    // The page is in English, so numbers are written the English way whatever the browser's language.
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        < 1000 => string.Create(CultureInfo.InvariantCulture, $"{bytes} B"),
+        < 1_000_000 => string.Create(CultureInfo.InvariantCulture, $"{bytes / 1000.0:0.#} kB"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{bytes / 1_000_000.0:0.#} MB"),
+    };
+}

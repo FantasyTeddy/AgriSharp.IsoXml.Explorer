@@ -1,0 +1,31 @@
+@implements IDisposable
+@inject TaskDataSession Session
+
+@* Both regions stay on the page, so that screen readers announce each new message. *@
+<p role="status" class="@(Session.Reading is null ? "visually-hidden" : "reading")">
+    @if (Session.Reading is { } name)
+    {
+        <span class="spinner" aria-hidden="true"></span>
+        @:Reading @name …
+    }
+    else if (Session.Failure is null && Session.Current is { } current)
+    {
+        @:Opened @current.Name.
+    }
+</p>
+<div role="alert">
+    @if (Session.Reading is null && Session.Failure is { } failure)
+    {
+        <div class="message message-error">
+            <strong>@failure.Name could not be read.</strong> @failure.Error
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Session.Changed += OnChanged;
+
+    public void Dispose() => Session.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+}

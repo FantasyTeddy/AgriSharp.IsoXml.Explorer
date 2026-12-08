@@ -85,6 +85,11 @@ internal static class ExampleSet
         root.Partfields.Add(south);
         root.Partfields.Add(meadow);
 
+        // In an external file, as many exports keep partfields.
+        set.MoveToExternalFile(north, "PFD00001");
+        set.MoveToExternalFile(south, "PFD00001");
+        set.MoveToExternalFile(meadow, "PFD00001");
+
         var taylor = new IsoWorker
         {
             Id = new IsoId("WKR", 1),

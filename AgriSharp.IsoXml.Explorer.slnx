@@ -1,6 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/AgriSharp.IsoXml.Explorer/AgriSharp.IsoXml.Explorer.csproj" />
+    <Project Path="src/AgriSharp.IsoXml.Explorer.Core/AgriSharp.IsoXml.Explorer.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AgriSharp.IsoXml.Explorer.Core.Tests/AgriSharp.IsoXml.Explorer.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/AgriSharp.IsoXml.Explorer.ExampleData/AgriSharp.IsoXml.Explorer.ExampleData.csproj" />

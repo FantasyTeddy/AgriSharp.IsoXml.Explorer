@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AgriSharp.IsoXml.Explorer.Core\AgriSharp.IsoXml.Explorer.Core.csproj" />
+    <!-- The example sets, built the same way as the files the generator writes. -->
+    <ProjectReference Include="..\..\tools\AgriSharp.IsoXml.Explorer.ExampleData\AgriSharp.IsoXml.Explorer.ExampleData.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

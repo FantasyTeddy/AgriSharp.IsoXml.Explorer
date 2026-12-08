@@ -67,3 +67,16 @@ dotnet_diagnostic.VSTHRD004.severity = none
 dotnet_diagnostic.VSTHRD010.severity = none
 dotnet_diagnostic.VSTHRD011.severity = none
 dotnet_diagnostic.VSTHRD012.severity = none
+
+# --- Tests -----------------------------------------------------------------
+[tests/**.cs]
+# xUnit recommends against ConfigureAwait(false) in tests (xUnit1030)
+dotnet_diagnostic.CA2007.severity = none
+# Test names use underscores
+dotnet_diagnostic.CA1707.severity = none
+# xUnit requires public test classes
+dotnet_diagnostic.CA1515.severity = none
+# Test methods are not suffixed with "Async"
+dotnet_diagnostic.VSTHRD200.severity = none
+# Tests complete tasks of their own to control when an operation finishes
+dotnet_diagnostic.VSTHRD003.severity = none

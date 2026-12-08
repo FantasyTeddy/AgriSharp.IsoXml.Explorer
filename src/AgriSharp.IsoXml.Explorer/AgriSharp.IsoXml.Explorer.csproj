@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AgriSharp.IsoXml.Explorer.Core\AgriSharp.IsoXml.Explorer.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AgriSharp.IsoXml" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <!-- The development server for dotnet run; it is not part of the published app. -->

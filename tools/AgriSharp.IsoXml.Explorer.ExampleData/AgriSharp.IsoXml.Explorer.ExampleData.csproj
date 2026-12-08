@@ -9,4 +9,9 @@
     <PackageReference Include="AgriSharp.IsoXml" />
   </ItemGroup>
 
+  <!-- The tests open the example sets as the app does. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="AgriSharp.IsoXml.Explorer.Core.Tests" />
+  </ItemGroup>
+
 </Project>

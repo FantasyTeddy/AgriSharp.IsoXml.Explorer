@@ -1,96 +1,33 @@
 @page "/"
-@using AgriSharp.IsoXml
-@using AgriSharp.IsoXml.Diagnostics
 
-<PageTitle>ISOXML Explorer – view ISOXML task data in your browser</PageTitle>
+<PageTitle>@(Session.Current is { } open ? $"{open.Name} – ISOXML Explorer" : "ISOXML Explorer – view ISOXML task data in your browser")</PageTitle>
 
-<h1>ISOXML Explorer</h1>
+@if (Session.Current is { } current)
+{
+    <div class="set-header">
+        <div>
+            <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
+            <p class="muted">@LoadReport(current)</p>
+        </div>
+        <FileOpener />
+    </div>
+}
+else
+{
+    <section class="intro">
+        <h1>Look inside ISOXML task data</h1>
+        <p class="lead">
+            Open a TASKDATA zip file, a TASKDATA.XML file or an export folder (ISO 11783-10). It is read inside this
+            browser tab: nothing leaves your computer.
+        </p>
+        <FileOpener Large="true" />
+    </section>
+}
 
-<p>Look inside ISOXML task data (ISO 11783-10). Choose a TASKDATA zip file or a TASKDATA.XML file.</p>
-<p>Your file is read inside this browser tab. It is never uploaded.</p>
+@* Outside the branches, so that it stays on the page and screen readers announce the first opened set too. *@
+<ReadingStatus />
 
-<p>
-    <label for="taskdata">Task data file</label>
-    @* Not disabled while busy: that would move the keyboard focus away. A file chosen meanwhile is ignored. *@
-    <InputFile id="taskdata" OnChange="OpenAsync" accept=".zip,.xml" />
-</p>
-
-@* Both regions stay on the page, so that screen readers announce each new message. *@
-<p role="status">
-    @if (_busy)
-    {
-        @:Reading @_fileName …
-    }
-    else if (_taskCount is int count)
-    {
-        @:@_fileName contains @Plural(count, "task", "tasks").
-        @:@Problems()
-    }
-</p>
-<p role="alert" class="error">
-    @if (!_busy && _error is not null)
-    {
-        @:@_fileName could not be read. @_error
-    }
-</p>
-
-@code {
-    private bool _busy;
-    private string? _fileName;
-    private string? _error;
-    private int? _taskCount;
-    private int _errors;
-    private int _warnings;
-
-    private static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
-
-    private string Problems() => (_errors, _warnings) switch
-    {
-        (0, 0) => "Loading reported no problems.",
-        (_, 0) => $"Loading reported {Plural(_errors, "error", "errors")}.",
-        (0, _) => $"Loading reported {Plural(_warnings, "warning", "warnings")}.",
-        _ => $"Loading reported {Plural(_errors, "error", "errors")} and {Plural(_warnings, "warning", "warnings")}.",
-    };
-
-    private async Task OpenAsync(InputFileChangeEventArgs e)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        _fileName = e.File.Name;
-        _error = null;
-        _taskCount = null;
-        _errors = 0;
-        _warnings = 0;
-        _busy = true;
-        try
-        {
-            // The library enforces its own size limits, so the browser stream may be as long as the file.
-            await using var stream = e.File.OpenReadStream(maxAllowedSize: e.File.Size);
-            var loaded = await TaskDataSet.LoadAsync(stream);
-            _taskCount = loaded.TaskDataSet.TaskData.Tasks.Count;
-            _errors = loaded.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
-            _warnings = loaded.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
-        }
-        catch (IsoXmlException ex)
-        {
-            _error = ex.Message;
-        }
-        catch (IOException ex)
-        {
-            _error = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            // Anything else, e.g. the browser failing to read a file that changed after it was chosen. Without this,
-            // the page would keep showing "Reading" after the error.
-            _error = "Something went wrong: " + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+@if (Session.Current is { } shown)
+{
+    <SummaryView Summary="Summary(shown)" />
 }

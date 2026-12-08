@@ -1,3 +1,21 @@
 @inherits LayoutComponentBase
 
-@Body
+<header class="app-header">
+    <a class="brand" href="">
+        <Icon Name="grid" />
+        <span>ISOXML Explorer</span>
+    </a>
+    <span class="tagline">ISOXML task data, read in your browser</span>
+</header>
+
+<main class="app-main">
+    @Body
+</main>
+
+<footer class="app-footer">
+    <p>
+        Your files are read inside this browser tab. They are never uploaded.
+        <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer">Source code</a>
+        · Built on <a href="@LibraryInfo.RepositoryUrl">AgriSharp.IsoXml</a> @LibraryInfo.Version
+    </p>
+</footer>

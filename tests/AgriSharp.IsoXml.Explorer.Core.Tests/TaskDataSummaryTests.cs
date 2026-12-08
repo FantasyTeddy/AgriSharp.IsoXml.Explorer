@@ -1,0 +1,40 @@
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class TaskDataSummaryTests
+{
+    [Fact]
+    public async Task Summarizes_the_example_set()
+    {
+        var zip = await ExampleFiles.ZipAsync();
+        var opened = (await TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken)).Opened!;
+
+        var summary = TaskDataSummary.Create(opened.Set);
+
+        Assert.Equal("4.3", summary.Version);
+        Assert.Equal("Farm management software", summary.Origin);
+        Assert.Equal("ISOXML Explorer Example data 1", summary.ManagementSoftware);
+        Assert.Null(summary.TaskController);
+        Assert.Equal(
+            ["TSK 3", "PFD 3", "FRM 2", "CTR 2", "DVC 1", "PDT 2", "WKR 2", "CTP 1", "PGP 2"],
+            summary.Elements.Select(e => $"{e.Code} {e.Count}"));
+        Assert.Equal(
+            ["TASKDATA.XML TaskData", "PFD00001.XML External"],
+            summary.Files.Select(f => $"{f.Name} {f.Kind}"));
+    }
+
+    [Fact]
+    public void States_a_task_controller_only_when_the_file_does()
+    {
+        var set = new TaskDataSet(IsoVersion.V3, Model.IsoDataTransferOrigin.Mics);
+        set.TaskData.ManagementSoftwareManufacturer = "Maker";
+        set.TaskData.ManagementSoftwareVersion = "2";
+        set.TaskData.TaskControllerManufacturer = "Terminal";
+
+        var summary = TaskDataSummary.Create(set);
+
+        Assert.Equal("Task controller", summary.Origin);
+        Assert.Equal("Maker 2", summary.ManagementSoftware);
+        Assert.Equal("Terminal", summary.TaskController);
+        Assert.Empty(summary.Elements);
+    }
+}
