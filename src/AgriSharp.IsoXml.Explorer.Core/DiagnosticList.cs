@@ -26,21 +26,23 @@ public static class DiagnosticList
             return [.. loading.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Loading))];
         }
 
-        var repeated = validation.GroupBy(Key).ToDictionary(g => g.Key, g => g.Count());
-        var entries = validation.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Validation)).ToList();
-        foreach (var diagnostic in loading)
+        // Load diagnostics by key, in their order; each validation diagnostic takes the first unmatched one.
+        var read = loading.GroupBy(Key).ToDictionary(g => g.Key, g => new Queue<Diagnostic>(g));
+        var matched = new HashSet<Diagnostic>(ReferenceEqualityComparer.Instance);
+        var entries = new List<DiagnosticEntry>(validation.Count + loading.Count);
+        foreach (var diagnostic in validation)
         {
-            var key = Key(diagnostic);
-            if (repeated.TryGetValue(key, out var count) && count > 0)
+            Diagnostic? readAt = null;
+            if (read.TryGetValue(Key(diagnostic), out var queue) && queue.Count > 0)
             {
-                repeated[key] = count - 1;
+                readAt = queue.Dequeue();
+                matched.Add(readAt);
             }
-            else
-            {
-                entries.Add(new DiagnosticEntry(diagnostic, DiagnosticOrigin.Loading));
-            }
+
+            entries.Add(new DiagnosticEntry(diagnostic, DiagnosticOrigin.Validation, readAt?.Location));
         }
 
+        entries.AddRange(loading.Where(d => !matched.Contains(d)).Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Loading)));
         return entries;
     }
 

@@ -1,8 +1,13 @@
+@inherits PanelBase
+
 <section class="panel model" aria-labelledby="model-heading">
     <div class="panel-header">
         <div>
-            <h2 id="model-heading">All values</h2>
-            <p class="muted">Every customer, farm, partfield, task, device, product and worker with its values as the file states them. Choose one.</p>
+            <h2 id="model-heading" tabindex="-1">Element details</h2>
+            <p class="muted">
+                Every customer, farm, partfield, task, device, product and worker with its own values as the file states
+                them, under the library's names. Elements inside them, such as treatment zones, are counted. Choose one.
+            </p>
         </div>
     </div>
 
@@ -21,7 +26,7 @@
                 else
                 {
                     <ul>
-                        @foreach (var element in group.Elements)
+                        @foreach (var element in group.Elements.Take(Limit(group)))
                         {
                             <li>
                                 <button type="button" class="model-item" aria-current="@(ReferenceEquals(element, _target?.Element) ? "true" : null)"
@@ -31,6 +36,7 @@
                             </li>
                         }
                     </ul>
+                    <MoreButton Shown="Math.Min(Limit(group), group.Elements.Count)" Total="group.Elements.Count" What="@group.Name.ToLowerInvariant()" OnMore="() => More(group)" />
                 }
             }
         </nav>
@@ -47,9 +53,12 @@
                     <span class="model-code">@details.Code</span>
                     in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")
                 </p>
-                @if (_target?.Within is { } within)
+                @if (_target is { Within: { } within, WithinText: { } withinText })
                 {
-                    <p class="message message-info">The diagnostic is about its child element <code>@within</code>.</p>
+                    <p class="message message-info">
+                        The diagnostic is about an element inside this one: @withinText (path <code>@within</code>,
+                        counted from 0). Elements inside are counted below, not shown.
+                    </p>
                 }
 
                 <dl class="model-fields">

@@ -66,7 +66,10 @@ public static class TaskOverview
     public static IReadOnlyList<FieldRow> Fields(TaskDataSet set)
     {
         ArgumentNullException.ThrowIfNull(set);
-        var tasks = set.TaskData.Tasks;
+        // Once for all partfields: a large set may have thousands of each.
+        var tasks = set.TaskData.Tasks
+            .Where(t => t.Partfield?.Target is not null)
+            .ToLookup(t => (object)t.Partfield!.Target!, ReferenceEqualityComparer.Instance);
         return
         [
             .. set.TaskData.Partfields.Select(p => new FieldRow(
@@ -76,7 +79,7 @@ public static class TaskOverview
                 Name(p.Field),
                 Name(p.Farm),
                 Name(p.Customer),
-                [.. tasks.Where(t => ReferenceEquals(t.Partfield?.Target, p))])),
+                [.. tasks[p]])),
         ];
     }
 
@@ -85,7 +88,10 @@ public static class TaskOverview
     /// page says that it reads them so.
     /// </summary>
     public static string Area(uint squareMetres) =>
-        string.Create(CultureInfo.InvariantCulture, $"{squareMetres / 10_000.0:0.####} ha");
+        squareMetres == 0
+            // The standard gives 0 no special meaning; some writers state it when the area is not known.
+            ? "0 ha (stated; may mean not known)"
+            : string.Create(CultureInfo.InvariantCulture, $"{squareMetres / 10_000.0:0.####} ha");
 
     private static TaskCard Card(IsoTask task)
     {
@@ -171,9 +177,26 @@ public static class TaskOverview
         var lines = new List<string>();
         foreach (var zone in task.TreatmentZones.OrderBy(z => z.Code != task.DefaultTreatmentZoneCode).ThenBy(z => z.Code))
         {
+            // What the task uses the zone for (TSK.H, TSK.I, TSK.J), if anything.
+            var uses = new List<string>(3);
+            if (zone.Code == task.DefaultTreatmentZoneCode)
+            {
+                uses.Add("default");
+            }
+
+            if (zone.Code == task.PositionLostTreatmentZoneCode)
+            {
+                uses.Add("position lost");
+            }
+
+            if (zone.Code == task.OutOfFieldTreatmentZoneCode)
+            {
+                uses.Add("out of field");
+            }
+
             var label = string.Create(CultureInfo.InvariantCulture, $"Zone {zone.Code}")
                 + (string.IsNullOrWhiteSpace(zone.Designator) ? "" : $" {zone.Designator}")
-                + (zone.Code == task.DefaultTreatmentZoneCode ? " (default)" : "");
+                + (uses.Count == 0 ? "" : $" ({string.Join(", ", uses)})");
             foreach (var variable in zone.ProcessDataVariables)
             {
                 var product = Name(variable.Product) is { } p ? $"{p.Text}, " : "";
@@ -184,15 +207,17 @@ public static class TaskOverview
         return lines;
     }
 
-    // Without a DDI dictionary the meaning and unit of a value are not known here: show the DDI and the raw value.
+    // Without a DDI dictionary the meaning and unit of a value are not known here: show the DDI and the raw value. The
+    // file writes DDIs in hexadecimal; isobus.net lists them by decimal number.
     private static string Quantity(IsoDdi ddi, int value) =>
-        string.Create(CultureInfo.InvariantCulture, $"DDI {ddi} = {value}");
+        string.Create(CultureInfo.InvariantCulture, $"DDI {ddi.Value} (hex {ddi}) = {value}");
 
     private static string? Planned(IsoTask task) =>
         task.Times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start)) is { } planned ? Format(planned.Start) : null;
 
-    // The effective times: from the first start to the last end, and how many periods. A period without an end, e.g.
-    // of a task that is running, leaves the end open.
+    // The effective times: from the first start to the last stop, if every period states its stop. Otherwise the
+    // stated durations: the standard does not say that start plus duration is the stop (a duration may leave out
+    // pauses), so no end is computed from them.
     private static string? Worked(IsoTask task)
     {
         var periods = task.Times.Where(t => t.Type == IsoTimeType.Effective).ToList();
@@ -202,25 +227,28 @@ public static class TaskOverview
         }
 
         var first = periods.MinBy(t => Instant(t.Start))!.Start;
-        var ends = periods.Select(End).ToList();
-        var period = ends.Any(e => e is null)
-            ? $"from {Format(first)}, not ended"
-            : $"{Format(first)} to {Format(ends.OfType<IsoDateTime>().MaxBy(Instant))}";
-        return periods.Count == 1 ? period : string.Create(CultureInfo.InvariantCulture, $"{period}, in {periods.Count} periods");
-    }
-
-    private static IsoDateTime? End(IsoTime time)
-    {
-        if (time.Stop is { } stop)
+        string text;
+        if (periods.All(p => p.Stop is not null))
         {
-            return stop;
+            text = $"{Format(first)} to {Format(periods.Select(p => p.Stop!.Value).MaxBy(Instant))}";
+        }
+        else if (periods.All(p => p.Duration is not null))
+        {
+            var total = periods.Aggregate(TimeSpan.Zero, (sum, p) => sum + p.Duration!.Value);
+            text = $"from {Format(first)}, stated duration {Duration(total)}";
+        }
+        else
+        {
+            text = $"from {Format(first)}, not every period states its stop or duration";
         }
 
-        // A duration may reach past the last date a DateTime can hold; such an end is not known.
-        return time.Duration is { } duration && time.Start.Value <= DateTime.MaxValue - duration
-            ? new IsoDateTime(time.Start.Value + duration, time.Start.Offset)
-            : null;
+        return periods.Count == 1 ? text : string.Create(CultureInfo.InvariantCulture, $"{text}, in {periods.Count} periods");
     }
+
+    private static string Duration(TimeSpan duration) =>
+        duration.Seconds == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{(long)duration.TotalHours} h {duration.Minutes:00} min")
+            : string.Create(CultureInfo.InvariantCulture, $"{(long)duration.TotalHours} h {duration.Minutes:00} min {duration.Seconds:00} s");
 
     // For ordering: a time with an offset as UTC; one without as written.
     private static DateTime Instant(IsoDateTime time) =>

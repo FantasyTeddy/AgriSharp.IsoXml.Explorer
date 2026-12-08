@@ -2,9 +2,13 @@ using AgriSharp.IsoXml;
 using AgriSharp.IsoXml.Explorer.ExampleData;
 
 // Writes the example task data sets and checks that the library reports exactly what each one is meant to show.
-// Usage: dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData [-- <output folder>]
-// The default output folder is artifacts/example-data below the current folder. Exits with 1 if a check fails.
-var output = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine("artifacts", "example-data"));
+// Usage: dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData [-- [<output folder>] [--large]]
+// The default output folder is artifacts/example-data below the current folder. --large also writes
+// example-large.zip, a set with thousands of tasks and diagnostics for checking how the app copes. Exits with 1 if a
+// check fails.
+var large = args.Contains("--large");
+var folders = args.Where(a => a != "--large").ToList();
+var output = Path.GetFullPath(folders.Count > 0 ? folders[0] : Path.Combine("artifacts", "example-data"));
 Directory.CreateDirectory(output);
 
 var set = ExampleSet.Create();
@@ -19,6 +23,19 @@ problems += await Checks.ExpectAsync("example.zip", Path.Combine(output, "exampl
 var problemsPath = Path.Combine(output, "example-problems.zip");
 await ProblemsVariant.WriteAsync(set, problemsPath);
 problems += await Checks.ExpectAsync("example-problems.zip", problemsPath, ProblemsVariant.Expected);
+
+if (large)
+{
+    var largePath = Path.Combine(output, "example-large.zip");
+    await LargeSet.WriteAsync(largePath);
+    var count = (await TaskDataSet.LoadAsync(largePath)).Diagnostics.Count;
+    Console.WriteLine($"example-large.zip: {count} diagnostics when read");
+    if (count != LargeSet.ExpectedDiagnostics)
+    {
+        Console.WriteLine($"  FAILED: expected {LargeSet.ExpectedDiagnostics}");
+        problems++;
+    }
+}
 
 Console.WriteLine(problems == 0 ? $"Written to {output}" : $"{problems} check(s) failed; the files in {output} are not as intended.");
 return problems == 0 ? 0 : 1;

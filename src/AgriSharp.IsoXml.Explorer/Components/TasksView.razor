@@ -1,10 +1,11 @@
 @using System.Globalization
 @using AgriSharp.IsoXml.Model
+@inherits PanelBase
 
 <section class="panel tasks" aria-labelledby="tasks-heading">
     <div class="panel-header">
         <div>
-            <h2 id="tasks-heading">Tasks</h2>
+            <h2 id="tasks-heading" tabindex="-1">Tasks</h2>
             <p class="muted">@Intro()</p>
         </div>
     </div>
@@ -12,7 +13,7 @@
     @if (_cards.Count > 0)
     {
         <ul class="task-cards" role="list">
-            @for (var i = 0; i < _cards.Count; i++)
+            @for (var i = 0; i < Math.Min(_limit, _cards.Count); i++)
             {
                 var card = _cards[i];
                 var headingId = $"task-{i}";
@@ -38,19 +39,21 @@
                         <footer class="task-card-footer">
                             <span class="@(found.Errors > 0 ? "task-problems" : "muted")">@found.Text</span>
                             <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(card.Task, null))">
-                                All values<span class="visually-hidden">@($" of {card.Title}")</span>
+                                Details<span class="visually-hidden">@($" of {card.Title}")</span>
                             </button>
                         </footer>
                     </article>
                 </li>
             }
         </ul>
+        <MoreButton Shown="Math.Min(_limit, _cards.Count)" Total="_cards.Count" What="tasks" OnMore="() => _limit += MoreButton.PageSize" />
     }
 </section>
 
 @code {
     private OpenedTaskData? _shownSet;
     private List<TaskCard> _cards = [];
+    private int _limit = MoreButton.PageSize;
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -65,14 +68,19 @@
         {
             _shownSet = Set;
             _cards = [.. TaskOverview.Tasks(Set.Set)];
+            _limit = MoreButton.PageSize;
         }
+
+        base.OnParametersSet();
     }
+
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt];
 
     private string Intro() => _cards.Count == 0
         ? "The set has no tasks."
         : "What each task is for, when and with what, as the file states it. Setpoints and quantities are shown as their "
           + "DDI and raw value; areas are read as square metres, as the implementations we know write them (the schema "
-          + "gives no unit). Times are shown as written.";
+          + "gives no unit) and durations as seconds, as the implementations we know write them. Times are shown as written.";
 
     private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
     private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
@@ -89,7 +97,7 @@
 
         var entries = _byElement.TryGetValue(card.Task, out var found) ? found : [];
         var text = DiagnosticList.Describe(entries);
-        return (DiagnosticList.Count(entries).Errors, Set.ValidatedAt is null ? $"Loading: {text}" : text);
+        return (DiagnosticList.Count(entries).Errors, Set.ValidatedAt is null ? $"When read: {text}" : text);
     }
 
     private static string? Data(TaskCard card)
@@ -134,7 +142,7 @@
     private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
         @<div class="task-fact"><dt>@label</dt><dd>@value</dd></div>;
 
-    // A prescription may have many zones: the first lines, and how many more "All values" has.
+    // A prescription may have many zones: the first lines, and how many more the details have.
     private const int MaximumLines = 5;
 
     private static RenderFragment Lines(string label, IReadOnlyList<string> values, string more) => values.Count == 0 ? _ => { } :

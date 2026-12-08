@@ -1,12 +1,12 @@
 @using AgriSharp.IsoXml.Diagnostics
 @using System.Globalization
-@implements IDisposable
+@inherits PanelBase
 @inject TaskDataSession Session
 
 <section class="panel diagnostics" aria-labelledby="diagnostics-heading">
     <div class="panel-header">
         <div>
-            <h2 id="diagnostics-heading">Diagnostics</h2>
+            <h2 id="diagnostics-heading" tabindex="-1">Diagnostics</h2>
             <p class="muted">@Origin()</p>
         </div>
         <button type="button" class="button button-primary" @onclick="ValidateAsync" aria-describedby="validate-hint"
@@ -17,8 +17,8 @@
     </div>
     <p id="validate-hint" class="hint">
         Validation checks the data as it is against the standard's schema, the references, and rules about meaning such
-        as stated areas and the rings of polygons. What only loading can find, such as preserved unknown content or files
-        that are not part of the set, stays in the list, marked "From loading".
+        as stated areas and the rings of polygons. What only reading the files can find, such as preserved unknown content
+        or files that are not part of the set, stays in the list, marked "Found when read".
     </p>
 
     @* Announced when validation starts and ends; the list itself is not a live region. *@
@@ -56,7 +56,7 @@
 
         @* role="list" keeps the list semantics in Safari, which drops them for unstyled lists. *@
         <ol class="diagnostic-list" role="list">
-            @foreach (var entry in Shown())
+            @foreach (var entry in Shown().Take(_limit))
             {
                 var diagnostic = entry.Diagnostic;
                 <li class="diagnostic severity-@SeverityClass(diagnostic.Severity)">
@@ -78,19 +78,24 @@
                             }
                             @if (Set.ValidatedAt is not null && entry.Origin == DiagnosticOrigin.Loading)
                             {
-                                <span class="tag">From loading</span>
+                                <span class="tag">Found when read</span>
                             }
                         </p>
                     </div>
                 </li>
             }
         </ol>
+        <MoreButton Shown="Math.Min(_limit, Shown().Count)" Total="Shown().Count" What="diagnostics" OnMore="() => _limit += MoreButton.PageSize" />
     }
 </section>
 
 @code {
     private DiagnosticSeverity? _filter;
     private OpenedTaskData? _shownSet;
+    private int _limit = MoreButton.PageSize;
+    private IReadOnlyList<DiagnosticEntry>? _sortedFrom;
+    private DiagnosticSeverity? _sortedFilter;
+    private IReadOnlyList<DiagnosticEntry> _sorted = [];
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -99,8 +104,6 @@
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
 
-    protected override void OnInitialized() => Session.Changed += OnChanged;
-
     protected override void OnParametersSet()
     {
         // Another set starts with all its diagnostics shown.
@@ -108,23 +111,37 @@
         {
             _shownSet = Set;
             _filter = null;
+            _limit = MoreButton.PageSize;
         }
+
+        base.OnParametersSet();
     }
 
-    public void Dispose() => Session.Changed -= OnChanged;
+    // The page renders this panel when the session changes, e.g. when validation starts and ends.
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.Validating, Session.ValidationFailure];
 
     private string Origin() => Set.ValidatedAt is { } at
-        ? string.Create(CultureInfo.InvariantCulture, $"Found by validation at {at:HH:mm}, and when loading.")
-        : "Found when loading. Validate to check the whole set.";
+        ? string.Create(CultureInfo.InvariantCulture, $"Found by validation at {at:HH:mm}, and when the files were read.")
+        : "Found when the files were read. Validate to check the whole set.";
 
-    private IEnumerable<DiagnosticEntry> Shown() =>
-        Set.Diagnostics
-            .Where(e => _filter is null || e.Diagnostic.Severity == _filter)
-            .OrderByDescending(e => e.Diagnostic.Severity);
+    // Sorted and filtered once per list and filter, not on every render.
+    private IReadOnlyList<DiagnosticEntry> Shown()
+    {
+        if (!ReferenceEquals(_sortedFrom, Set.Diagnostics) || _sortedFilter != _filter)
+        {
+            _sortedFrom = Set.Diagnostics;
+            _sortedFilter = _filter;
+            _sorted = [.. Set.Diagnostics
+                .Where(e => _filter is null || e.Diagnostic.Severity == _filter)
+                .OrderByDescending(e => e.Diagnostic.Severity)];
+        }
+
+        return _sorted;
+    }
 
     private RenderFragment FilterButton(DiagnosticSeverity? severity, string label, int count) =>
         @<button type="button" class="chip" aria-pressed="@(_filter == severity ? "true" : "false")"
-                 disabled="@(count == 0 && severity is not null)" @onclick="() => _filter = severity">
+                 disabled="@(count == 0 && severity is not null)" @onclick="() => Filter(severity)">
             @label <span class="chip-count">@count</span>
         </button>;
 
@@ -142,7 +159,11 @@
         _ => "Note",
     };
 
-    private Task ValidateAsync() => Session.ValidateAsync();
+    private void Filter(DiagnosticSeverity? severity)
+    {
+        _filter = severity;
+        _limit = MoreButton.PageSize;
+    }
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private Task ValidateAsync() => Session.ValidateAsync();
 }

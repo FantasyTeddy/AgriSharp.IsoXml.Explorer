@@ -21,7 +21,7 @@ public class TaskOverviewTests
         Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
         Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
         Assert.Null(card.Worked);
-        Assert.Equal(["Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 0001 = 20000"], card.Rates);
+        Assert.Equal(["Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 20000"], card.Rates);
         // The responsible worker is also allocated: listed once.
         Assert.Equal([new Named("Robin Taylor (responsible)", root.Workers[0])], card.Workers);
         Assert.Equal([new Named("Sprayer", root.Devices[0])], card.Devices);
@@ -29,21 +29,30 @@ public class TaskOverviewTests
     }
 
     [Fact]
-    public void Gives_the_worked_period_from_the_effective_times()
+    public void Gives_the_worked_period_from_the_stated_stops()
     {
-        var task = new IsoTask { Id = new IsoId("TSK", 1), Designator = "Harvest", Status = IsoTaskStatus.Completed };
-        task.Times.Add(new IsoTime { Start = new IsoDateTime(new DateTime(2027, 8, 2, 14, 0, 0)), Duration = TimeSpan.FromHours(2), Type = IsoTimeType.Effective });
-        task.Times.Add(new IsoTime { Start = new IsoDateTime(new DateTime(2027, 8, 1, 9, 30, 0)), Stop = new IsoDateTime(new DateTime(2027, 8, 1, 12, 0, 0)), Type = IsoTimeType.Effective });
-        task.Times.Add(new IsoTime { Start = new IsoDateTime(new DateTime(2027, 8, 1, 12, 0, 0)), Type = IsoTimeType.Ineffective });
-        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
-        set.TaskData.Tasks.Add(task);
+        var task = Task(
+            new IsoTime { Start = Local(2027, 8, 2, 14, 0), Stop = Local(2027, 8, 2, 16, 0), Type = IsoTimeType.Effective },
+            new IsoTime { Start = Local(2027, 8, 1, 9, 30), Stop = Local(2027, 8, 1, 12, 0), Type = IsoTimeType.Effective },
+            new IsoTime { Start = Local(2027, 8, 1, 12, 0), Type = IsoTimeType.Ineffective });
+        task.Status = IsoTaskStatus.Completed;
 
-        var card = Assert.Single(TaskOverview.Tasks(set));
+        var card = Card(task);
 
         Assert.Equal("2027-08-01 09:30 to 2027-08-02 16:00, in 2 periods", card.Worked);
         Assert.Null(card.Planned);
         Assert.Null(card.Field);
         Assert.Equal("Completed", card.Status);
+    }
+
+    [Fact]
+    public void Gives_the_stated_durations_without_computing_an_end()
+    {
+        var task = Task(
+            new IsoTime { Start = Local(2027, 8, 1, 9, 30), Duration = TimeSpan.FromMinutes(150), Type = IsoTimeType.Effective },
+            new IsoTime { Start = Local(2027, 8, 2, 14, 0), Duration = TimeSpan.FromHours(2), Type = IsoTimeType.Effective });
+
+        Assert.Equal("from 2027-08-01 09:30, stated duration 4 h 30 min, in 2 periods", Card(task).Worked);
     }
 
     [Fact]
@@ -53,7 +62,19 @@ public class TaskOverviewTests
             new IsoTime { Start = Local(2027, 8, 1, 9, 0), Stop = Local(2027, 8, 1, 10, 0), Type = IsoTimeType.Effective },
             new IsoTime { Start = Local(2027, 8, 1, 11, 0), Type = IsoTimeType.Effective });
 
-        Assert.Equal("from 2027-08-01 09:00, not ended, in 2 periods", Card(task).Worked);
+        Assert.Equal("from 2027-08-01 09:00, not every period states its stop or duration, in 2 periods", Card(task).Worked);
+    }
+
+    [Fact]
+    public void Does_not_mix_stated_stops_and_durations()
+    {
+        var task = Task(
+            new IsoTime { Start = Local(2027, 8, 1, 9, 0), Stop = Local(2027, 8, 1, 10, 0), Type = IsoTimeType.Effective },
+            new IsoTime { Start = Local(2027, 8, 1, 11, 0), Duration = TimeSpan.FromSeconds(45), Type = IsoTimeType.Effective });
+        var seconds = Task(new IsoTime { Start = Local(2027, 8, 1, 11, 0), Duration = TimeSpan.FromSeconds(45), Type = IsoTimeType.Effective });
+
+        Assert.Equal("from 2027-08-01 09:00, not every period states its stop or duration, in 2 periods", Card(task).Worked);
+        Assert.Equal("from 2027-08-01 11:00, stated duration 0 h 00 min 45 s", Card(seconds).Worked);
     }
 
     [Fact]
@@ -92,7 +113,7 @@ public class TaskOverviewTests
 
         Assert.Equal("TSK1", card.Title);
         Assert.Equal([new Named("WKR9 (not found) (responsible)")], card.Workers);
-        Assert.Equal([new Named("Seed: filling, DDI 0050 = 1000", product), new Named("Seed: emptying", product)], card.Products);
+        Assert.Equal([new Named("Seed: filling, DDI 80 (hex 0050) = 1000", product), new Named("Seed: emptying", product)], card.Products);
         Assert.Equal([new Named("Device with client NAME A00084000E2A9B12")], card.Devices);
     }
 
@@ -101,6 +122,8 @@ public class TaskOverviewTests
     {
         var task = Task();
         task.DefaultTreatmentZoneCode = 2;
+        task.PositionLostTreatmentZoneCode = 1;
+        task.OutOfFieldTreatmentZoneCode = 1;
         foreach (var code in new byte[] { 3, 1, 2 })
         {
             var zone = new IsoTreatmentZone { Code = code };
@@ -109,7 +132,7 @@ public class TaskOverviewTests
         }
 
         Assert.Equal(
-            ["Zone 2 (default): DDI 0001 = 200", "Zone 1: DDI 0001 = 100", "Zone 3: DDI 0001 = 300"],
+            ["Zone 2 (default): DDI 1 (hex 0001) = 200", "Zone 1 (position lost, out of field): DDI 1 (hex 0001) = 100", "Zone 3: DDI 1 (hex 0001) = 300"],
             Card(task).Rates);
     }
 
@@ -139,7 +162,7 @@ public class TaskOverviewTests
     [Theory]
     [InlineData(125_000u, "12.5 ha")]
     [InlineData(45u, "0.0045 ha")]
-    [InlineData(0u, "0 ha")]
+    [InlineData(0u, "0 ha (stated; may mean not known)")]
     public void Gives_the_area_in_hectares(uint squareMetres, string expected) =>
         Assert.Equal(expected, TaskOverview.Area(squareMetres));
 
@@ -166,6 +189,23 @@ public class TaskOverviewTests
         Assert.Same(set.TaskData.Tasks[0], Assert.Single(fields[0].Tasks));
         Assert.Empty(fields[1].Tasks);
         Assert.Equal(new Named("Brook Agriculture", set.TaskData.Customers[1]), fields[2].Customer);
+    }
+
+    [Fact]
+    public void Keeps_the_order_of_several_tasks_and_leaves_out_unresolved_ones()
+    {
+        var set = ExampleSet.Create();
+        var root = set.TaskData;
+        var north = root.Partfields[0];
+        var second = new IsoTask { Id = new IsoId("TSK", 4), Designator = "Second", Partfield = north };
+        root.Tasks.Insert(0, second);
+        root.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 5), Partfield = Ref.Unresolved<IsoPartfield>(new IsoId("PFD", 9)) });
+
+        var fields = TaskOverview.Fields(set);
+
+        Assert.Equal([second, root.Tasks[1]], fields[0].Tasks);
+        // Of the five tasks, the template has no partfield and the last refers to one that does not exist.
+        Assert.Equal(3, fields.Sum(f => f.Tasks.Count));
     }
 
     [Fact]

@@ -1,7 +1,9 @@
+@inherits PanelBase
+
 <section class="panel fields" aria-labelledby="fields-heading">
     <div class="panel-header">
         <div>
-            <h2 id="fields-heading">Partfields</h2>
+            <h2 id="fields-heading" tabindex="-1">Partfields</h2>
             <p class="muted">
                 @(_rows.Count == 0 ? "The set has no partfields." : "Each partfield with its stated area, read as square metres (the schema gives no unit), and the tasks for it.")
             </p>
@@ -26,7 +28,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in _rows)
+                    @foreach (var row in _rows.Take(_limit))
                     {
                         <tr>
                             <th scope="row">@Link(new Named(row.Title, row.Partfield))</th>
@@ -52,6 +54,7 @@
                 </tbody>
             </table>
         </div>
+        <MoreButton Shown="Math.Min(_limit, _rows.Count)" Total="_rows.Count" What="partfields" OnMore="() => _limit += MoreButton.PageSize" />
     }
 </section>
 
@@ -59,6 +62,7 @@
     private OpenedTaskData? _shownSet;
     private IReadOnlyList<FieldRow> _rows = [];
     private bool _hasFields;
+    private int _limit = MoreButton.PageSize;
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -74,8 +78,13 @@
             _shownSet = Set;
             _rows = TaskOverview.Fields(Set.Set);
             _hasFields = _rows.Any(r => r.Field is not null);
+            _limit = MoreButton.PageSize;
         }
+
+        base.OnParametersSet();
     }
+
+    protected override object?[] Shows() => [Set];
 
     private RenderFragment Link(Named? value) => value switch
     {

@@ -1,0 +1,36 @@
+@* Shows more of a long list. It stays in place once all are shown, so that the focus is not lost, and says how many
+   are shown. *@
+@if (Total > PageSize)
+{
+    <p class="more">
+        @if (Shown < Total)
+        {
+            <button type="button" class="button" @onclick="OnMore">
+                Show @Math.Min(PageSize, Total - Shown) more<span class="visually-hidden">@($" {What}")</span>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="button" aria-disabled="true">All shown<span class="visually-hidden">@($" {What}")</span></button>
+        }
+        <span class="muted" role="status">@Shown of @Total shown</span>
+    </p>
+}
+
+@code {
+    /// <summary>How many items each step adds.</summary>
+    public const int PageSize = 200;
+
+    [Parameter, EditorRequired]
+    public int Shown { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Total { get; set; }
+
+    /// <summary>What the list holds, for screen readers, e.g. "tasks".</summary>
+    [Parameter, EditorRequired]
+    public string What { get; set; } = "";
+
+    [Parameter]
+    public EventCallback OnMore { get; set; }
+}

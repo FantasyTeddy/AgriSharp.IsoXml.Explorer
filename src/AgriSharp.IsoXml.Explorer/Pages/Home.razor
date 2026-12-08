@@ -7,10 +7,18 @@
     <div class="set-header">
         <div>
             <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
-            <p class="muted">@Report(current)</p>
+            <p class="muted">
+                <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>@Report(current)<span class="visually-hidden"> (go to the diagnostics)</span></a>
+            </p>
         </div>
         <FileOpener />
     </div>
+    <nav class="page-nav" aria-label="On this page">
+        <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
+        <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
+        <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>Diagnostics</a>
+        <a href="#model-heading" @onclick="() => GoToAsync(Details)" @onclick:preventDefault>Element details</a>
+    </nav>
 }
 else
 {

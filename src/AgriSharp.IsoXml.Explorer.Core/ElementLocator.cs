@@ -10,7 +10,20 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// The path below <paramref name="Element"/> of the element the diagnostic is about, e.g. <c>TZN[0]/PDV[0]</c>, or
 /// <see langword="null"/> if it is about <paramref name="Element"/> itself or the path is not known.
 /// </param>
-public sealed record ElementTarget(IsoElement Element, string? Within);
+public sealed record ElementTarget(IsoElement Element, string? Within)
+{
+    /// <summary>
+    /// <see cref="Within"/> for reading, e.g. "PDV 1 in TZN 1" for <c>TZN[0]/PDV[0]</c>: the innermost first, counted
+    /// from 1 among the children with the same code.
+    /// </summary>
+    public string? WithinText => Within is null
+        ? null
+        : string.Join(" in ", Within.Split('/').Reverse().Select(segment =>
+            segment.IndexOf('[', StringComparison.Ordinal) is var open and > 0
+            && int.TryParse(segment.AsSpan(open + 1, segment.Length - open - 2), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                ? string.Create(CultureInfo.InvariantCulture, $"{segment[..open]} {index + 1}")
+                : segment));
+}
 
 /// <summary>Finds the element of the model tree a diagnostic is about.</summary>
 /// <remarks>

@@ -15,7 +15,11 @@ public enum DiagnosticOrigin
 /// <summary>A diagnostic as the app lists it.</summary>
 /// <param name="Diagnostic">The library's diagnostic.</param>
 /// <param name="Origin">Which operation reported it.</param>
-public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Origin)
+/// <param name="ReadAt">
+/// For a validation diagnostic that loading reported too: where loading found it. Validation gives no folder and no
+/// line, so the file and line are shown from here.
+/// </param>
+public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Origin, DiagnosticLocation? ReadAt = null)
 {
     private const string RootPath = "ISO11783_TaskData";
 
@@ -32,9 +36,9 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
         {
             var location = Diagnostic.Location;
             var parts = new List<string>(3);
-            if (location.FilePath is { Length: > 0 } file)
+            if ((ReadAt?.FilePath ?? location.FilePath) is { Length: > 0 } file)
             {
-                parts.Add(location.Line is { } line ? $"{file}, line {line}" : file);
+                parts.Add((ReadAt?.Line ?? location.Line) is { } line ? $"{file}, line {line}" : file);
             }
 
             if (location.ElementPath is { Length: > 0 } path)

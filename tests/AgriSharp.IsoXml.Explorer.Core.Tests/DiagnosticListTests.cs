@@ -125,6 +125,47 @@ public class DiagnosticListTests
         Assert.Equal(10, grouped.Values.Sum(g => g.Count));
     }
 
+    [Fact]
+    public void Keeps_where_loading_found_a_problem_that_validation_repeats()
+    {
+        var load = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 9) };
+        var validation = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML", null) };
+
+        var entry = Assert.Single(DiagnosticList.Create(load, validation));
+
+        Assert.Equal(DiagnosticOrigin.Validation, entry.Origin);
+        Assert.Equal("TASKDATA/TASKDATA.XML, line 9 · CTR[1]", entry.LocationText);
+    }
+
+    [Fact]
+    public void Pairs_problems_of_one_kind_in_their_order()
+    {
+        var load = new[]
+        {
+            At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 9),
+            At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 12),
+        };
+        var validation = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML", null) };
+
+        var entries = DiagnosticList.Create(load, validation);
+
+        Assert.Equal(["TASKDATA/TASKDATA.XML, line 9 · CTR[1]", "TASKDATA/TASKDATA.XML, line 12 · CTR[1]"], entries.Select(e => e.LocationText));
+        Assert.Equal([DiagnosticOrigin.Validation, DiagnosticOrigin.Loading], entries.Select(e => e.Origin));
+    }
+
+    [Fact]
+    public void Describes_a_path_inside_an_element()
+    {
+        var target = new ElementTarget(new IsoTask(), "TZN[0]/PDV[1]");
+
+        Assert.Equal("PDV 2 in TZN 1", target.WithinText);
+        Assert.Equal("PDV 1 in XYZ", (target with { Within = "XYZ/PDV[0]" }).WithinText);
+        Assert.Null((target with { Within = null }).WithinText);
+    }
+
+    private static Diagnostic At(string code, string path, string file, int? line) =>
+        new(new DiagnosticDescriptor(code, "title", "message", DiagnosticSeverity.Error, DiagnosticCategory.Structure), DiagnosticSeverity.Error, "message", new DiagnosticLocation(file, line, ElementPath: path));
+
     private static Diagnostic Diagnostic(string code, string? path, string? file, DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
         new(new DiagnosticDescriptor(code, "title", "message", severity, DiagnosticCategory.Structure), severity, "message", new DiagnosticLocation(file, ElementPath: path));
 }

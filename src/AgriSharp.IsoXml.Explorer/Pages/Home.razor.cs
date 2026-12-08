@@ -1,6 +1,7 @@
 using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace AgriSharp.IsoXml.Explorer.Pages;
 
@@ -9,6 +10,15 @@ public sealed partial class Home : IDisposable
     private (OpenedTaskData Set, TaskDataSummary Summary)? _summary;
     private ElementReference _setHeading;
     private ModelView? _model;
+    private IJSObjectReference? _page;
+
+    private const string Tasks = "tasks-heading";
+    private const string Fields = "fields-heading";
+    private const string Diagnostics = "diagnostics-heading";
+    private const string Details = "model-heading";
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = null!;
     private bool _wasOpen;
 
     [Inject]
@@ -34,7 +44,7 @@ public sealed partial class Home : IDisposable
     }
 
     private static string Report(OpenedTaskData set) =>
-        (set.ValidatedAt is null ? "Loading: " : "Validation and loading: ") + DiagnosticList.Describe(set.Diagnostics);
+        (set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(set.Diagnostics);
 
     // Summarized once per opened set, not on every render.
     private TaskDataSummary Summary(OpenedTaskData set)
@@ -48,6 +58,20 @@ public sealed partial class Home : IDisposable
     }
 
     private void ShowElement(ElementTarget target) => _model?.Show(target);
+
+    // Moves the focus to a panel's heading, as following a link to it would.
+    private async Task GoToAsync(string headingId)
+    {
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            await _page.InvokeVoidAsync("focus", headingId);
+        }
+        catch (JSException)
+        {
+            // Without the script the link does nothing; the panels are still there to scroll to.
+        }
+    }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 }

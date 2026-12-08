@@ -1072,3 +1072,25 @@ tbody th {
     margin: 0;
     padding-left: var(--space-4);
 }
+
+.more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin: var(--space-4) 0 0;
+    font-size: var(--text-sm);
+}
+
+/* Links to the panels, below the set's name. */
+.page-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: 0 0 var(--space-5);
+    font-size: var(--text-sm);
+}
+
+.set-header:has(+ .page-nav) {
+    margin-bottom: var(--space-2);
+}
