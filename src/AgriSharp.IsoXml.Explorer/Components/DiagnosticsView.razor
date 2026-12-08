@@ -67,12 +67,19 @@
                     <div class="diagnostic-body">
                         <p class="diagnostic-message">@diagnostic.Message</p>
                         <p class="diagnostic-meta">
-                            <a href="@entry.HelpUrl" target="_blank" rel="noopener" title="What @diagnostic.Code means (opens in a new tab)">@diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
+                            @if (entry.HelpUrl is { } help)
+                            {
+                                <a href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @diagnostic.Code means (opens in a new tab)">@diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
+                            }
+                            else
+                            {
+                                <span>@diagnostic.Code</span>
+                            }
                             @if (entry.LocationText is { Length: > 0 } where)
                             {
                                 <span>@where</span>
                             }
-                            @if (Set.Locator.Locate(diagnostic) is { } target)
+                            @if (ElementTarget.Of(diagnostic) is { } target)
                             {
                                 <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
                             }

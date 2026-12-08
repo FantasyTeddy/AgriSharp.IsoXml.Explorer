@@ -97,11 +97,17 @@ public class DiagnosticListTests
     }
 
     [Fact]
-    public void Links_to_the_code_s_documentation()
+    public void Links_to_the_code_s_documentation_at_the_package_s_version_tag()
     {
-        var entry = new DiagnosticEntry(Diagnostic("ISOX2001", null, null), DiagnosticOrigin.Validation);
+        var builtIn = new DiagnosticEntry(
+            new Diagnostic(IsoXmlDiagnostics.UnresolvedReference, DiagnosticSeverity.Error, "message", new DiagnosticLocation()),
+            DiagnosticOrigin.Validation);
+        var own = new DiagnosticEntry(Diagnostic("ISOX2001", null, null), DiagnosticOrigin.Validation);
 
-        Assert.EndsWith("/docs/diagnostics.md#isox2001", entry.HelpUrl.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal(
+            $"https://github.com/FantasyTeddy/AgriSharp.IsoXml/blob/v{LibraryInfo.Version}/docs/diagnostics.md#isox2001",
+            builtIn.HelpUrl?.AbsoluteUri);
+        Assert.Null(own.HelpUrl);
     }
 
     private static async Task<OpenedTaskData> OpenProblemsAsync()
@@ -117,7 +123,7 @@ public class DiagnosticListTests
         var opened = (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken)).Opened!;
         var tasks = opened.Set.TaskData.Tasks;
 
-        var grouped = DiagnosticList.ByElement(opened.Diagnostics, opened.Locator);
+        var grouped = DiagnosticList.ByElement(opened.Diagnostics);
 
         // The fertilizing task: the farm matched only as a number, its own attribute, and its zone's missing value.
         Assert.Equal(3, grouped[tasks[0]].Count);

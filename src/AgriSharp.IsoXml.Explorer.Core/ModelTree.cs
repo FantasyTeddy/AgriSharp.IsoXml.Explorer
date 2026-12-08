@@ -102,15 +102,8 @@ public static class ModelTree
         element switch
         {
             IsoCustomer c => Name(c.FirstName, c.LastName),
-            IsoFarm f => f.Designator,
-            IsoPartfield p => p.Designator,
-            IsoTask t => t.Designator,
-            IsoDevice d => d.Designator,
-            IsoProduct p => p.Designator,
             IsoWorker w => Name(w.FirstName, w.LastName),
-            IsoCropType c => c.Designator,
-            IsoCropVariety v => v.Designator,
-            IsoProductGroup g => g.Designator,
+            IIsoDesignated d => d.Designator,
             _ => null,
         };
 

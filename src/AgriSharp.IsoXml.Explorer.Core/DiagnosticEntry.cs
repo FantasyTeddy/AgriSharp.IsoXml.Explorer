@@ -23,8 +23,11 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
 {
     private const string RootPath = "ISO11783_TaskData";
 
-    /// <summary>The documentation of the diagnostic's code, at the library version the app runs on.</summary>
-    public Uri HelpUrl => LibraryInfo.DiagnosticHelpUrl(Diagnostic.Code);
+    /// <summary>
+    /// The documentation of the diagnostic's code, at the library version the app runs on, or <see langword="null"/>
+    /// if its descriptor has none.
+    /// </summary>
+    public Uri? HelpUrl => Diagnostic.Descriptor.HelpLink;
 
     /// <summary>
     /// Where the problem is, for the user: the file with its line, the element below the root (e.g. <c>TSK[1]</c>) and

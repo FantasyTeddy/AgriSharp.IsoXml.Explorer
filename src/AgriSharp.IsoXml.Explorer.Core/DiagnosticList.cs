@@ -114,14 +114,12 @@ public static class DiagnosticList
     private static string? FileName(string? path) =>
         path is null ? null : path[(path.LastIndexOfAny(['/', '\\']) + 1)..].ToUpperInvariant();
 
-    /// <summary>The entries by the main element they lead to (see <see cref="ElementLocator"/>); others are left out.</summary>
-    public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(
-        IReadOnlyList<DiagnosticEntry> entries, ElementLocator locator)
+    /// <summary>The entries by the main element they lead to (see <see cref="ElementTarget.Of"/>); others are left out.</summary>
+    public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(IReadOnlyList<DiagnosticEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        ArgumentNullException.ThrowIfNull(locator);
         var result = new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>(ReferenceEqualityComparer.Instance);
-        foreach (var group in entries.GroupBy(e => locator.Locate(e.Diagnostic)?.Element))
+        foreach (var group in entries.GroupBy(e => ElementTarget.Of(e.Diagnostic)?.Element))
         {
             if (group.Key is { } element)
             {

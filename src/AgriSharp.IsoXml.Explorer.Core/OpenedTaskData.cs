@@ -31,11 +31,6 @@ public sealed class OpenedTaskData
     /// <summary>The diagnostics to show: those of loading, or after validation those of both (see <see cref="DiagnosticList"/>).</summary>
     public IReadOnlyList<DiagnosticEntry> Diagnostics { get; private set; } = [];
 
-    /// <summary>Finds the elements diagnostics are about; built when first needed.</summary>
-    public ElementLocator Locator => _locator ??= new ElementLocator(Set);
-
-    private ElementLocator? _locator;
-
     internal void SetValidation(IReadOnlyList<Diagnostic> diagnostics, DateTimeOffset at)
     {
         ValidationDiagnostics = diagnostics;

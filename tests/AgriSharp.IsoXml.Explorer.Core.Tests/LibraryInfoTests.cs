@@ -10,14 +10,6 @@ public class LibraryInfoTests
     }
 
     [Fact]
-    public void Links_a_diagnostic_to_the_catalog_at_the_package_s_version_tag()
-    {
-        Assert.Equal(
-            $"https://github.com/FantasyTeddy/AgriSharp.IsoXml/blob/v{LibraryInfo.Version}/docs/diagnostics.md#isox1001",
-            LibraryInfo.DiagnosticHelpUrl("ISOX1001").AbsoluteUri);
-    }
-
-    [Fact]
     public void Reads_the_repository_from_the_package()
     {
         // The link must not depend on the fallback the app has for a package without this metadata.

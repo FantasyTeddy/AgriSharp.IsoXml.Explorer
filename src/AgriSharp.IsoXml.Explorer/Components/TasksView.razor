@@ -92,7 +92,7 @@
         if (!ReferenceEquals(_groupedFrom, Set.Diagnostics))
         {
             _groupedFrom = Set.Diagnostics;
-            _byElement = DiagnosticList.ByElement(Set.Diagnostics, Set.Locator);
+            _byElement = DiagnosticList.ByElement(Set.Diagnostics);
         }
 
         var entries = _byElement.TryGetValue(card.Task, out var found) ? found : [];
