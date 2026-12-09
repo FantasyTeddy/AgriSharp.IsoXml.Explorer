@@ -1017,6 +1017,30 @@ tbody th {
     background: var(--surface);
 }
 
+/* The chosen element, also in the partfield table. */
+.task-card[aria-current="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 4px 0 0 var(--accent);
+}
+
+tr[aria-current="true"] > * {
+    background: var(--accent-soft);
+}
+
+tr[aria-current="true"] > th {
+    box-shadow: inset 4px 0 0 var(--accent);
+}
+
+@media (forced-colors: active) {
+    .task-card[aria-current="true"] {
+        border-color: Highlight;
+    }
+
+    tr[aria-current="true"] > th {
+        outline: 2px solid Highlight;
+    }
+}
+
 .task-card-header {
     display: flex;
     align-items: baseline;

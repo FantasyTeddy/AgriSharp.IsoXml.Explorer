@@ -1,6 +1,7 @@
 using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 
 namespace AgriSharp.IsoXml.Explorer.Pages;
@@ -11,6 +12,11 @@ public sealed partial class Home : IDisposable
     private ElementReference _setHeading;
     private ModelView? _model;
     private IJSObjectReference? _page;
+
+    // The element the address bar names. Blazor does not report a change of only the fragment back to
+    // NavigationManager.Uri, so the page keeps track of what it wrote itself.
+    private ElementAddress? _inAddressBar;
+    private bool _replaceAddress;
 
     private const string Tasks = "tasks-heading";
     private const string Fields = "fields-heading";
@@ -25,12 +31,28 @@ public sealed partial class Home : IDisposable
     [Inject]
     private TaskDataSession Session { get; set; } = null!;
 
-    public void Dispose() => Session.Changed -= OnChanged;
+    [Inject]
+    private ElementSelection Selection { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Selection.Changed -= OnSelectionChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
 
     protected override void OnInitialized()
     {
         Session.Changed += OnChanged;
+        Selection.Changed += OnSelectionChanged;
+        Navigation.LocationChanged += OnLocationChanged;
         _wasOpen = Session.Current is not null;
+
+        // An address with an element, e.g. a link someone shared: it is chosen once a set with that element is open.
+        FollowAddress(Navigation.Uri);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -58,7 +80,69 @@ public sealed partial class Home : IDisposable
         return _summary.Value.Summary;
     }
 
-    private void ShowElement(ElementTarget target) => _model?.Show(target);
+    // A jump, e.g. from a diagnostic or a list: choose the element and continue at its values.
+    private void ShowElement(ElementTarget target)
+    {
+        SelectElement(target);
+        _model?.FocusDetails();
+    }
+
+    private void SelectElement(ElementTarget target)
+    {
+        if (Session.Current is { } current)
+        {
+            Selection.Select(current, target);
+        }
+    }
+
+    // The address bar names the chosen element, so that back and forward step through choices. A choice made by going
+    // back or forward is already there.
+    private void OnSelectionChanged()
+    {
+        if (Selection.Address != _inAddressBar)
+        {
+            _inAddressBar = Selection.Address;
+            Navigation.NavigateTo(
+                ElementAddress.WithFragment(Navigation.Uri, _inAddressBar),
+                new NavigationOptions { ReplaceHistoryEntry = _replaceAddress });
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => FollowAddress(e.Location);
+
+    // Chooses what the address names, e.g. after going back. A name written differently, e.g. with %2F for /, is
+    // written again as the page writes it, in place of the step rather than as a new one.
+    private void FollowAddress(string uri)
+    {
+        _inAddressBar = ElementAddress.FromUri(uri);
+        if (_inAddressBar is not null && ElementAddress.WithFragment(uri, _inAddressBar) is var written && written != uri)
+        {
+            Navigation.NavigateTo(written, new NavigationOptions { ReplaceHistoryEntry = true });
+        }
+
+        Selection.Select(_inAddressBar);
+        ForgetMissing();
+    }
+
+    // A set without the chosen element, e.g. after a conversion removed it or another file was opened: choose none,
+    // replacing the address rather than adding a step to go back to.
+    private void ForgetMissing()
+    {
+        if (Session.Current is { } current && Selection.Address is not null && Selection.In(current) is null)
+        {
+            _replaceAddress = true;
+            try
+            {
+                Selection.Select(null);
+            }
+            finally
+            {
+                _replaceAddress = false;
+            }
+        }
+    }
 
     // Version 3 converts to 4 and back; the library converts no other version.
     private static IsoVersion? ConvertTo(OpenedTaskData set) => set.Set.TaskData.VersionMajor switch
@@ -118,5 +202,9 @@ public sealed partial class Home : IDisposable
         }
     }
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnChanged()
+    {
+        ForgetMissing();
+        _ = InvokeAsync(StateHasChanged);
+    }
 }

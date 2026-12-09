@@ -97,9 +97,9 @@ else
     <div class="panels">
         <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
         <SummaryView Summary="Summary(shown)" />
-        <TasksView Set="shown" OnShow="ShowElement" />
-        <FieldsView Set="shown" OnShow="ShowElement" />
+        <TasksView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
+        <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <DiagnosticsView Set="shown" OnShow="ShowElement" />
-        <ModelView Set="shown" @ref="_model" />
+        <ModelView Set="shown" Target="Selection.In(shown)" OnSelect="SelectElement" @ref="_model" />
     </div>
 }

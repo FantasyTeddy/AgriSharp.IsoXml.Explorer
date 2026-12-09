@@ -47,6 +47,60 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Names_the_chosen_element_in_the_address_and_keeps_it_through_a_conversion()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var details = _page.Locator(".model-details h3");
+
+        await _page.Locator(".model-list").GetByRole(AriaRole.Button, new() { Name = "PFD2 · South field" }).ClickAsync();
+        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD2$"));
+        await Expect(_page.Locator(".fields tr[aria-current='true'] th")).ToHaveTextAsync("South field");
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=TSK1$"));
+
+        // Going back chooses the partfield again.
+        await _page.GoBackAsync();
+        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+
+        // A conversion keeps the element; so does reading the original again.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
+        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" })).ToBeVisibleAsync();
+        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Chooses_the_element_an_address_names_once_the_set_is_open()
+    {
+        await _page.GotoAsync(site.Address + "#select=PFD3");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+
+        await Expect(_page.Locator(".model-details h3")).ToHaveTextAsync("PFD3 · Meadow");
+
+        // Choosing another element and then the first again names each in the address.
+        var list = _page.Locator(".model-list");
+        await list.GetByRole(AriaRole.Button, new() { Name = "PFD2 · South field" }).ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD2$"));
+        await list.GetByRole(AriaRole.Button, new() { Name = "PFD3 · Meadow" }).ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD3$"));
+
+        // An element the set does not have is not chosen, and the address no longer names it. (A new page: changing
+        // only the fragment would keep the open set.)
+        await _page.GotoAsync("about:blank");
+        await _page.GotoAsync(site.Address + "#select=PFD99");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".model-details")).ToContainTextAsync("Choose an element to see its values.");
+        await Assertions.Expect(_page).ToHaveURLAsync(site.Address);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Opens_the_example_with_problems_and_validates_it()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();

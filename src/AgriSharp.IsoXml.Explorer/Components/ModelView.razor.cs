@@ -9,7 +9,7 @@ public sealed partial class ModelView
 {
     private OpenedTaskData? _shownSet;
     private IReadOnlyList<ModelGroup> _groups = [];
-    private ElementTarget? _target;
+    private ElementTarget? _shownTarget;
     private ModelDetails? _details;
     private IReadOnlyList<DiagnosticEntry>? _detailsFrom;
     private ElementReference _detailsHeading;
@@ -19,34 +19,42 @@ public sealed partial class ModelView
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
 
-    /// <summary>Shows an element, e.g. the one a diagnostic is about, and moves the focus to it.</summary>
-    public void Show(ElementTarget target)
+    /// <summary>The chosen element in <see cref="Set"/>, if any.</summary>
+    [Parameter]
+    public ElementTarget? Target { get; set; }
+
+    /// <summary>Called when the user chooses an element here.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnSelect { get; set; }
+
+    /// <summary>Moves the focus to the chosen element's values once they are shown, e.g. after following a diagnostic.</summary>
+    public void FocusDetails()
     {
-        Select(target, focus: true);
+        _focusDetails = true;
         StateHasChanged();
     }
 
     protected override void OnParametersSet()
     {
-        // Another set starts with nothing chosen.
         if (!ReferenceEquals(_shownSet, Set))
         {
             _shownSet = Set;
             _groups = ModelTree.Groups(Set.Set);
-            _target = null;
+            _shownTarget = null;
             _details = null;
             _limits.Clear();
         }
-        else if (_target is { } target && !ReferenceEquals(_detailsFrom, Set.Diagnostics))
+
+        if (Target != _shownTarget || (Target is { } target && !ReferenceEquals(_detailsFrom, Set.Diagnostics)))
         {
-            // Validation changes the diagnostics, and with them which values are marked as missing or unreadable.
-            _details = Details(target.Element);
+            // Another element, or validation changed which of its values are marked as missing or unreadable.
+            Show(Target);
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Target];
 
     private static int IndexOf(ModelGroup group, object element)
     {
@@ -76,9 +84,15 @@ public sealed partial class ModelView
         }
     }
 
-    // From the list the focus stays there, so that keyboard users can go on through it; a jump moves it to the values.
-    private void Select(ElementTarget target, bool focus)
+    private void Show(ElementTarget? target)
     {
+        _shownTarget = target;
+        if (target is null)
+        {
+            _details = null;
+            return;
+        }
+
         // Show the element in its list too, if it is beyond what the list shows so far.
         if (_groups.FirstOrDefault(g => g.Code == ModelTree.Code(target.Element)) is { } group
             && IndexOf(group, target.Element) is var index and >= 0
@@ -87,9 +101,17 @@ public sealed partial class ModelView
             _limits[group.Code] = ((index / MoreButton.PageSize) + 1) * MoreButton.PageSize;
         }
 
-        _target = target;
         _details = Details(target.Element);
-        _focusDetails = focus;
+    }
+
+    // From the list the focus stays there, so that keyboard users can go on through it; a jump moves it to the values.
+    private async Task SelectAsync(IsoElement element, bool focus)
+    {
+        await OnSelect.InvokeAsync(new ElementTarget(element, null));
+        if (focus)
+        {
+            FocusDetails();
+        }
     }
 
     private ModelDetails Details(IsoElement element)

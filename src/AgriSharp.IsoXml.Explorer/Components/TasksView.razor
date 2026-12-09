@@ -19,7 +19,7 @@
                 var headingId = $"task-{i}";
                 var found = Found(card);
                 <li>
-                    <article class="task-card" aria-labelledby="@headingId">
+                    <article class="task-card" aria-labelledby="@headingId" aria-current="@(ReferenceEquals(card.Task, Selected) ? "true" : null)">
                         <header class="task-card-header">
                             <h3 id="@headingId">@card.Title</h3>
                             <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
@@ -64,6 +64,10 @@
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
 
+    /// <summary>The chosen main element, which the list marks.</summary>
+    [Parameter]
+    public IsoElement? Selected { get; set; }
+
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_shownSet, Set))
@@ -82,7 +86,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Selected];
 
     private string Intro() => _cards.Count == 0
         ? "The set has no tasks."

@@ -1,3 +1,4 @@
+@using AgriSharp.IsoXml.Model
 @inherits PanelBase
 
 <section class="panel fields" aria-labelledby="fields-heading">
@@ -30,7 +31,7 @@
                 <tbody>
                     @foreach (var row in _rows.Take(_limit))
                     {
-                        <tr>
+                        <tr aria-current="@(ReferenceEquals(row.Partfield, Selected) ? "true" : null)">
                             <th scope="row">@Link(new Named(row.Title, row.Partfield))</th>
                             @if (_hasFields)
                             {
@@ -72,6 +73,10 @@
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
 
+    /// <summary>The chosen main element, which the list marks.</summary>
+    [Parameter]
+    public IsoElement? Selected { get; set; }
+
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_shownSet, Set))
@@ -91,7 +96,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected];
 
     private RenderFragment Link(Named? value) => value switch
     {

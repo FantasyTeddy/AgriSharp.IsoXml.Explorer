@@ -29,8 +29,8 @@
                         @foreach (var element in group.Elements.Take(Limit(group)))
                         {
                             <li>
-                                <button type="button" class="model-item" aria-current="@(ReferenceEquals(element, _target?.Element) ? "true" : null)"
-                                        @onclick="() => Select(new ElementTarget(element, null), focus: false)">
+                                <button type="button" class="model-item" aria-current="@(ReferenceEquals(element, Target?.Element) ? "true" : null)"
+                                        @onclick="() => SelectAsync(element, focus: false)">
                                     @ModelTree.Title(element)
                                 </button>
                             </li>
@@ -53,11 +53,11 @@
                     <span class="model-code">@details.Code</span>
                     in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")
                 </p>
-                @if (_target is { Within: { } within, WithinText: { } withinText })
+                @if (Target is { Within: { } within, WithinText: { } withinText })
                 {
                     <p class="message message-info">
-                        The diagnostic is about an element inside this one: @withinText (path <code>@within</code>,
-                        counted from 0). Elements inside are counted below, not shown.
+                        The element chosen is inside this one: @withinText (path <code>@within</code>, counted from 0).
+                        Elements inside are counted below, not shown.
                     </p>
                 }
 
@@ -68,7 +68,7 @@
                         <dd>
                             @if (field.Target is { } target)
                             {
-                                <button type="button" class="link-button" @onclick="() => Select(new ElementTarget(target, null), focus: true)">
+                                <button type="button" class="link-button" @onclick="() => SelectAsync(target, focus: true)">
                                     @ModelTree.Title(target)
                                 </button>
                             }
@@ -105,7 +105,7 @@
                         @foreach (var referrer in details.ReferencedBy)
                         {
                             <li>
-                                <button type="button" class="link-button" @onclick="() => Select(new ElementTarget(referrer, null), focus: true)">
+                                <button type="button" class="link-button" @onclick="() => SelectAsync(referrer, focus: true)">
                                     @ModelTree.Title(referrer)
                                 </button>
                             </li>
