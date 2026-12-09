@@ -1,0 +1,162 @@
+using System.Text;
+using System.Text.Json;
+using AgriSharp.IsoXml.Explorer.Examples;
+using AgriSharp.IsoXml.Storage;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class FieldMapTests
+{
+    private const string Root = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">";
+
+    // A square ring of type 1 (outer) or 2 (hole), from south-west to north-east, in degrees.
+    private static string Ring(int type, double south, double west, double size) =>
+        FormattableString.Invariant(
+            $"""<LSG A="{type}"><PNT A="2" C="{south}" D="{west}"/><PNT A="2" C="{south}" D="{west + size}"/><PNT A="2" C="{south + size}" D="{west + size}"/><PNT A="2" C="{south + size}" D="{west}"/></LSG>""");
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Reads_the_example_partfields_with_their_areas_and_addresses()
+    {
+        var set = ExampleSet.Create();
+        var root = set.TaskData;
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        Assert.Equal(125_413, Math.Round(map.AreaOf(root.Partfields[0])!.Value));
+        Assert.Equal(82_506, Math.Round(map.AreaOf(root.Partfields[1])!.Value));
+        Assert.Equal(["field", "guidance", "line", "point"], map.Kinds.Order(StringComparer.Ordinal));
+        Assert.Empty(map.Failures);
+
+        using var json = JsonDocument.Parse(map.GeoJson);
+        var features = json.RootElement.GetProperty("features").EnumerateArray().ToList();
+        var fields = features.Where(f => Kind(f) == "field").ToList();
+        Assert.Equal(["PFD1", "PFD2", "PFD3"], fields.Select(f => f.GetProperty("properties").GetProperty("address").GetString()));
+        Assert.Equal("South field", fields[1].GetProperty("properties").GetProperty("title").GetString());
+        // The south field: one polygon of the outer ring and the hole around the pylon, each closed.
+        var south = Assert.Single(fields[1].GetProperty("geometry").GetProperty("coordinates").EnumerateArray());
+        Assert.All(south.EnumerateArray(), ring => Assert.Equal(ring[0].ToString(), ring[ring.GetArrayLength() - 1].ToString()));
+        Assert.Equal(2, south.GetArrayLength());
+
+        // Every position lies within the bounds.
+        var bounds = map.Bounds!;
+        Assert.All(Positions(json.RootElement), p =>
+        {
+            Assert.InRange(p.Longitude, bounds.West, bounds.East);
+            Assert.InRange(p.Latitude, bounds.South, bounds.North);
+        });
+    }
+
+    [Fact]
+    public async Task Places_a_hole_written_in_another_polygon_in_the_outer_ring_around_it()
+    {
+        var set = await LoadAsync(
+            $"""<PFD A="PFD1" C="Field" D="1"><PLN A="1">{Ring(1, 47, 8, 0.01)}</PLN><PLN A="1">{Ring(2, 47.004, 8.004, 0.002)}{Ring(2, 48, 9, 0.001)}</PLN></PFD>""");
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        using var json = JsonDocument.Parse(map.GeoJson);
+        var features = json.RootElement.GetProperty("features").EnumerateArray().ToList();
+        var polygon = Assert.Single(Assert.Single(features, f => Kind(f) == "field").GetProperty("geometry").GetProperty("coordinates").EnumerateArray());
+        Assert.Equal(2, polygon.GetArrayLength());
+        // The hole outside every outer ring is shown as a line.
+        Assert.Equal("LineString", Assert.Single(features, f => Kind(f) == "area").GetProperty("geometry").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task Reports_a_partfield_whose_points_cannot_be_read_and_reads_the_others()
+    {
+        var set = await LoadAsync(
+            """<PFD A="PFD1" C="Broken" D="1"><PLN A="1"><LSG A="1"><PNT A="2" C="" D="" J="PNT00001"/></LSG></PLN></PFD>"""
+            + $"""<PFD A="PFD2" C="Whole" D="1"><PLN A="1">{Ring(1, 47, 8, 0.01)}</PLN></PFD>""");
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        Assert.StartsWith("Broken: ", Assert.Single(map.Failures), StringComparison.Ordinal);
+        Assert.Null(map.AreaOf(set.TaskData.Partfields[0]));
+        Assert.Equal("cannot be read (see the map)", TaskOverview.Fields(set, null, map)[0].BoundaryArea);
+        Assert.True(map.CouldNotRead(set.TaskData.Partfields[0]));
+        Assert.False(map.CouldNotRead(set.TaskData.Partfields[1]));
+        Assert.NotNull(map.AreaOf(set.TaskData.Partfields[1]));
+        Assert.NotNull(map.Bounds);
+    }
+
+    [Fact]
+    public async Task Has_nothing_to_show_for_partfields_without_geometry()
+    {
+        // The second partfield's ring has no readable position: it has no area either.
+        var set = await LoadAsync("""<PFD A="PFD1" C="Field" D="1"/><PFD A="PFD2" C="Field" D="1"><PLN A="1"><LSG A="1"><PNT A="2" C="" D=""/></LSG></PLN></PFD>""");
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        Assert.Null(map.Bounds);
+        Assert.Empty(map.Kinds);
+        Assert.Null(map.AreaOf(set.TaskData.Partfields[0]));
+        Assert.Null(map.AreaOf(set.TaskData.Partfields[1]));
+        Assert.Null(TaskOverview.Fields(set, null, map)[1].BoundaryArea);
+    }
+
+    [Theory]
+    [InlineData(125_413.4, 125_000u, "12.5413 ha, 0.3 % more than stated")]
+    [InlineData(82_506.0, 82_500u, "8.2506 ha, less than 0.1 % more than stated")]
+    [InlineData(100_000.0, 150_000u, "10 ha, 33.3 % less than stated")]
+    [InlineData(40_261.0, 0u, "4.0261 ha")]
+    [InlineData(40_261.0, null, "4.0261 ha")]
+    public void Compares_the_area_of_the_boundary_with_the_stated_one(double computed, uint? stated, string expected) =>
+        Assert.Equal(expected, AreaText.Of(computed, stated));
+
+    [Fact]
+    public async Task Does_not_compare_with_a_stated_area_that_cannot_be_read()
+    {
+        var zip = await TestFiles.ProblemsZipAsync();
+        var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: Token);
+        var map = await FieldMap.ReadAsync(loaded.TaskDataSet, Token);
+
+        var rows = TaskOverview.Fields(loaded.TaskDataSet, loaded.Diagnostics, map);
+
+        Assert.Equal("8.2506 ha", rows[1].BoundaryArea);
+        Assert.Equal("12.5413 ha, 16.4 % less than stated", rows[0].BoundaryArea);
+    }
+
+    [Fact]
+    public async Task The_session_reads_the_map_again_for_a_converted_revision()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var opened = session.Current!;
+        Assert.Contains("guidance", opened.Map.Kinds);
+
+        await session.ConvertAsync(IsoVersion.V3);
+
+        // Version 3 has no guidance patterns: the conversion removed them, and the revision's map shows none.
+        Assert.DoesNotContain("guidance", session.Current!.Map.Kinds);
+        Assert.Contains("guidance", opened.Map.Kinds);
+    }
+
+    private static async Task<TaskDataSet> LoadAsync(string partfields)
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(Root + partfields + "</ISO11783_TaskData>"));
+        return (await TaskDataSet.LoadAsync(store, cancellationToken: Token)).TaskDataSet;
+    }
+
+    private static string? Kind(JsonElement feature) => feature.GetProperty("properties").GetProperty("kind").GetString();
+
+    private static IEnumerable<(double Longitude, double Latitude)> Positions(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Array && element.GetArrayLength() == 2 && element[0].ValueKind == JsonValueKind.Number)
+        {
+            yield return (element[0].GetDouble(), element[1].GetDouble());
+        }
+        else if (element.ValueKind is JsonValueKind.Array or JsonValueKind.Object)
+        {
+            var children = element.ValueKind == JsonValueKind.Array ? element.EnumerateArray().ToList() : [.. element.EnumerateObject().Select(p => p.Value)];
+            foreach (var position in children.SelectMany(Positions))
+            {
+                yield return position;
+            }
+        }
+    }
+}

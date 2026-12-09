@@ -6,7 +6,9 @@
         <div>
             <h2 id="fields-heading" tabindex="-1">Partfields</h2>
             <p class="muted">
-                @(_rows.Count == 0 ? "The set has no partfields." : "Each partfield with its stated area, read as square metres (the schema gives no unit), and the tasks for it.")
+                @(_rows.Count == 0 ? "The set has no partfields." : _hasBoundaries
+                    ? "Each partfield with its stated area, read as square metres (the schema gives no unit), the area of its boundary on the WGS 84 ellipsoid, and the tasks for it."
+                    : "Each partfield with its stated area, read as square metres (the schema gives no unit), and the tasks for it.")
             </p>
         </div>
     </div>
@@ -23,6 +25,10 @@
                             <th scope="col">Part of field</th>
                         }
                         <th scope="col" class="number">Stated area</th>
+                        @if (_hasBoundaries)
+                        {
+                            <th scope="col" class="number">Area of the boundary</th>
+                        }
                         <th scope="col">Farm</th>
                         <th scope="col">Customer</th>
                         <th scope="col">Tasks</th>
@@ -38,6 +44,10 @@
                                 <td>@Link(row.Field)</td>
                             }
                             <td class="number">@row.Area</td>
+                            @if (_hasBoundaries)
+                            {
+                                <td class="number">@(row.BoundaryArea ?? "No boundary")</td>
+                            }
                             <td>@Link(row.Farm)</td>
                             <td>@Link(row.Customer)</td>
                             <td>
@@ -64,6 +74,7 @@
     private IReadOnlyList<DiagnosticEntry>? _rowsFrom;
     private IReadOnlyList<FieldRow> _rows = [];
     private bool _hasFields;
+    private bool _hasBoundaries;
     private int _limit = MoreButton.PageSize;
 
     [Parameter, EditorRequired]
@@ -89,8 +100,9 @@
         if (!ReferenceEquals(_rowsFrom, Set.Diagnostics))
         {
             _rowsFrom = Set.Diagnostics;
-            _rows = TaskOverview.Fields(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic));
+            _rows = TaskOverview.Fields(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Set.Map);
             _hasFields = _rows.Any(r => r.Field is not null);
+            _hasBoundaries = _rows.Any(r => r.BoundaryArea is not null);
         }
 
         base.OnParametersSet();

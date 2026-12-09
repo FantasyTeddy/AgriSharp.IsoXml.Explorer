@@ -54,12 +54,23 @@ public sealed record TaskCard(
 /// Its stated area in hectares (see <see cref="TaskOverview.Area"/>), or what the diagnostics say about it, e.g.
 /// "missing".
 /// </param>
+/// <param name="BoundaryArea">
+/// The area of its boundary as the library computes it, compared with the stated area (see <see cref="AreaText.Of"/>);
+/// <see langword="null"/> if it has no boundary or the map was not read.
+/// </param>
 /// <param name="Field">The field it is part of (PFD.I), itself a partfield.</param>
 /// <param name="Farm">The farm.</param>
 /// <param name="Customer">The customer.</param>
 /// <param name="Tasks">The tasks that refer to it.</param>
 public sealed record FieldRow(
-    IsoPartfield Partfield, string Title, string Area, Named? Field, Named? Farm, Named? Customer, IReadOnlyList<IsoTask> Tasks);
+    IsoPartfield Partfield,
+    string Title,
+    string Area,
+    string? BoundaryArea,
+    Named? Field,
+    Named? Farm,
+    Named? Customer,
+    IReadOnlyList<IsoTask> Tasks);
 
 /// <summary>The tasks and fields of a set, described for reading rather than as elements.</summary>
 public static class TaskOverview
@@ -81,7 +92,8 @@ public static class TaskOverview
     /// <summary>The partfields, in the order of the set, each with the tasks that refer to it.</summary>
     /// <param name="set">The set.</param>
     /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Tasks"/>).</param>
-    public static IReadOnlyList<FieldRow> Fields(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null)
+    /// <param name="map">The partfields as read for the map, for the areas of their boundaries.</param>
+    public static IReadOnlyList<FieldRow> Fields(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(set);
         var marks = ValueMarks.From(diagnostics);
@@ -94,13 +106,34 @@ public static class TaskOverview
             .. set.TaskData.Partfields.Select(p => new FieldRow(
                 p,
                 ModelTree.Name(p),
-                marks.Of(p, nameof(p.Area)) is { } mark ? ValueMarks.Describe(mark) : Area(p.Area),
+                StatedArea(p, marks),
+                BoundaryArea(p, marks, map),
                 Name(p.Field),
                 Name(p.Farm),
                 Name(p.Customer),
                 [.. tasks[p]])),
         ];
     }
+
+    /// <summary>The stated area of a partfield and the area of its boundary, as <see cref="FieldRow"/> gives them.</summary>
+    /// <param name="partfield">The partfield.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set.</param>
+    /// <param name="map">The partfields as read for the map.</param>
+    public static (string Stated, string? Boundary) Areas(IsoPartfield partfield, IEnumerable<Diagnostic>? diagnostics, FieldMap map)
+    {
+        ArgumentNullException.ThrowIfNull(partfield);
+        var marks = ValueMarks.From(diagnostics);
+        return (StatedArea(partfield, marks), BoundaryArea(partfield, marks, map));
+    }
+
+    private static string StatedArea(IsoPartfield partfield, ValueMarks marks) =>
+        marks.Of(partfield, nameof(partfield.Area)) is { } mark ? ValueMarks.Describe(mark) : Area(partfield.Area);
+
+    // A stated area that is missing or cannot be read is not compared.
+    private static string? BoundaryArea(IsoPartfield partfield, ValueMarks marks, FieldMap? map) =>
+        map?.AreaOf(partfield) is { } computed
+            ? AreaText.Of(computed, marks.Of(partfield, nameof(partfield.Area)) is null ? partfield.Area : null)
+            : map?.CouldNotRead(partfield) == true ? "cannot be read (see the map)" : null;
 
     /// <summary>
     /// A stated area as hectares. The schema gives no unit; the implementations we know state square metres, so the

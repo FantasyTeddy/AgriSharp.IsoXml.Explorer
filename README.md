@@ -13,12 +13,17 @@ examples, and shows:
 
 - a summary: the ISOXML version, the data transfer origin, how many elements of each kind the data holds, and its
   files;
+- a map of the partfields' boundaries, lines and points, on which a click chooses a partfield;
 - the tasks, each with its partfield, farm, customer, times, setpoints, products, workers and devices, and the
-  partfields with their stated areas and tasks;
+  partfields with their stated areas, the areas of their boundaries and their tasks;
 - the problems found when the files were read, and on request by validation, each linked to its explanation and, where
   the viewer can find it, to the element it is about;
 - the details of each customer, farm, partfield, task, device, product and worker, including content the standard
   does not define, kept as read.
+
+The map's background comes from [OpenFreeMap](https://openfreemap.org/privacy), which then receives the part of the
+map in view, not the task data. It can be switched off on the start page and on the map; the choice is kept in the
+browser.
 
 It also converts the data from ISOXML version 4 to 3 or back, in the browser tab, and lists what the conversion
 changed, or why it was refused. The opened file or folder is not changed, and the original is one click away. The data,
@@ -82,4 +87,5 @@ tracks on the map; they are not real fields.
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). The software the viewer includes from others is listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

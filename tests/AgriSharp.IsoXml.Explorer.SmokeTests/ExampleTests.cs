@@ -14,6 +14,15 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async ValueTask InitializeAsync()
     {
         _context = await site.Browser.NewContextAsync();
+        // No background maps (about:blank has no storage), and no request outside the published site (see MapTests).
+        await _context.AddInitScriptAsync("try { localStorage.setItem('isoxml-explorer.basemap', 'off'); } catch { }");
+        await _context.RouteAsync(
+            url => !url.StartsWith(site.Address, StringComparison.Ordinal),
+            route =>
+            {
+                _errors.Enqueue("A request outside the site: " + route.Request.Url);
+                return route.AbortAsync();
+            });
         _page = await _context.NewPageAsync();
         _page.PageError += (_, message) => _errors.Enqueue(message);
         _page.Console += (_, message) =>

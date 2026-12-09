@@ -1,0 +1,339 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using AgriSharp.IsoXml.Geometry;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>
+/// The partfields of a set as the map shows them, read once per revision: each boundary with its holes, the other areas,
+/// lines and points of the partfield, and the area of the boundary as the library computes it.
+/// </summary>
+/// <remarks>
+/// The map gets it as GeoJSON (RFC 7946), longitude before latitude. Each feature has the properties <c>kind</c>
+/// (<c>field</c>, <c>area</c>, <c>line</c>, <c>guidance</c> or <c>point</c>), <c>address</c> (the partfield's
+/// <see cref="ElementAddress"/>, which the map hands back when a feature is clicked) and <c>title</c>.
+/// </remarks>
+public sealed class FieldMap
+{
+    private const int PartfieldsBetweenBreaks = 200;
+
+    private readonly Dictionary<IsoPartfield, double> _areas;
+    private readonly HashSet<IsoPartfield> _failed;
+
+    private FieldMap(
+        string geoJson,
+        IReadOnlySet<string> kinds,
+        Dictionary<IsoPartfield, double> areas,
+        HashSet<IsoPartfield> failed,
+        MapBounds? bounds,
+        IReadOnlyList<string> failures)
+    {
+        GeoJson = geoJson;
+        Kinds = kinds;
+        _areas = areas;
+        _failed = failed;
+        Bounds = bounds;
+        Failures = failures;
+    }
+
+    /// <summary>A map of a set without partfields.</summary>
+    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], null, []);
+
+    /// <summary>The features, as a GeoJSON feature collection.</summary>
+    public string GeoJson { get; }
+
+    /// <summary>The kinds of the features (see the remarks), e.g. for a legend that lists only what the map shows.</summary>
+    public IReadOnlySet<string> Kinds { get; }
+
+    /// <summary>The area around every feature, or <see langword="null"/> if there is none: nothing to show.</summary>
+    public MapBounds? Bounds { get; }
+
+    /// <summary>What could not be read, one text per partfield, e.g. a point file the set lacks.</summary>
+    public IReadOnlyList<string> Failures { get; }
+
+    /// <summary>
+    /// The area of a partfield's boundary in square metres, on the WGS 84 ellipsoid as the library computes it: its outer
+    /// rings less its holes. <see langword="null"/> if the partfield has no outer ring of three or more readable
+    /// positions, or it could not be read (see <see cref="CouldNotRead"/>).
+    /// </summary>
+    public double? AreaOf(IsoPartfield partfield) => _areas.TryGetValue(partfield, out var area) ? area : null;
+
+    /// <summary>Whether reading a partfield failed (see <see cref="Failures"/>); what was read before is shown.</summary>
+    public bool CouldNotRead(IsoPartfield partfield) => _failed.Contains(partfield);
+
+    /// <summary>Reads the partfields of a set.</summary>
+    public static async Task<FieldMap> ReadAsync(TaskDataSet set, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var partfields = set.TaskData.Partfields;
+        if (partfields.Count == 0)
+        {
+            return Empty;
+        }
+
+        var areas = new Dictionary<IsoPartfield, double>(ReferenceEqualityComparer.Instance);
+        var failed = new HashSet<IsoPartfield>(ReferenceEqualityComparer.Instance);
+        var failures = new List<string>();
+        var buffer = new ArrayBufferWriter<byte>();
+        var bounds = new BoundsBuilder();
+        var kinds = new HashSet<string>(StringComparer.Ordinal);
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("type", "FeatureCollection");
+            json.WriteStartArray("features");
+            for (var i = 0; i < partfields.Count; i++)
+            {
+                // Reading runs without a break on a single-threaded host such as the browser: let the page breathe.
+                if (i > 0 && i % PartfieldsBetweenBreaks == 0)
+                {
+                    await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                }
+
+                var partfield = partfields[i];
+                var feature = new FeatureWriter(json, bounds, kinds, ElementAddress.Of(set, new ElementTarget(partfield, null))?.ToString(), ModelTree.Name(partfield));
+                try
+                {
+                    await WritePartfieldAsync(set, partfield, feature, areas, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // E.g. a point file the set lacks. Each feature is written once its points are read, so what was
+                    // read of this partfield stays, and the others follow.
+                    failed.Add(partfield);
+                    failures.Add($"{ModelTree.Name(partfield)}: {ErrorText.For(ex)}");
+                }
+            }
+
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, failed, bounds.Result, failures);
+    }
+
+    private static async Task WritePartfieldAsync(
+        TaskDataSet set, IsoPartfield partfield, FeatureWriter feature, Dictionary<IsoPartfield, double> areas, CancellationToken cancellationToken)
+    {
+        var region = await set.ReadRegionAsync(partfield, cancellationToken).ConfigureAwait(false);
+        // A ring keeps only the points with a readable position; one of fewer than three has no area to show.
+        if (region.Exteriors.Any(IsArea))
+        {
+            areas[partfield] = GeoMeasure.Area(region);
+            feature.Field(region);
+        }
+
+        // Other areas, e.g. obstacles or water, as their outlines.
+        foreach (var polygon in partfield.Polygons.Where(p => p.Type != IsoPolygonType.PartfieldBoundary))
+        {
+            foreach (var ring in polygon.LineStrings)
+            {
+                feature.Line("area", await set.ReadPointsAsync(ring.Points, cancellationToken).ConfigureAwait(false));
+            }
+        }
+
+        foreach (var line in partfield.LineStrings)
+        {
+            feature.Line("line", await set.ReadPointsAsync(line.Points, cancellationToken).ConfigureAwait(false));
+        }
+
+        foreach (var pattern in partfield.GuidanceGroups.SelectMany(g => g.Patterns))
+        {
+            foreach (var line in pattern.LineStrings)
+            {
+                feature.Line("guidance", await set.ReadPointsAsync(line.Points, cancellationToken).ConfigureAwait(false));
+            }
+        }
+
+        if (partfield.Points.Count > 0)
+        {
+            feature.Points(await set.ReadPointsAsync(partfield.Points, cancellationToken).ConfigureAwait(false));
+        }
+    }
+
+    private static bool IsArea(PointList ring) => ring.Count >= 3;
+
+    // Writes the features of one partfield.
+    private sealed class FeatureWriter(Utf8JsonWriter json, BoundsBuilder bounds, HashSet<string> kinds, string? address, string title)
+    {
+        // A boundary: each outer ring with the holes that lie in it. A hole may belong to another polygon of the
+        // partfield than its outer ring, so holes are matched by where they lie. A hole outside every outer ring is
+        // shown as a line.
+        public void Field(GeoRegion region)
+        {
+            var holes = region.Interiors.Where(IsArea).ToList();
+            var placed = new HashSet<PointList>(ReferenceEqualityComparer.Instance);
+            Start("field");
+            json.WriteString("type", "MultiPolygon");
+            json.WriteStartArray("coordinates");
+            foreach (var exterior in region.Exteriors.Where(IsArea))
+            {
+                json.WriteStartArray();
+                Ring(exterior);
+                foreach (var hole in holes.Where(h => !placed.Contains(h) && Contains(exterior, h[0])))
+                {
+                    placed.Add(hole);
+                    Ring(hole);
+                }
+
+                json.WriteEndArray();
+            }
+
+            json.WriteEndArray();
+            End();
+
+            foreach (var hole in holes.Where(h => !placed.Contains(h)))
+            {
+                Line("area", hole);
+            }
+        }
+
+        public void Line(string kind, PointList points)
+        {
+            if (points.Count < 2)
+            {
+                return;
+            }
+
+            Start(kind);
+            json.WriteString("type", "LineString");
+            json.WriteStartArray("coordinates");
+            foreach (var point in points)
+            {
+                Position(point);
+            }
+
+            json.WriteEndArray();
+            End();
+        }
+
+        public void Points(PointList points)
+        {
+            if (points.Count == 0)
+            {
+                return;
+            }
+
+            Start("point");
+            json.WriteString("type", "MultiPoint");
+            json.WriteStartArray("coordinates");
+            foreach (var point in points)
+            {
+                Position(point);
+            }
+
+            json.WriteEndArray();
+            End();
+        }
+
+        // A closed ring, as GeoJSON requires: the first position again at the end if the task data does not repeat it.
+        private void Ring(PointList ring)
+        {
+            json.WriteStartArray();
+            foreach (var point in ring)
+            {
+                Position(point);
+            }
+
+            if (ring[0].Latitude != ring[^1].Latitude || ring[0].Longitude != ring[^1].Longitude)
+            {
+                Position(ring[0]);
+            }
+
+            json.WriteEndArray();
+        }
+
+        private void Position(PointRecord point)
+        {
+            bounds.Add(point);
+            json.WriteStartArray();
+            json.WriteNumberValue(point.Longitude);
+            json.WriteNumberValue(point.Latitude);
+            json.WriteEndArray();
+        }
+
+        private void Start(string kind)
+        {
+            kinds.Add(kind);
+            json.WriteStartObject();
+            json.WriteString("type", "Feature");
+            json.WriteStartObject("properties");
+            json.WriteString("kind", kind);
+            if (address is not null)
+            {
+                json.WriteString("address", address);
+            }
+
+            json.WriteString("title", title);
+            json.WriteEndObject();
+            json.WriteStartObject("geometry");
+        }
+
+        private void End()
+        {
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+
+        // Whether a position lies inside a ring (even-odd rule), in degrees: the rings of a field are small enough.
+        private static bool Contains(PointList ring, PointRecord point)
+        {
+            var inside = false;
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                var (a, b) = (ring[i], ring[j]);
+                if ((a.Latitude > point.Latitude) != (b.Latitude > point.Latitude)
+                    && point.Longitude < ((b.Longitude - a.Longitude) * (point.Latitude - a.Latitude) / (b.Latitude - a.Latitude)) + a.Longitude)
+                {
+                    inside = !inside;
+                }
+            }
+
+            return inside;
+        }
+    }
+
+    private sealed class BoundsBuilder
+    {
+        private double _west = double.MaxValue, _south = double.MaxValue, _east = double.MinValue, _north = double.MinValue;
+
+        public MapBounds? Result => _west <= _east ? new MapBounds(_west, _south, _east, _north) : null;
+
+        public void Add(PointRecord point)
+        {
+            _west = Math.Min(_west, point.Longitude);
+            _east = Math.Max(_east, point.Longitude);
+            _south = Math.Min(_south, point.Latitude);
+            _north = Math.Max(_north, point.Latitude);
+        }
+    }
+}
+
+/// <summary>An area of the map, in degrees.</summary>
+public sealed record MapBounds(double West, double South, double East, double North);
+
+/// <summary>How the map describes a computed area next to the stated one.</summary>
+public static class AreaText
+{
+    /// <summary>
+    /// The area of a boundary in hectares, and how it differs from the stated area: e.g. "12.5413 ha, 0.3 % more than
+    /// stated".
+    /// </summary>
+    /// <param name="computed">The area of the boundary, in square metres.</param>
+    /// <param name="stated">The stated area in square metres, or <see langword="null"/> if it cannot be read.</param>
+    public static string Of(double computed, uint? stated)
+    {
+        var text = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(computed) / 10_000:0.####} ha");
+        if (stated is not > 0)
+        {
+            return text;
+        }
+
+        var difference = (computed - stated.Value) / stated.Value * 100;
+        var amount = Math.Abs(difference) < 0.05 ? "less than 0.1 %" : string.Create(CultureInfo.InvariantCulture, $"{Math.Abs(difference):0.0} %");
+        return $"{text}, {amount} {(difference >= 0 ? "more" : "less")} than stated";
+    }
+}

@@ -25,7 +25,7 @@
                     Convert to version @((int)target)
                 </button>
             }
-            <DownloadMenu Set="current" LeftOutOfXml="Summary(current).LeftOutOfXml" />
+            <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" />
             <FileOpener />
         </div>
     </div>
@@ -64,6 +64,7 @@
         {
             <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>Conversion</a>
         }
+        <a href="#map-heading" @onclick="() => GoToAsync(Map)" @onclick:preventDefault>Map</a>
         <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
         <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
         <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>Diagnostics</a>
@@ -76,9 +77,17 @@ else
         <h1>Look inside ISOXML task data</h1>
         <p class="lead">
             Open a TASKDATA zip file, a TASKDATA.XML file or an export folder (ISO 11783-10). It is read inside this
-            browser tab: nothing leaves your computer.
+            browser tab: your task data never leaves your computer.
         </p>
         <FileOpener Large="true" />
+        <div class="basemap-notice">
+            <p>
+                The map of the partfields loads its background from
+                <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>, which then
+                receives the part of the map in view, but not your task data.
+            </p>
+            <BasemapSwitch />
+        </div>
         <p class="try-example">
             No file at hand?
             <button type="button" class="link-button" @onclick="() => TryAsync(withProblems: false)">Try an example</button>
@@ -96,7 +105,8 @@ else
 {
     <div class="panels">
         <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
-        <SummaryView Summary="Summary(shown)" />
+        <SummaryView Summary="shown.Summary" />
+        <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" />
         <TasksView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <DiagnosticsView Set="shown" OnShow="ShowElement" />

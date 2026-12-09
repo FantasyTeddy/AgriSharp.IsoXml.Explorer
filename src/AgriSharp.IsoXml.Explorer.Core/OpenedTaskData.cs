@@ -9,10 +9,13 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// </summary>
 /// <remarks>
 /// A conversion changes the set in place, so it is shown as a new instance: everything the page derived from the
-/// previous one is derived again. The source it was read from is kept, so that the original can be read again.
+/// previous one is derived again. The source it was read from is kept, so that the original can be read again. What
+/// the page derives from a revision is held here, once: <see cref="Summary"/> and <see cref="Map"/>.
 /// </remarks>
 public sealed class OpenedTaskData
 {
+    private TaskDataSummary? _summary;
+
     internal OpenedTaskData(string name, LoadResult loaded, SourceListing source, Func<CancellationToken, Task<LoadResult>> reload)
     {
         Name = name;
@@ -62,8 +65,20 @@ public sealed class OpenedTaskData
     /// <summary>The conversion that made this revision, or <see langword="null"/> for the set as it was opened.</summary>
     public ConversionReport? Conversion { get; }
 
+    /// <summary>The set's version, origin, elements and files.</summary>
+    public TaskDataSummary Summary => _summary ??= TaskDataSummary.Create(Set, Source, Conversion is not null, LoadDiagnostics);
+
+    /// <summary>
+    /// The partfields as the map shows them. <see cref="TaskDataSession"/> reads them when it opens or converts the set,
+    /// as part of that; until then, and for a set opened without the session, the map is empty.
+    /// </summary>
+    public FieldMap Map { get; private set; } = FieldMap.Empty;
+
     /// <summary>Reads the opened file or folder again, as it was before any conversion.</summary>
     internal Func<CancellationToken, Task<LoadResult>> Reload { get; }
+
+    /// <summary>Reads the partfields for the map; while it runs, the set must not change.</summary>
+    internal async Task ReadMapAsync() => Map = await FieldMap.ReadAsync(Set).ConfigureAwait(false);
 
     internal void SetValidation(IReadOnlyList<Diagnostic> diagnostics, DateTimeOffset at)
     {

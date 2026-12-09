@@ -89,6 +89,8 @@ public sealed class TaskDataSession
             var outcome = await open().ConfigureAwait(false);
             if (outcome.Opened is { } opened)
             {
+                await opened.ReadMapAsync().ConfigureAwait(false);
+
                 // A failed attempt keeps the set that was open, so that nothing is lost by choosing a wrong file.
                 Current = opened;
                 ValidationFailure = null;
@@ -241,6 +243,7 @@ public sealed class TaskDataSession
 
             // The set has changed: from here on, only its revision describes it.
             var revision = current.Converted(report);
+            await revision.ReadMapAsync().ConfigureAwait(false);
             Current = revision;
             ValidationFailure = null;
             try

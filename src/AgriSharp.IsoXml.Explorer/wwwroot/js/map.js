@@ -1,0 +1,227 @@
+// The map of the open set's partfields, drawn with MapLibre GL JS from GeoJSON that .NET builds (FieldMap). MapLibre is
+// loaded from this site the first time a map is shown. The background comes from OpenFreeMap while the user leaves it
+// on (basemap.js); otherwise, and if it cannot be loaded, the map has a plain background and requests nothing.
+import * as basemap from './basemap.js';
+
+const styleUrls = {
+    light: 'https://tiles.openfreemap.org/styles/positron',
+    dark: 'https://tiles.openfreemap.org/styles/dark',
+};
+
+let library = null;
+
+// Loads MapLibre and its style sheet once.
+function load() {
+    library ??= (async () => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = new URL('../lib/maplibre-gl/maplibre-gl.css', import.meta.url).href;
+        const loaded = new Promise((resolve, reject) => {
+            css.onload = resolve;
+            css.onerror = () => reject(new Error('The map\'s style sheet could not be loaded.'));
+        });
+        document.head.appendChild(css);
+        const [module] = await Promise.all([import('../lib/maplibre-gl/maplibre-gl.mjs'), loaded]);
+        return module;
+    })();
+    // A failed load, e.g. without a connection, is tried again for the next map.
+    library.catch(() => { library = null; });
+    return library;
+}
+
+function isDark() {
+    const theme = document.documentElement.dataset.theme;
+    return theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
+function reducedMotion() {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// The colours of the legend's swatches and of the map's own background, which follow the page's colour scheme.
+function colours(container, legend) {
+    const of = (kind) => getComputedStyle(legend.querySelector(`[data-key="${kind}"]`)).backgroundColor;
+    return {
+        field: of('field'),
+        selected: of('selected'),
+        line: of('line'),
+        guidance: of('guidance'),
+        area: of('area'),
+        point: of('point'),
+        background: getComputedStyle(container).backgroundColor,
+        outline: getComputedStyle(legend).color,
+    };
+}
+
+function bboxOf(geometry) {
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    const walk = (c) => {
+        if (typeof c[0] === 'number') {
+            box[0] = Math.min(box[0], c[0]);
+            box[1] = Math.min(box[1], c[1]);
+            box[2] = Math.max(box[2], c[0]);
+            box[3] = Math.max(box[3], c[1]);
+        } else {
+            c.forEach(walk);
+        }
+    };
+    walk(geometry.coordinates);
+    return box;
+}
+
+const kinds = ['field', 'area', 'line', 'guidance', 'point'];
+
+// Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
+// a partfield is clicked, and BasemapFailed() when the background cannot be loaded. `container.dataset.drawn` is 'true'
+// once the partfields are drawn on the current background, and `container.dataset.selected` names the marked
+// partfield.
+export async function create(container, legend, geoJson, bounds, dotnet) {
+    const maplibregl = await load();
+    let data = JSON.parse(geoJson);
+    let selected = null;
+    let withBasemap = basemap.isOn();
+    let styleLoaded = false;
+    let palette = colours(container, legend);
+    let disposed = false;
+    // The page may have moved on, e.g. to another set; nothing is left to tell.
+    const tell = (method, ...args) => dotnet.invokeMethodAsync(method, ...args).catch(() => { });
+
+    const overlay = () => ({
+        sources: { fields: { type: 'geojson', data } },
+        layers: [
+            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': 0.35 } },
+            { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': 0.55 } },
+            { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5 } },
+            { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
+            { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5] } },
+            { id: 'line', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': palette.line, 'line-width': 2 } },
+            { id: 'guidance', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'guidance'], paint: { 'line-color': palette.guidance, 'line-width': 2, 'line-dasharray': [4, 2] } },
+            { id: 'point', type: 'circle', source: 'fields', filter: ['==', ['get', 'kind'], 'point'], paint: { 'circle-color': palette.point, 'circle-radius': 4, 'circle-stroke-color': palette.outline, 'circle-stroke-width': 1 } },
+        ],
+    });
+
+    // The background. The partfields are added above it once it has loaded: a style that failed to load cannot be
+    // carried over to the next (MapLibre's transformStyle reads it).
+    const style = () => withBasemap
+        ? styleUrls[isDark() ? 'dark' : 'light']
+        : { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': palette.background } }] };
+    const applyStyle = () => {
+        if (disposed) {
+            return;
+        }
+
+        styleLoaded = false;
+        container.dataset.drawn = 'false';
+        palette = colours(container, legend);
+        map.setStyle(style(), { diff: false });
+    };
+
+    container.dataset.drawn = 'false';
+    const map = new maplibregl.Map({
+        container,
+        style: style(),
+        bounds: [[bounds[0], bounds[1]], [bounds[2], bounds[3]]],
+        fitBoundsOptions: { padding: 32, maxZoom: 18 },
+        attributionControl: { compact: false },
+        // On a long page, the mouse wheel scrolls; Ctrl and the wheel, or two fingers, move the map.
+        cooperativeGestures: true,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    map.on('style.load', () => {
+        styleLoaded = true;
+        const own = overlay();
+        map.addSource('fields', own.sources.fields);
+        for (const layer of own.layers) {
+            map.addLayer(layer);
+        }
+
+        map.once('idle', () => { container.dataset.drawn = 'true'; });
+    });
+    // The background could not be loaded, e.g. without a connection: show the partfields on a plain one.
+    // The switch waits until MapLibre has finished with the style that failed.
+    map.on('error', (event) => {
+        if (withBasemap && !styleLoaded) {
+            withBasemap = false;
+            setTimeout(applyStyle);
+            tell('BasemapFailed', String(event.error?.message ?? event.error ?? ''));
+        }
+    });
+
+    // The features under a position, of the given layers; while the style changes, some may be missing.
+    const at = (where, layers) => {
+        const present = layers.filter((id) => map.getLayer(id));
+        return present.length > 0 ? map.queryRenderedFeatures(where, { layers: present }) : [];
+    };
+
+    // A click chooses the partfield under it: a point or line near the click first, then the area it lies in.
+    map.on('click', (event) => {
+        const near = [[event.point.x - 4, event.point.y - 4], [event.point.x + 4, event.point.y + 4]];
+        const hit = at(near, ['point', 'guidance', 'line', 'area'])[0] ?? at(event.point, ['field-fill'])[0];
+        const address = hit?.properties?.address;
+        if (address) {
+            tell('Choose', address);
+        }
+    });
+    map.on('mousemove', (event) => {
+        map.getCanvas().style.cursor = at(event.point, ['field-fill']).length > 0 ? 'pointer' : '';
+    });
+
+    // The colour scheme can change while the map is shown.
+    // The system's scheme matters only while the page follows it.
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const onSystemScheme = () => {
+        if (!document.documentElement.dataset.theme) {
+            applyStyle();
+        }
+    };
+    media.addEventListener('change', onSystemScheme);
+    const observer = new MutationObserver(() => applyStyle());
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    const highlight = () => {
+        container.dataset.selected = selected ?? '';
+        for (const id of ['field-selected', 'field-selected-outline']) {
+            if (map.getLayer(id)) {
+                map.setFilter(id, ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']]);
+            }
+        }
+    };
+
+    return {
+        // A new revision of the set: its partfields, shown in full.
+        setData(json, newBounds) {
+            data = JSON.parse(json);
+            map.getSource('fields')?.setData(data);
+            map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 });
+        },
+        // Marks the chosen partfield, or none. If `reveal`, also moves the map to it when it is not fully in view.
+        select(address, reveal) {
+            selected = address || null;
+            highlight();
+            const feature = selected && data.features.find((f) => f.properties.kind === 'field' && f.properties.address === selected);
+            if (reveal && feature) {
+                const [west, south, east, north] = bboxOf(feature.geometry);
+                const view = map.getBounds();
+                if (!view.contains([west, south]) || !view.contains([east, north])) {
+                    map.fitBounds([[west, south], [east, north]], { padding: 48, maxZoom: 18, duration: reducedMotion() ? 0 : 400 });
+                }
+            }
+        },
+        setBasemap(on) {
+            withBasemap = on;
+            applyStyle();
+        },
+        dispose() {
+            disposed = true;
+            media.removeEventListener('change', onSystemScheme);
+            observer.disconnect();
+            map.remove();
+        },
+    };
+}

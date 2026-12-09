@@ -1,0 +1,140 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+
+namespace AgriSharp.IsoXml.Explorer.SmokeTests;
+
+/// <summary>
+/// The map and its background. Requests to OpenFreeMap are counted and refused, and any other outside the published
+/// site fails the test, so that the tests depend on no other site: the map then falls back to a plain background, as it
+/// does without a connection.
+/// </summary>
+public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>, IAsyncLifetime
+{
+    private readonly ConcurrentQueue<string> _errors = [];
+    private readonly ConcurrentQueue<string> _basemapRequests = [];
+    private IBrowserContext _context = null!;
+    private IPage _page = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _context = await site.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1280, Height = 900 } });
+        await _context.RouteAsync(
+            url => !url.StartsWith(site.Address, StringComparison.Ordinal),
+            route =>
+            {
+                if (route.Request.Url.StartsWith("https://tiles.openfreemap.org/", StringComparison.Ordinal))
+                {
+                    _basemapRequests.Enqueue(route.Request.Url);
+                }
+                else
+                {
+                    _errors.Enqueue("A request outside the site: " + route.Request.Url);
+                }
+
+                return route.AbortAsync();
+            });
+        _page = await _context.NewPageAsync();
+        _page.PageError += (_, message) => _errors.Enqueue(message);
+        _page.Console += (_, message) =>
+        {
+            // A refused request is reported as an error of its own; the page says what it means.
+            if (message.Type == "error" && !message.Text.Contains("net::ERR_FAILED", StringComparison.Ordinal))
+            {
+                _errors.Enqueue(message.Text);
+            }
+        };
+        await _page.GotoAsync(site.Address);
+    }
+
+    public async ValueTask DisposeAsync() => await _context.DisposeAsync();
+
+    [Fact]
+    public async Task Says_where_the_background_comes_from_and_loads_it_only_for_the_map()
+    {
+        await Expect(_page.Locator(".basemap-notice")).ToContainTextAsync("loads its background from OpenFreeMap");
+        await Expect(_page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" })).Not.ToBeCheckedAsync();
+        Assert.Empty(_basemapRequests);
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+
+        // Refused here, as without a connection: the partfields stay on a plain background.
+        await Expect(_page.Locator(".map-panel .message-warning")).ToContainTextAsync("could not be loaded from OpenFreeMap");
+        Assert.NotEmpty(_basemapRequests);
+        await ChooseNorthFieldOnTheMapAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Switching_off_on_the_map_drops_the_background_at_once()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var map = _page.Locator(".map");
+        await Expect(_page.Locator(".map-panel .message-warning")).ToContainTextAsync("could not be loaded from OpenFreeMap");
+
+        await _page.Locator(".map-panel").GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+
+        await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        var requests = _basemapRequests.Count;
+        await ChooseNorthFieldOnTheMapAsync();
+        Assert.Equal(requests, _basemapRequests.Count);
+        // Kept for the next visit.
+        await _page.ReloadAsync();
+        await Expect(_page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" })).ToBeCheckedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Loads_nothing_from_OpenFreeMap_when_switched_off_on_the_start_page()
+    {
+        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+
+        await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
+        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" })).ToBeCheckedAsync();
+        await ChooseNorthFieldOnTheMapAsync();
+        Assert.Empty(_basemapRequests);
+        await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Marks_a_partfield_chosen_in_the_list_and_shows_both_areas()
+    {
+        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
+
+        await _page.Locator(".fields").GetByRole(AriaRole.Button, new() { Name = "Meadow", Exact = true }).ClickAsync();
+
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "PFD3");
+        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("Meadow: stated area 4 ha; area of the boundary 4.0261 ha, 0.7 % more than stated.");
+        await Expect(_page.Locator(".fields tr[aria-current='true'] td").Nth(1)).ToHaveTextAsync("4.0261 ha, 0.7 % more than stated");
+        await NoErrorsAsync();
+    }
+
+    // The map shows all partfields; the middle of its upper half lies in the north field.
+    private async Task ChooseNorthFieldOnTheMapAsync()
+    {
+        var map = _page.Locator(".map");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await map.ScrollIntoViewIfNeededAsync();
+        var box = await map.BoundingBoxAsync();
+        Assert.NotNull(box);
+        await _page.Mouse.ClickAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * 0.4f));
+
+        await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=PFD1$"));
+        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated.");
+    }
+
+    private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
+
+    private async Task NoErrorsAsync()
+    {
+        Assert.Empty(_errors);
+        Assert.False(await _page.Locator("#blazor-error-ui").IsVisibleAsync(), "The page shows Blazor's error bar.");
+    }
+}

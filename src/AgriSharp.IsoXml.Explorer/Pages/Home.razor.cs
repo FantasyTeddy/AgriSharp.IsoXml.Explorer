@@ -8,7 +8,6 @@ namespace AgriSharp.IsoXml.Explorer.Pages;
 
 public sealed partial class Home : IDisposable
 {
-    private (OpenedTaskData Set, TaskDataSummary Summary)? _summary;
     private ElementReference _setHeading;
     private ModelView? _model;
     private IJSObjectReference? _page;
@@ -18,6 +17,7 @@ public sealed partial class Home : IDisposable
     private ElementAddress? _inAddressBar;
     private bool _replaceAddress;
 
+    private const string Map = "map-heading";
     private const string Tasks = "tasks-heading";
     private const string Fields = "fields-heading";
     private const string Diagnostics = "diagnostics-heading";
@@ -68,17 +68,6 @@ public sealed partial class Home : IDisposable
 
     private static string Report(OpenedTaskData set) =>
         (set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(set.Diagnostics);
-
-    // Summarized once per opened set, not on every render.
-    private TaskDataSummary Summary(OpenedTaskData set)
-    {
-        if (_summary is not { } cached || !ReferenceEquals(cached.Set, set))
-        {
-            _summary = (set, TaskDataSummary.Create(set.Set, set.Source, set.Conversion is not null, set.LoadDiagnostics));
-        }
-
-        return _summary.Value.Summary;
-    }
 
     // A jump, e.g. from a diagnostic or a list: choose the element and continue at its values.
     private void ShowElement(ElementTarget target)

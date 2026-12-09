@@ -46,6 +46,13 @@
     --ok-soft: light-dark(#e3f1e8, #1d3428);
     --shadow-color: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4));
     --shadow: 0 1px 2px var(--shadow-color), 0 1px 3px var(--shadow-color);
+    /* The map draws with these through its legend's swatches (js/map.js). */
+    --map-field: light-dark(#2e8b57, #5fc993);
+    --map-selected: light-dark(#c2410c, #fb923c);
+    --map-line: light-dark(#1d4ed8, #93c5fd);
+    --map-guidance: light-dark(#7c3aed, #c4b5fd);
+    --map-area: light-dark(#57534e, #d6d3d1);
+    --map-point: light-dark(#a16207, #facc15);
 }
 
 /* The colour scheme follows the system unless the user chose one; the choice is set on <html> by the page. */
@@ -403,6 +410,94 @@ code {
 .try-example {
     margin-top: var(--space-5);
     color: var(--text-muted);
+}
+
+.basemap-notice {
+    margin-top: var(--space-5);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.basemap-notice p {
+    margin-bottom: var(--space-2);
+}
+
+.basemap-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+/* --- Map --- */
+
+.map {
+    height: min(32rem, 70vh);
+    margin-top: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-sunken);
+    overflow: hidden;
+}
+
+.map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text);
+    font-size: var(--text-sm);
+}
+
+.map-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.map-legend li[hidden] {
+    display: none;
+}
+
+.map-key {
+    display: inline-block;
+    width: 1.25rem;
+}
+
+.map-key[data-key="field"] { background-color: var(--map-field); }
+.map-key[data-key="selected"] { background-color: var(--map-selected); }
+.map-key[data-key="line"] { background-color: var(--map-line); }
+.map-key[data-key="guidance"] { background-color: var(--map-guidance); }
+.map-key[data-key="area"] { background-color: var(--map-area); }
+.map-key[data-key="point"] { background-color: var(--map-point); }
+
+.map-key-area-fill {
+    height: 0.875rem;
+    border-radius: 2px;
+}
+
+.map-key-line,
+.map-key-dashed {
+    height: 3px;
+}
+
+.map-key-dashed {
+    /* A dashed line, cut out of the swatch's colour. */
+    mask: repeating-linear-gradient(to right, #000 0 5px, transparent 5px 8px);
+}
+
+.map-key-point {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    outline: 1px solid var(--text);
+}
+
+.map-chosen {
+    margin: var(--space-3) 0 0;
 }
 
 /* --- Opened set --- */
@@ -1193,4 +1288,19 @@ tr[aria-current="true"] > th {
 .message-warning {
     background: var(--warning-soft);
     border-color: var(--warning);
+}
+
+/* MapLibre's attribution and scale, in the page's colours. */
+.map .maplibregl-ctrl-attrib,
+.map .maplibregl-ctrl-scale {
+    background-color: color-mix(in srgb, var(--surface) 85%, transparent);
+    color: var(--text);
+}
+
+.map .maplibregl-ctrl-attrib a {
+    color: var(--text);
+}
+
+.map .maplibregl-ctrl-scale {
+    border-color: var(--text);
 }
