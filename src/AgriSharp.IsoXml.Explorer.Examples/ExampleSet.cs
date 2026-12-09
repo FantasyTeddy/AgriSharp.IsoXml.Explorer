@@ -22,6 +22,7 @@ public static class ExampleSet
         ("ISOX7001", "PDT[3]"), // the tank mix's recipe quantity (PDT.G)
         ("ISOX7001", "PDT[3]/PRN[0]"), // the tank mix's product relations
         ("ISOX7001", "PGP[0]"), // the product group type (PGP.C) of both groups
+        ("ISOX7001", "XFC/PFD[0]/GGP[0]"), // the North field's guidance group, new in version 4
     ];
 
     /// <summary>Builds the set, as version 4.3.</summary>
@@ -101,7 +102,7 @@ public static class ExampleSet
         wheat.Varieties.Add(variety);
         root.CropTypes.Add(wheat);
 
-        // Partfields without geometry; the area is stated in square metres.
+        // Partfields with boundaries (see AddGeometry); the area is stated in square metres, close to the boundary's.
         var north = new IsoPartfield
         {
             Id = new IsoId("PFD", 1),
@@ -118,6 +119,7 @@ public static class ExampleSet
         root.Partfields.Add(north);
         root.Partfields.Add(south);
         root.Partfields.Add(meadow);
+        AddGeometry(north, south, meadow);
 
         // In an external file, as many exports keep partfields.
         set.MoveToExternalFile(north, "PFD00001");
@@ -174,9 +176,23 @@ public static class ExampleSet
         // Without a field yet. Status 1, which both versions define (version 3 calls it Initial), so that the set converts
         // to version 3; the variant with problems makes another task a template, which version 3 does not define.
         var spraying = new IsoTask { Id = new IsoId("TSK", 3), Designator = "Spraying", Status = IsoTaskStatus.Planned };
+
+        // A prescription map of rates for the tank mix, one per cell (grid type 2).
+        var topDressing = new IsoTask
+        {
+            Id = new IsoId("TSK", 4),
+            Designator = "Top dressing",
+            Status = IsoTaskStatus.Planned,
+            Customer = miller,
+            Farm = hillside,
+            Partfield = south,
+            ResponsibleWorker = taylor,
+        };
         root.Tasks.Add(fertilizing);
         root.Tasks.Add(mowing);
         root.Tasks.Add(spraying);
+        root.Tasks.Add(topDressing);
+        AddGrids(set, fertilizing, topDressing, nitrogen, tankMix);
 
         // A link list (version 4) gives the first task an ID of another system, as a UUID (made up).
         var links = new IsoLinkGroup { Id = new IsoId("LGP", 1), Type = IsoLinkGroupType.Uuids, Designator = "Farm system IDs" };
@@ -194,6 +210,138 @@ public static class ExampleSet
 
         return set;
     }
+
+    // Where two farm tracks meet in open arable land in the Magdeburger Boerde, Germany, read off the OpenStreetMap map.
+    // The fields are made up and placed by eye along the tracks: one runs north and a little east, the other east and a
+    // little south. No coordinates are taken from the map data.
+    private const double OriginLatitude = 52.04995;
+    private const double OriginLongitude = 11.34891;
+
+    // Metres per degree near the origin, on a sphere: close enough to place made-up fields.
+    private const double MetresPerDegreeLatitude = 111_250;
+    private static readonly double MetresPerDegreeLongitude = 111_320 * Math.Cos(OriginLatitude * Math.PI / 180);
+
+    // Boundaries, a hole for an obstacle, a drainage line, a gate and a guidance line, given in metres east and north
+    // of the origin. The fields keep 6 m from the tracks and 5 m from each other. No line string or point has an ID:
+    // most exports give them none.
+    private static void AddGeometry(IsoPartfield north, IsoPartfield south, IsoPartfield meadow)
+    {
+        north.Polygons.Add(Boundary("North field", Ring(IsoLineStringType.PolygonExterior, (38.3, 202), (392, 205), (396, 589), (100.2, 589))));
+        // On the west edge, from the track.
+        north.Points.Add(Point(IsoPointType.Other, "Gate", 47.9, 262)); // field access (3) is new in version 4; "other" keeps the example convertible to version 3
+
+        // An AB line parallel to the west edge, with its two reference points.
+        var line = new IsoLineString { Type = IsoLineStringType.GuidancePattern };
+        line.Points.Add(Point(IsoPointType.GuidanceReferenceA, null, 65.5, 222));
+        line.Points.Add(Point(IsoPointType.GuidanceReferenceB, null, 121, 569));
+        var pattern = new IsoGuidancePattern { Id = new IsoId("GPN", 1), Designator = "Tramlines 24 m", Type = IsoGuidancePatternType.AB };
+        pattern.LineStrings.Add(line);
+        var guidance = new IsoGuidanceGroup { Id = new IsoId("GGP", 1), Designator = "Spring 2027" };
+        guidance.Patterns.Add(pattern);
+        north.GuidanceGroups.Add(guidance);
+
+        // A hole around a power pylon, which is not worked.
+        var hole = Ring(IsoLineStringType.PolygonInterior, (180, 80), (200, 80), (200, 100), (180, 100));
+        hole.Designator = "Pylon";
+        south.Polygons.Add(Boundary("South field", Ring(IsoLineStringType.PolygonExterior, (6.8, 4.8), (385, -61.8), (388, 197), (37.5, 197)), hole));
+        var drainage = new IsoLineString { Type = IsoLineStringType.Drainage, Designator = "Drainage" };
+        drainage.Points.Add(Point(IsoPointType.Other, null, 40, 120));
+        drainage.Points.Add(Point(IsoPointType.Other, null, 370, 110));
+        south.LineStrings.Add(drainage);
+
+        meadow.Polygons.Add(Boundary("Meadow", Ring(IsoLineStringType.PolygonExterior, (393, -63.2), (592, -98.2), (594, 122), (395, 120))));
+    }
+
+    // A grid of each type over the fields' boundaries, in cells of about 33 m: zones for the fertilizing task (type 1),
+    // rates for the top dressing (type 2). The rates are in the sprayer's DDI 1 (volume per area, mm³/m²), as the
+    // fertilizing task's standard rate. All lie between 13,000 and 25,000, i.e. 130 to 250 l/ha.
+    private const double CellNorthSize = 0.0003;
+    private const double CellEastSize = 0.0005;
+
+    private static void AddGrids(TaskDataSet set, IsoTask fertilizing, IsoTask topDressing, IsoProduct nitrogen, IsoProduct tankMix)
+    {
+        var low = new IsoTreatmentZone { Code = 2, Designator = "Low rate" };
+        low.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 15_000, Product = nitrogen });
+        var high = new IsoTreatmentZone { Code = 3, Designator = "High rate" };
+        high.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 25_000, Product = nitrogen });
+        fertilizing.TreatmentZones.Add(low);
+        fertilizing.TreatmentZones.Add(high);
+
+        // Over the north field, which spans 38 to 396 m east and 202 to 589 m north.
+        var zones = set.CreateZoneGridCells(fertilizing, Grid(IsoGridType.Type1, 38, 202, rows: 12, columns: 11));
+        for (var row = 0; row < zones.Rows; row++)
+        {
+            for (var column = 0; column < zones.Columns; column++)
+            {
+                // Bands across the field, e.g. from a soil map: low in the south-west, high in the north-east.
+                zones.SetZone(row, column, (row + column) switch { < 8 => (byte)2, < 15 => (byte)1, _ => (byte)3 });
+            }
+        }
+
+        set.SetGridCells(zones);
+
+        // The template zone states which value each cell holds; its own value is 0, which implementations read alike.
+        var template = new IsoTreatmentZone { Code = 1, Designator = "Rates per cell" };
+        template.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 0, Product = tankMix });
+        topDressing.TreatmentZones.Add(template);
+
+        // Over the south field, which spans 6.8 to 388 m east and 61.8 m south to 197 m north.
+        var grid = Grid(IsoGridType.Type2, 6, -62, rows: 8, columns: 12);
+        grid.TreatmentZoneCode = 1;
+        var rates = set.CreateValueGridCells(topDressing, grid);
+        for (var row = 0; row < rates.Rows; row++)
+        {
+            for (var column = 0; column < rates.Columns; column++)
+            {
+                // Rising from west to east, with a dip in the middle rows.
+                rates.SetValues(row, column, 15_000 + (column * 800) - (Math.Abs(row - 3) < 2 ? 2_000 : 0));
+            }
+        }
+
+        set.SetGridCells(rates);
+    }
+
+    private static IsoGrid Grid(IsoGridType type, double east, double north, int rows, int columns) => new()
+    {
+        Type = type,
+        MinimumNorthPosition = Math.Round(OriginLatitude + (north / MetresPerDegreeLatitude), 9),
+        MinimumEastPosition = Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 9),
+        CellNorthSize = CellNorthSize,
+        CellEastSize = CellEastSize,
+        MaximumRow = (uint)rows,
+        MaximumColumn = (uint)columns,
+    };
+
+    private static IsoPolygon Boundary(string designator, params IsoLineString[] rings)
+    {
+        var polygon = new IsoPolygon { Type = IsoPolygonType.PartfieldBoundary, Designator = designator };
+        foreach (var ring in rings)
+        {
+            polygon.LineStrings.Add(ring);
+        }
+
+        return polygon;
+    }
+
+    // A closed ring: the first point is repeated at the end.
+    private static IsoLineString Ring(IsoLineStringType type, params (double East, double North)[] corners)
+    {
+        var ring = new IsoLineString { Type = type };
+        foreach (var (east, north) in corners.Append(corners[0]))
+        {
+            ring.Points.Add(Point(IsoPointType.Other, null, east, north));
+        }
+
+        return ring;
+    }
+
+    private static IsoPoint Point(IsoPointType type, string? designator, double east, double north) => new()
+    {
+        Type = type,
+        Designator = designator,
+        Latitude = Math.Round(OriginLatitude + (north / MetresPerDegreeLatitude), 9),
+        Longitude = Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 9),
+    };
 
     // A sprayer with a boom of two sections and a tank, as in the library's device tree sample.
     private static IsoDevice CreateSprayer()

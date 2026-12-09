@@ -23,11 +23,17 @@ public class TaskOverviewTests
         Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
         Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
         Assert.Null(card.Worked);
-        Assert.Equal(["Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 20000"], card.Rates);
+        Assert.Equal(
+            [
+                "Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 20000",
+                "Zone 2 Low rate: Nitrogen fertilizer, DDI 1 (hex 0001) = 15000",
+                "Zone 3 High rate: Nitrogen fertilizer, DDI 1 (hex 0001) = 25000",
+            ],
+            card.Rates);
         // The responsible worker is also allocated: listed once.
         Assert.Equal([new Named("Robin Taylor (responsible)", root.Workers[0])], card.Workers);
         Assert.Equal([new Named("Sprayer", root.Devices[0])], card.Devices);
-        Assert.Equal(0, card.Grids);
+        Assert.Equal(1, card.Grids);
     }
 
     [Fact]
@@ -155,7 +161,8 @@ public class TaskOverviewTests
 
         // The south field's area is written with its unit; the model holds 0 in its place.
         Assert.Equal("cannot be read: '8.25 ha' as written", rows[1].Area);
-        Assert.Equal("12.5 ha", rows[0].Area);
+        // The north field states a fifth more than its boundary holds; the stated value is shown as it is.
+        Assert.Equal("15 ha", rows[0].Area);
         Assert.Equal("0 ha (stated; may mean not known)", TaskOverview.Fields(loaded.TaskDataSet)[1].Area);
     }
 
@@ -271,7 +278,7 @@ public class TaskOverviewTests
         Assert.Equal(["North field", "South field", "Meadow"], fields.Select(f => f.Title));
         Assert.Equal(["12.5 ha", "8.25 ha", "4 ha"], fields.Select(f => f.Area));
         Assert.Same(set.TaskData.Tasks[0], Assert.Single(fields[0].Tasks));
-        Assert.Empty(fields[1].Tasks);
+        Assert.Same(set.TaskData.Tasks[3], Assert.Single(fields[1].Tasks));
         Assert.Equal(new Named("Brook Agriculture", set.TaskData.Customers[1]), fields[2].Customer);
     }
 
@@ -281,15 +288,15 @@ public class TaskOverviewTests
         var set = ExampleSet.Create();
         var root = set.TaskData;
         var north = root.Partfields[0];
-        var second = new IsoTask { Id = new IsoId("TSK", 4), Designator = "Second", Partfield = north };
+        var second = new IsoTask { Id = new IsoId("TSK", 5), Designator = "Second", Partfield = north };
         root.Tasks.Insert(0, second);
-        root.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 5), Partfield = Ref.Unresolved<IsoPartfield>(new IsoId("PFD", 9)) });
+        root.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 6), Partfield = Ref.Unresolved<IsoPartfield>(new IsoId("PFD", 9)) });
 
         var fields = TaskOverview.Fields(set);
 
         Assert.Equal([second, root.Tasks[1]], fields[0].Tasks);
-        // Of the five tasks, the spraying task has no partfield and the last refers to one that does not exist.
-        Assert.Equal(3, fields.Sum(f => f.Tasks.Count));
+        // Of the six tasks, the spraying task has no partfield and the last refers to one that does not exist.
+        Assert.Equal(4, fields.Sum(f => f.Tasks.Count));
     }
 
     [Fact]
@@ -301,7 +308,7 @@ public class TaskOverviewTests
         var miller = ModelTree.Details(set, root.Customers[0]);
         var nitrogen = ModelTree.Details(set, root.Products[0]);
 
-        Assert.Equal([root.Farms[0], root.Partfields[0], root.Partfields[1], root.Tasks[0]], miller.ReferencedBy);
+        Assert.Equal([root.Farms[0], root.Partfields[0], root.Partfields[1], root.Tasks[0], root.Tasks[3]], miller.ReferencedBy);
         // Through the rate of the task's treatment zone, and as part of the tank mix.
         Assert.Equal([root.Tasks[0], root.Products[3]], nitrogen.ReferencedBy);
     }

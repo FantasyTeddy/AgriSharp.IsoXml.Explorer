@@ -15,10 +15,10 @@ public class DiagnosticListTests
 
         var entries = DiagnosticList.Create(opened.LoadDiagnostics, validation);
 
-        // Validation repeats 8 of the 11 load diagnostics; the two about preserved unknown content and the unreadable
-        // value come from loading only.
-        Assert.Equal(11, entries.Count);
-        Assert.Equal(8, entries.Count(e => e.Origin == DiagnosticOrigin.Validation));
+        // Validation repeats 8 of the 11 load diagnostics and adds the north field's stated area; the two about
+        // preserved unknown content and the unreadable value come from loading only.
+        Assert.Equal(12, entries.Count);
+        Assert.Equal(9, entries.Count(e => e.Origin == DiagnosticOrigin.Validation));
         Assert.Equal(
             ["ISOX1001", "ISOX1003", "ISOX1004"],
             entries.Where(e => e.Origin == DiagnosticOrigin.Loading).Select(e => e.Diagnostic.Code).Order(StringComparer.Ordinal));

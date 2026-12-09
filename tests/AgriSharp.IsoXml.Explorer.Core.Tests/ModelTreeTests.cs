@@ -10,7 +10,7 @@ public class ModelTreeTests
         var groups = ModelTree.Groups(ExampleSet.Create());
 
         Assert.Equal(["CTR", "FRM", "PFD", "TSK", "DVC", "PDT", "WKR"], groups.Select(g => g.Code));
-        Assert.Equal([2, 2, 3, 3, 1, 4, 2], groups.Select(g => g.Elements.Count));
+        Assert.Equal([2, 2, 3, 4, 1, 4, 2], groups.Select(g => g.Elements.Count));
         Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[3].Elements[0]));
         Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[0].Elements[0]));
     }
@@ -30,7 +30,13 @@ public class ModelTreeTests
         Assert.Equal("CTR1", customer.Value);
         Assert.Same(set.TaskData.Customers[0], customer.Target);
         Assert.Equal(
-            [new("TreatmentZones", "TZN", 1), new("Times", "TIM", 1), new("WorkerAllocations", "WAN", 1), new("DeviceAllocations", "DAN", 1)],
+            [
+                new("TreatmentZones", "TZN", 3),
+                new("Times", "TIM", 1),
+                new("WorkerAllocations", "WAN", 1),
+                new("DeviceAllocations", "DAN", 1),
+                new("Grids", "GRD", 1),
+            ],
             details.Children);
         Assert.Empty(details.UnknownAttributes);
     }

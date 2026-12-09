@@ -61,20 +61,24 @@ dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData
 
 It writes to `artifacts/example-data` (or to a folder given after `--`):
 
-- `example.zip` and the folder `example`: customers, farms, partfields, products including a tank mix, workers, a
-  device, tasks and a link list, as ISOXML version 4.3, without any problems. The partfields are in an external file,
-  as many exports keep them.
+- `example.zip` and the folder `example`: customers, farms, partfields with boundaries, a hole, a line and points,
+  a guidance pattern, products including a tank mix, workers, a device, tasks with a grid of zones and a grid of
+  rates, and a link list, as ISOXML version 4.3, without any problems. The partfields are in an external file, as
+  many exports keep them.
 - `example-v3.zip`: the same data converted to version 3 by the library, which removes what only version 4 defines.
 - `example-problems.zip`: the same data with deliberate problems and with content the standard does not define, as
-  proprietary extensions add it. Each one is reported when the file is loaded. One task is a template, which version 3
-  does not define, so converting this set to version 3 is refused.
+  proprietary extensions add it. Each one is reported when the file is loaded, except one partfield's stated area,
+  which is a fifth larger than its boundary: validating reports that. One task is a template, which version 3 does
+  not define, so converting this set to version 3 is refused.
 - With `-- --large`, also `example-large.zip`: thousands of partfields and tasks and 15,000 problems, for checking
   how the viewer copes with large data.
 
-The tool checks that the library reports exactly what each file is meant to show, what converting the example to
-version 3 reports, and that converting the variant with problems is refused, and fails otherwise.
+The tool checks that the library reports exactly what each file is meant to show, when loaded and when validated,
+what converting the example to version 3 reports, and that converting the variant with problems is refused, and fails
+otherwise.
 
-All names, places and values are made up.
+All names, places and values are made up. The fields lie on open farmland in Germany, placed by eye along two farm
+tracks on the map; they are not real fields.
 
 ## Licence
 

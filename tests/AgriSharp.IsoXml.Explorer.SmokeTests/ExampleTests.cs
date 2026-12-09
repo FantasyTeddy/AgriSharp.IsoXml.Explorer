@@ -110,7 +110,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         await _page.GetByRole(AriaRole.Button, new() { Name = "Validate", Exact = true }).ClickAsync();
 
-        await Expect(Report()).ToHaveTextAsync("After validation: 7 errors, 2 warnings and 2 notes. (go to the diagnostics)");
+        await Expect(Report()).ToHaveTextAsync("After validation: 7 errors, 3 warnings and 2 notes. (go to the diagnostics)");
         await NoErrorsAsync();
     }
 
@@ -123,11 +123,11 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // First what it would change, with the choice to convert.
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Conversion", Exact = true })).ToBeFocusedAsync();
-        await Expect(_page.Locator(".conversion .diagnostic-list li")).ToHaveCountAsync(7);
+        await Expect(_page.Locator(".conversion .diagnostic-list li")).ToHaveCountAsync(8);
         await Expect(_page.Locator(".set-header a[href='#conversion-heading']")).ToHaveCountAsync(0);
         await _page.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
 
-        await Expect(_page.Locator(".set-header a[href='#conversion-heading']")).ToHaveTextAsync("Converted from version 4.3 to 3.3: 7 warnings. (go to the conversion)");
+        await Expect(_page.Locator(".set-header a[href='#conversion-heading']")).ToHaveTextAsync("Converted from version 4.3 to 3.3: 8 warnings. (go to the conversion)");
         await Expect(Report()).ToHaveTextAsync("After validation: No problems found. (go to the diagnostics)");
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
 

@@ -17,7 +17,7 @@ public class TaskDataOpenerTests
         Assert.Equal("example.zip", outcome.Name);
         var opened = Assert.IsType<OpenedTaskData>(outcome.Opened);
         Assert.Empty(opened.LoadDiagnostics);
-        Assert.Equal(3, opened.Set.TaskData.Tasks.Count);
+        Assert.Equal(4, opened.Set.TaskData.Tasks.Count);
         Assert.Equal(3, opened.Set.TaskData.Partfields.Count);
     }
 
@@ -152,7 +152,7 @@ public class TaskDataOpenerTests
         var outcome = await TaskDataOpener.OpenFolderAsync(files, Token);
 
         Assert.Equal("Export", outcome.Name);
-        Assert.Equal(3, Assert.IsType<OpenedTaskData>(outcome.Opened).Set.TaskData.Tasks.Count);
+        Assert.Equal(4, Assert.IsType<OpenedTaskData>(outcome.Opened).Set.TaskData.Tasks.Count);
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class TaskDataOpenerTests
         var outcome = await TaskDataOpener.OpenFolderAsync(files, Token);
 
         Assert.Equal("The folder", outcome.Name);
-        Assert.Equal(3, Assert.IsType<OpenedTaskData>(outcome.Opened).Set.TaskData.Tasks.Count);
+        Assert.Equal(4, Assert.IsType<OpenedTaskData>(outcome.Opened).Set.TaskData.Tasks.Count);
     }
 
     [Fact]

@@ -29,6 +29,15 @@ public static class ProblemsVariant
         ("ISOX1001", "XFC/PFD[1]"), // the south field's area, in the external file, is written with its unit
     ];
 
+    /// <summary>
+    /// The diagnostics validating the variant reports besides those of loading, as code and element path: problems that
+    /// only checking the whole set finds.
+    /// </summary>
+    public static IReadOnlyList<(string Code, string Element)> ExpectedFromValidation { get; } =
+    [
+        ("ISOX3004", "XFC/PFD[0]"), // the north field's stated area is a fifth larger than its boundary
+    ];
+
     /// <summary>Why converting the variant to version 3 is refused: the mowing task is a template.</summary>
     public static (string Code, string Element) ConversionToV3Refusal { get; } = ("ISOX7003", "TSK[1]");
 
@@ -111,6 +120,7 @@ public static class ProblemsVariant
     {
         Find(root, "PFD", "PFD3").SetAttributeValue("C", "Meadow with a designator that is far too long");
         Find(root, "PFD", "PFD2").SetAttributeValue("D", "8.25 ha");
+        Find(root, "PFD", "PFD1").SetAttributeValue("D", "150000");
     }
 
     private static XElement Find(XElement root, string code, string id) =>

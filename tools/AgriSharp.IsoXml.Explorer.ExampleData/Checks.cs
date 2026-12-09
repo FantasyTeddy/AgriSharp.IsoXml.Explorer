@@ -8,10 +8,14 @@ internal static class Checks
 
     /// <summary>
     /// Loads a written file and compares the diagnostics that loading reports, as code and element, with the expected
-    /// ones. A file that is meant to have none must also get no diagnostics from validation. Returns the number of
-    /// failed checks.
+    /// ones, and what validation reports besides them with <paramref name="expectedFromValidation"/> (none if omitted).
+    /// Returns the number of failed checks.
     /// </summary>
-    public static async Task<int> ExpectAsync(string name, string path, IReadOnlyList<(string Code, string Element)> expected)
+    public static async Task<int> ExpectAsync(
+        string name,
+        string path,
+        IReadOnlyList<(string Code, string Element)> expected,
+        IReadOnlyList<(string Code, string Element)>? expectedFromValidation = null)
     {
         var loaded = await TaskDataSet.LoadAsync(path);
         var validated = await loaded.TaskDataSet.ValidateAsync();
@@ -20,20 +24,13 @@ internal static class Checks
         Print("validate", validated.Diagnostics);
 
         var failed = 0;
-        var actualList = loaded.Diagnostics.Select(d => $"{d.Code} at {Element(d)}").Order(StringComparer.Ordinal).ToList();
-        var expectedList = expected.Select(e => $"{e.Code} at {e.Element}").Order(StringComparer.Ordinal).ToList();
-        if (!actualList.SequenceEqual(expectedList))
-        {
-            Console.WriteLine($"  FAILED: loading reported [{string.Join(", ", actualList)}], expected [{string.Join(", ", expectedList)}]");
-            failed++;
-        }
+        var fromLoading = loaded.Diagnostics.Select(d => $"{d.Code} at {Element(d)}").ToList();
+        failed += Compare("loading", fromLoading, expected);
 
-        if (expected.Count == 0 && validated.Diagnostics.Count > 0)
-        {
-            Console.WriteLine("  FAILED: validation reported problems in a file that is meant to have none");
-            failed++;
-        }
-
+        // Each load diagnostic accounts for one validation diagnostic with the same code and element, not for all.
+        var unmatched = new List<string>(fromLoading);
+        var besides = validated.Diagnostics.Select(d => $"{d.Code} at {Element(d)}").Where(d => !unmatched.Remove(d));
+        failed += Compare("validation, besides loading,", besides.ToList(), expectedFromValidation ?? []);
         return failed;
     }
 
@@ -53,6 +50,19 @@ internal static class Checks
         }
 
         Console.WriteLine($"  FAILED: converting reported [{string.Join(", ", actualList)}], expected [{string.Join(", ", expectedList)}]");
+        return 1;
+    }
+
+    private static int Compare(string step, IEnumerable<string> reported, IReadOnlyList<(string Code, string Element)> expected)
+    {
+        var actualList = reported.Order(StringComparer.Ordinal).ToList();
+        var expectedList = expected.Select(e => $"{e.Code} at {e.Element}").Order(StringComparer.Ordinal).ToList();
+        if (actualList.SequenceEqual(expectedList))
+        {
+            return 0;
+        }
+
+        Console.WriteLine($"  FAILED: {step} reported [{string.Join(", ", actualList)}], expected [{string.Join(", ", expectedList)}]");
         return 1;
     }
 

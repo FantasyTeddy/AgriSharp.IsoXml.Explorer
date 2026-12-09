@@ -24,7 +24,7 @@ problems += await Checks.ExpectAsync(ExampleFiles.ExampleName, Path.Combine(outp
 var problemsPath = Path.Combine(output, ExampleFiles.ProblemsName);
 var problemsZip = await ExampleFiles.ProblemsAsync();
 await RetryAsync(() => File.WriteAllBytesAsync(problemsPath, problemsZip));
-problems += await Checks.ExpectAsync(ExampleFiles.ProblemsName, problemsPath, ProblemsVariant.Expected);
+problems += await Checks.ExpectAsync(ExampleFiles.ProblemsName, problemsPath, ProblemsVariant.Expected, ProblemsVariant.ExpectedFromValidation);
 
 // The example as version 3, converted by the library: the report lists the version 4 content removed, and the result
 // is a clean version 3 set.

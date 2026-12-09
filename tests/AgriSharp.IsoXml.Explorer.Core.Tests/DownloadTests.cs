@@ -12,10 +12,10 @@ public class DownloadTests
         var summary = Summary(opened);
 
         Assert.Equal(
-            ["TASKDATA.XML TaskData Yes", "PFD00001.XML External Yes", "LINKLIST.XML LinkList Yes"],
+            ["TASKDATA.XML TaskData Yes", "PFD00001.XML External Yes", "GRD00001.BIN Other Yes", "GRD00002.BIN Other Yes", "LINKLIST.XML LinkList Yes"],
             summary.Files.Select(f => $"{f.Name} {f.Kind} {f.ZipDownload}"));
         Assert.All(summary.Files, f => Assert.True(f.Size > 0));
-        Assert.Equal(1, summary.LeftOutOfXml);
+        Assert.Equal(3, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -29,7 +29,8 @@ public class DownloadTests
 
         var summary = Summary(session.Current!);
         Assert.Equal("No: removed by the conversion", summary.Files.Single(f => f.Kind == SetFileKind.LinkList).ZipDownload);
-        Assert.Equal(0, summary.LeftOutOfXml);
+        // The grids' files stay: version 3 has grids.
+        Assert.Equal(2, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public class DownloadTests
         Assert.Equal("No: not part of the set", summary.Files.Single(f => f.Name == "Export/Backup/notes.txt").ZipDownload);
         var log = summary.Files.Single(f => f.Name == "Export/TLG00001.BIN");
         Assert.Equal((SetFileKind.Other, 3L, "Yes"), (log.Kind, log.Size, log.ZipDownload));
-        Assert.Equal(2, summary.LeftOutOfXml);
+        Assert.Equal(4, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -65,10 +66,10 @@ public class DownloadTests
         using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(saved!.Content));
         Assert.Contains(archive.Entries, e => e.Name == "PFD00001.XML");
 
-        // Only TASKDATA.XML leaves it out, with its reference, as well as the link list.
+        // Only TASKDATA.XML leaves it out, with its reference, as well as the link list and the grids' files.
         var summary = Summary(session.Current!);
         var xml = await session.SaveAsync(DownloadFormat.Xml);
-        Assert.Equal(2, summary.LeftOutOfXml);
+        Assert.Equal(4, summary.LeftOutOfXml);
         Assert.DoesNotContain("PFD00001", System.Text.Encoding.UTF8.GetString(xml!.Content), StringComparison.Ordinal);
     }
 
