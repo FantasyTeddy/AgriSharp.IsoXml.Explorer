@@ -126,13 +126,13 @@ public class FieldMapTests
         var zip = await TestFiles.ZipAsync();
         await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
         var opened = session.Current!;
-        Assert.Contains("guidance", opened.Map.Kinds);
+        Assert.Contains("guidance", opened.Fields.Kinds);
 
         await session.ConvertAsync(IsoVersion.V3);
 
         // Version 3 has no guidance patterns: the conversion removed them, and the revision's map shows none.
-        Assert.DoesNotContain("guidance", session.Current!.Map.Kinds);
-        Assert.Contains("guidance", opened.Map.Kinds);
+        Assert.DoesNotContain("guidance", session.Current!.Fields.Kinds);
+        Assert.Contains("guidance", opened.Fields.Kinds);
     }
 
     private static async Task<TaskDataSet> LoadAsync(string partfields)

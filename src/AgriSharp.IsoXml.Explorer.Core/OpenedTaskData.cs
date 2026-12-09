@@ -10,7 +10,7 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <remarks>
 /// A conversion changes the set in place, so it is shown as a new instance: everything the page derived from the
 /// previous one is derived again. The source it was read from is kept, so that the original can be read again. What
-/// the page derives from a revision is held here, once: <see cref="Summary"/>, <see cref="Map"/>, <see cref="Grids"/> and
+/// the page derives from a revision is held here, once: <see cref="Summary"/>, <see cref="Fields"/>, <see cref="Grids"/> and
 /// the grids' cells (<see cref="ReadGridAsync"/>).
 /// </remarks>
 public sealed class OpenedTaskData
@@ -18,6 +18,9 @@ public sealed class OpenedTaskData
     private TaskDataSummary? _summary;
     private IReadOnlyList<GridChoice>? _grids;
     private readonly Dictionary<IsoGrid, Task<GridRead>> _gridMaps = new(ReferenceEqualityComparer.Instance);
+
+    // Completes when the set may be read: a grid asked for while the set changes is read after the change.
+    private Task _unchanging = Task.CompletedTask;
 
     internal OpenedTaskData(string name, LoadResult loaded, SourceListing source, Func<CancellationToken, Task<LoadResult>> reload)
     {
@@ -75,7 +78,7 @@ public sealed class OpenedTaskData
     /// The partfields as the map shows them. <see cref="TaskDataSession"/> reads them when it opens or converts the set,
     /// as part of that; until then, and for a set opened without the session, the map is empty.
     /// </summary>
-    public FieldMap Map { get; private set; } = FieldMap.Empty;
+    public FieldMap Fields { get; private set; } = FieldMap.Empty;
 
     /// <summary>The grids of the set, one for each task that has one.</summary>
     public IReadOnlyList<GridChoice> Grids => _grids ??= GridChoice.Of(Set);
@@ -89,14 +92,18 @@ public sealed class OpenedTaskData
         ArgumentNullException.ThrowIfNull(grid);
         if (!_gridMaps.TryGetValue(grid, out var read))
         {
-            read = ReadAsync(Set, grid);
+            read = ReadAsync(Set, grid, _unchanging);
             _gridMaps[grid] = read;
         }
 
         return read;
 
-        static async Task<GridRead> ReadAsync(TaskDataSet set, IsoGrid grid)
+        static async Task<GridRead> ReadAsync(TaskDataSet set, IsoGrid grid, Task unchanging)
         {
+            // The gate of HoldForChangeAsync: completed by the session, with continuations that run on their own.
+#pragma warning disable VSTHRD003
+            await unchanging.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
             try
             {
                 return new GridRead(await GridMap.ReadAsync(set, grid).ConfigureAwait(false), null);
@@ -111,8 +118,25 @@ public sealed class OpenedTaskData
     /// <summary>Reads the opened file or folder again, as it was before any conversion.</summary>
     internal Func<CancellationToken, Task<LoadResult>> Reload { get; }
 
+    /// <summary>
+    /// Prepares the set for a change in place, e.g. a conversion: waits for the grids being read, and holds back grids
+    /// asked for from now on until the returned action is called, when the change is done.
+    /// </summary>
+    internal async Task<Action> HoldForChangeAsync()
+    {
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _unchanging = changed.Task;
+        // A read never fails: it has its failure as its result. Those asked for from now on wait for the change.
+        await Task.WhenAll(_gridMaps.Values.Where(r => !r.IsCompleted).ToList()).ConfigureAwait(false);
+        return () =>
+        {
+            _unchanging = Task.CompletedTask;
+            changed.TrySetResult();
+        };
+    }
+
     /// <summary>Reads the partfields for the map; while it runs, the set must not change.</summary>
-    internal async Task ReadMapAsync() => Map = await FieldMap.ReadAsync(Set).ConfigureAwait(false);
+    internal async Task ReadFieldsAsync() => Fields = await FieldMap.ReadAsync(Set).ConfigureAwait(false);
 
     internal void SetValidation(IReadOnlyList<Diagnostic> diagnostics, DateTimeOffset at)
     {

@@ -46,7 +46,10 @@ public sealed record GridChoice(IsoTask Task, IsoGrid Grid, string Title, MapBou
 public sealed record GridRead(GridMap? Map, string? Failure);
 
 /// <summary>One colour of a grid on the map, as its legend lists it.</summary>
-/// <param name="Key">The colour: <c>ramp-1</c> (least) to <c>ramp-5</c> (most), <c>zone-1</c> to <c>zone-8</c>, or <c>none</c>.</param>
+/// <param name="Key">
+/// The colour: <c>zero</c> (the value 0), <c>ramp-1</c> (least) to <c>ramp-5</c> (most), <c>zone-1</c> to <c>zone-8</c>,
+/// <c>zone-other</c> (further zones), or <c>none</c> (a zone the task lacks or has more than once).
+/// </param>
 /// <param name="Label">What the colour stands for, e.g. "Zone 2 Low: 15000" or "13000 to 15160".</param>
 public sealed record GridKey(string Key, string Label);
 
@@ -56,7 +59,8 @@ public sealed record GridKey(string Key, string Label);
 /// <remarks>
 /// Values are coloured in up to five steps of one hue, from the least to the most (the page's colours make less lighter
 /// on a light background and darker on a dark one): each value its own step if there are five or fewer, otherwise five
-/// equal ranges between the least and the most. A type 1 grid is coloured that way by its zones' values if every zone
+/// equal ranges between the least and the most. The value 0 has a colour of its own and is left out of the steps: in the
+/// grids we have seen it fills many cells, often around the field, which would otherwise stretch the ranges. A type 1 grid is coloured that way by its zones' values if every zone
 /// it names sets one value of the same DDI, which states the value's unit (ISO 11783-11); otherwise each zone has a
 /// colour of its own.
 /// </remarks>
@@ -183,13 +187,14 @@ public sealed class GridMap
                 : null;
         if (variable is not null)
         {
-            var steps = new StepScale(found.Select(z => (long)z.ProcessDataVariables[0].Value));
+            var steps = StepScale.Of(found.Select(z => (long)z.ProcessDataVariables[0].Value));
             caption = $"zones by {ValueText.Ddi(variable.Ddi)}, from the least to the most";
             foreach (var zone in found.OrderBy(z => z.ProcessDataVariables[0].Value).ThenBy(z => z.Code))
             {
                 var value = zone.ProcessDataVariables[0];
                 colourOf[zone.Code] = (byte)keys.Count;
-                keys.Add(new GridKey(Ramp(steps.StepOf(value.Value)), $"{ZoneName(zone)}: {ValueText.Of(value, value.Value)}"));
+                var key = value.Value == 0 ? Zero : Ramp(steps!.StepOf(value.Value));
+                keys.Add(new GridKey(key, $"{ZoneName(zone)}: {ValueText.Of(value, value.Value)}"));
             }
         }
         else
@@ -250,10 +255,18 @@ public sealed class GridMap
             }
         }
 
-        var steps = new StepScale(values.Select(v => (long)v));
+        var steps = StepScale.Of(values.Select(v => (long)v));
         var keys = new List<GridKey>();
+        byte zero = 0;
+        var hasZero = values.Contains(0);
+        if (hasZero)
+        {
+            zero = (byte)keys.Count;
+            keys.Add(new GridKey(Zero, ValueText.Of(variable, 0)));
+        }
+
         var colourOf = new Dictionary<int, byte>();
-        foreach (var (step, label) in steps.Labels(raw => ValueText.Of(variable, raw)))
+        foreach (var (step, label) in steps?.Labels(raw => ValueText.Of(variable, raw)) ?? [])
         {
             colourOf[step] = (byte)keys.Count;
             keys.Add(new GridKey(Ramp(step), label));
@@ -262,10 +275,10 @@ public sealed class GridMap
         var colours = new byte[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            colours[i] = colourOf[steps.StepOf(values[i])];
+            colours[i] = values[i] == 0 ? zero : colourOf[steps!.StepOf(values[i])];
         }
 
-        var caption = $"{ValueText.Ddi(variable.Ddi)}, from the least to the most";
+        var caption = $"{ValueText.Ddi(variable.Ddi)}, from the least to the most{(hasZero ? ", 0 apart" : "")}";
         if (cells.Variables.Count > 1)
         {
             caption += string.Create(CultureInfo.InvariantCulture, $"; the first of the {cells.Variables.Count} values of each cell (click a cell for all)");
@@ -273,6 +286,8 @@ public sealed class GridMap
 
         return new GridMap(cells, bounds, caption, keys, colours, problems);
     }
+
+    private const string Zero = "zero";
 
     private static string Ramp(int step) => string.Create(CultureInfo.InvariantCulture, $"ramp-{step}");
 
@@ -287,7 +302,14 @@ public sealed class GridMap
         private readonly long _least;
         private readonly double _width;
 
-        public StepScale(IEnumerable<long> values)
+        /// <summary>The scale of the values other than 0, or <see langword="null"/> if there are none.</summary>
+        public static StepScale? Of(IEnumerable<long> values)
+        {
+            var others = values.Where(v => v != 0).ToList();
+            return others.Count == 0 ? null : new StepScale(others);
+        }
+
+        private StepScale(List<long> values)
         {
             var distinct = new SortedSet<long>();
             foreach (var value in values)

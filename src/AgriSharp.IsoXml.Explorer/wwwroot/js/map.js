@@ -69,7 +69,8 @@ function gridImage(grid, colours) {
     const canvas = document.createElement('canvas');
     canvas.width = grid.columns;
     canvas.height = grid.rows;
-    const context = canvas.getContext('2d');
+    // Read back once per colour, below.
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     // Each colour as RGBA, read back from the canvas, which parses any CSS colour.
     const rgba = colours.map((colour) => {
         context.clearRect(0, 0, 1, 1);

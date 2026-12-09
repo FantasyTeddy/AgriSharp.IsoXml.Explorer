@@ -133,12 +133,53 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await ChooseNorthFieldOnTheMapAsync();
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d"));
 
-        await _page.Locator(".tasks").GetByRole(AriaRole.Button, new() { Name = "Top dressing" }).First.ClickAsync();
+        var topDressing = _page.Locator(".tasks").GetByRole(AriaRole.Button, new() { Name = "Top dressing" }).First;
+        await topDressing.ClickAsync();
 
         await Expect(picker).ToHaveValueAsync("1");
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+
+        // "None", then the same task again: its grid comes back.
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
+        await Expect(map).ToHaveAttributeAsync("data-grid", "");
+        await topDressing.ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
+
+        // Picking a grid chooses its task on the page.
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing" });
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
         await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Forgets_the_chosen_partfield_when_another_file_is_opened()
+    {
+        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var zip = await _page.RunAndWaitForDownloadAsync(async () =>
+        {
+            await _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync();
+            await _page.GetByRole(AriaRole.Button, new() { Name = "As a zip file" }).ClickAsync();
+        });
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}-example.zip");
+        await zip.SaveAsAsync(path);
+        try
+        {
+            await _page.Locator(".fields").GetByRole(AriaRole.Button, new() { Name = "Meadow", Exact = true }).ClickAsync();
+            await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "PFD3");
+
+            // The same set again, opened as a file: it has a PFD3 too, which is not chosen.
+            await _page.Locator("input[type=file]").First.SetInputFilesAsync(path);
+
+            await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "");
+            await Assertions.Expect(_page).Not.ToHaveURLAsync(new Regex("#select="));
+            await NoErrorsAsync();
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     // The map shows all partfields; the middle of its upper half lies in the north field.

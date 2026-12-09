@@ -22,8 +22,9 @@ examples, and shows:
 - the details of each customer, farm, partfield, task, device, product and worker, including content the standard
   does not define, kept as read.
 
-The map's background comes from [OpenFreeMap](https://openfreemap.org/privacy), which then receives the part of the
-map in view, not the task data. It can be switched off on the start page and on the map; the choice is kept in the
+The map's background comes from [OpenFreeMap](https://openfreemap.org/privacy). Like any web server it receives the
+browser's IP address, and it receives the part of the map in view, which shows roughly where the fields lie; nothing
+else of the task data is sent. It can be switched off on the start page and on the map; the choice is kept in the
 browser.
 
 It also converts the data from ISOXML version 4 to 3 or back, in the browser tab, and lists what the conversion

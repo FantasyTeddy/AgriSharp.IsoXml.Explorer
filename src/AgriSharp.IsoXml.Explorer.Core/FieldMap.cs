@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -18,7 +19,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// </remarks>
 public sealed class FieldMap
 {
-    private const int PartfieldsBetweenBreaks = 200;
+    // How long reading runs before the page gets a break: long enough that a set with little geometry takes none.
+    private static readonly TimeSpan BetweenBreaks = TimeSpan.FromMilliseconds(50);
 
     private readonly Dictionary<IsoPartfield, double> _areas;
     private readonly HashSet<IsoPartfield> _failed;
@@ -85,16 +87,19 @@ public sealed class FieldMap
             json.WriteStartObject();
             json.WriteString("type", "FeatureCollection");
             json.WriteStartArray("features");
+            var lastBreak = Stopwatch.GetTimestamp();
             for (var i = 0; i < partfields.Count; i++)
             {
                 // Reading runs without a break on a single-threaded host such as the browser: let the page breathe.
-                if (i > 0 && i % PartfieldsBetweenBreaks == 0)
+                if (Stopwatch.GetElapsedTime(lastBreak) > BetweenBreaks)
                 {
                     await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                    lastBreak = Stopwatch.GetTimestamp();
                 }
 
                 var partfield = partfields[i];
-                var feature = new FeatureWriter(json, bounds, kinds, ElementAddress.Of(set, new ElementTarget(partfield, null))?.ToString(), ModelTree.Name(partfield));
+                // The address takes a search of the whole set: only for a partfield with something to draw.
+                var feature = new FeatureWriter(json, bounds, kinds, () => ElementAddress.Of(set, new ElementTarget(partfield, null))?.ToString(), ModelTree.Name(partfield));
                 try
                 {
                     await WritePartfieldAsync(set, partfield, feature, areas, cancellationToken).ConfigureAwait(false);
@@ -157,8 +162,11 @@ public sealed class FieldMap
     private static bool IsArea(PointList ring) => ring.Count >= 3;
 
     // Writes the features of one partfield.
-    private sealed class FeatureWriter(Utf8JsonWriter json, BoundsBuilder bounds, HashSet<string> kinds, string? address, string title)
+    private sealed class FeatureWriter(Utf8JsonWriter json, BoundsBuilder bounds, HashSet<string> kinds, Func<string?> addressOf, string title)
     {
+        private string? _address;
+        private bool _addressed;
+
         // A boundary: each outer ring with the holes that lie in it. A hole may belong to another polygon of the
         // partfield than its outer ring, so holes are matched by where they lie. A hole outside every outer ring is
         // shown as a line.
@@ -262,9 +270,15 @@ public sealed class FieldMap
             json.WriteString("type", "Feature");
             json.WriteStartObject("properties");
             json.WriteString("kind", kind);
-            if (address is not null)
+            if (!_addressed)
             {
-                json.WriteString("address", address);
+                _address = addressOf();
+                _addressed = true;
+            }
+
+            if (_address is not null)
+            {
+                json.WriteString("address", _address);
             }
 
             json.WriteString("title", title);

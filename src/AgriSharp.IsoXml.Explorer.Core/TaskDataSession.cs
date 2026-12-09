@@ -89,7 +89,7 @@ public sealed class TaskDataSession
             var outcome = await open().ConfigureAwait(false);
             if (outcome.Opened is { } opened)
             {
-                await opened.ReadMapAsync().ConfigureAwait(false);
+                await opened.ReadFieldsAsync().ConfigureAwait(false);
 
                 // A failed attempt keeps the set that was open, so that nothing is lost by choosing a wrong file.
                 Current = opened;
@@ -216,11 +216,14 @@ public sealed class TaskDataSession
         LastSave = null;
         SaveFailure = null;
         Changed?.Invoke();
+        Action? release = null;
         try
         {
             // Conversion and validation run without a break on a single-threaded host such as the browser: let the
             // page show that the conversion started first.
             await Task.Delay(1).ConfigureAwait(false);
+            // A grid the map reads must not change under it.
+            release = await current.HoldForChangeAsync().ConfigureAwait(false);
             var from = VersionText(current.Set);
             ConversionResult result;
             try
@@ -243,7 +246,7 @@ public sealed class TaskDataSession
 
             // The set has changed: from here on, only its revision describes it.
             var revision = current.Converted(report);
-            await revision.ReadMapAsync().ConfigureAwait(false);
+            await revision.ReadFieldsAsync().ConfigureAwait(false);
             Current = revision;
             ValidationFailure = null;
             try
@@ -258,6 +261,7 @@ public sealed class TaskDataSession
         }
         finally
         {
+            release?.Invoke();
             Activity = SessionActivity.None;
             Changed?.Invoke();
         }

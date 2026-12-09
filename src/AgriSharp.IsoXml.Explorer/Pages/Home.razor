@@ -83,8 +83,9 @@ else
         <div class="basemap-notice">
             <p>
                 The map of the partfields loads its background from
-                <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>, which then
-                receives the part of the map in view, but not your task data.
+                <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>. Like any web
+                server it receives your IP address, and it receives the part of the map in view, which shows roughly
+                where your fields lie; nothing else of your task data is sent.
             </p>
             <BasemapSwitch />
         </div>
@@ -106,7 +107,7 @@ else
     <div class="panels">
         <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
         <SummaryView Summary="shown.Summary" />
-        <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" />
+        <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" @ref="_mapView" />
         <TasksView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <DiagnosticsView Set="shown" OnShow="ShowElement" />

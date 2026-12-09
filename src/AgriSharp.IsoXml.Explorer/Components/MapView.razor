@@ -12,7 +12,7 @@
                 {
                     @:No partfield of the set has a boundary, line or point to show, and no task a grid with a complete layout.
                 }
-                else if (Set.Map.Bounds is null)
+                else if (Set.Fields.Bounds is null)
                 {
                     @:No partfield of the set has a boundary, line or point to show; the map shows the chosen grid.
                 }
@@ -77,7 +77,7 @@
         <div aria-live="polite">
             @if (Chosen is { } chosen)
             {
-                var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Map);
+                var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
                 <p class="map-chosen">
                     <strong>@ModelTree.Name(chosen)</strong>: stated area @stated;
                     @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
@@ -95,17 +95,17 @@
         {
             <div class="message message-warning">
                 The background map could not be loaded from OpenFreeMap, so the partfields are shown on a plain
-                background. Switch background maps off and on again to retry.
+                background. To try again, tick "Don't load background maps" and untick it.
             </div>
         }
     </div>
 
-    @if (Set.Map.Failures.Count > 0)
+    @if (Set.Fields.Failures.Count > 0)
     {
         <div class="message message-warning">
             Some of the partfields could not be read in full for the map:
             <ul>
-                @foreach (var failure in Set.Map.Failures)
+                @foreach (var failure in Set.Fields.Failures)
                 {
                     <li>@failure</li>
                 }
@@ -174,18 +174,19 @@
     [Parameter]
     public IsoElement? Selected { get; set; }
 
-    /// <summary>Called with the partfield the user clicked on the map.</summary>
+    /// <summary>Called with the partfield the user clicked on the map, or the task whose grid was picked.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
 
     private IsoPartfield? Chosen => Selected as IsoPartfield;
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected];
+    // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _gridChoice, _gridMap];
 
-    private bool Has(string kind) => Set.Map.Kinds.Contains(kind);
+    private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
     // What the map shows at first: the partfields, or without them the grids.
-    private MapBounds? Extent => Set.Map.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent));
+    private MapBounds? Extent => Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent));
 
     private string GridValue
     {
@@ -221,17 +222,26 @@
 
         if (!ReferenceEquals(_followed, Selected))
         {
-            // A task chosen anywhere on the page shows its grid; other elements leave the grid as it is.
+            // E.g. after going back: what the address names now.
             _followed = Selected;
-            if (Selected is IsoTask task && Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) is { } choice && choice != _gridChoice)
-            {
-                _gridChoice = choice;
-                _gridPending = true;
-                _reveal = true;
-            }
+            Follow(Selected);
         }
 
         base.OnParametersSet();
+    }
+
+    /// <summary>
+    /// An element was chosen on the page, also one chosen already: a task shows its grid, e.g. again after "None" was
+    /// picked; other elements leave the grid as it is. The grid is read when the page renders next.
+    /// </summary>
+    public void Follow(IsoElement? element)
+    {
+        if (element is IsoTask task && Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) is { } choice && !ReferenceEquals(choice, _gridChoice))
+        {
+            _gridChoice = choice;
+            _gridPending = true;
+            _reveal = true;
+        }
     }
 
     protected override async Task OnParametersSetAsync()
@@ -249,6 +259,11 @@
             : null;
         _reveal = true;
         await ReadGridAsync();
+        // The grid's task becomes the page's choice, so that the address names it.
+        if (_gridChoice is { } chosen)
+        {
+            await OnSelect.InvokeAsync(new ElementTarget(chosen.Task, null));
+        }
     }
 
     private async Task ReadGridAsync()
@@ -303,7 +318,7 @@
             {
                 _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
                 _self ??= DotNetObjectReference.Create(this);
-                _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, Set.Map.GeoJson, Bounds(bounds), _self);
+                _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, Set.Fields.GeoJson, Bounds(bounds), _self);
                 _drawn = Set;
                 _marked = null;
                 _gridDrawn = null;
@@ -311,7 +326,7 @@
             else if (!ReferenceEquals(_drawn, Set))
             {
                 // A new revision, e.g. after a conversion: its partfields, shown in full.
-                await _map.InvokeVoidAsync("setData", Set.Map.GeoJson, Bounds(bounds));
+                await _map.InvokeVoidAsync("setData", Set.Fields.GeoJson, Bounds(bounds));
                 _drawn = Set;
             }
 

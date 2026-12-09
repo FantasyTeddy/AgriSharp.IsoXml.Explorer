@@ -100,7 +100,7 @@
         if (!ReferenceEquals(_rowsFrom, Set.Diagnostics))
         {
             _rowsFrom = Set.Diagnostics;
-            _rows = TaskOverview.Fields(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Set.Map);
+            _rows = TaskOverview.Fields(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
             _hasFields = _rows.Any(r => r.Field is not null);
             _hasBoundaries = _rows.Any(r => r.BoundaryArea is not null);
         }

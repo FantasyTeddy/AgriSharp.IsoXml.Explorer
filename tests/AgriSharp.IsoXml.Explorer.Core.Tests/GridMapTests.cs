@@ -76,12 +76,81 @@ public class GridMapTests
     [Fact]
     public async Task Puts_six_values_in_five_ranges_with_the_most_in_the_last()
     {
-        var (set, grid) = WithValues(column => -10 + (column % 6 * 2));
+        var (set, grid) = WithValues(column => 10 + (column % 6 * 2));
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal(["-10 to under -8", "-8 to under -6", "-6 to under -4", "-4 to under -2", "-2 to 0"], map.Keys.Select(k => k.Label));
+        Assert.Equal(["10 to under 12", "12 to under 14", "14 to under 16", "16 to under 18", "18 to 20"], map.Keys.Select(k => k.Label));
         Assert.Equal([0, 1, 2, 3, 4, 4], map.Colours.Take(6).Select(c => (int)c));
+    }
+
+    [Fact]
+    public async Task Gives_the_value_0_a_colour_of_its_own_outside_the_ranges()
+    {
+        var (set, grid) = WithValues(column => column < 2 ? 0 : 1_000 + (column * 100));
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal(new GridKey("zero", "0"), map.Keys[0]);
+        Assert.Equal("DDI 1 (hex 0001), from the least to the most, 0 apart", map.Caption);
+        // The ranges start at the least other value.
+        Assert.Equal("1200 to under 1380", map.Keys[1].Label);
+        Assert.Equal([0, 0, 1], map.Colours.Take(3).Select(c => (int)c));
+    }
+
+    [Fact]
+    public async Task Spreads_negative_and_positive_values_over_the_ranges_with_0_apart()
+    {
+        var (set, grid) = WithValues(column => column - 5);
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal(["zero", "ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Keys.Select(k => k.Key));
+        Assert.Equal("-5 to under -3", map.Keys[1].Label);
+        Assert.Equal("4 to 6", map.Keys[^1].Label);
+        // -5 in the first range, 0 in its own colour, 6 in the last.
+        Assert.Equal([1, 0, 5], new[] { map.Colours[0], map.Colours[5], map.Colours[11] }.Select(c => (int)c));
+    }
+
+    [Fact]
+    public async Task Holds_back_a_grid_asked_for_while_the_set_changes()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var opened = session.Current!;
+
+        var release = await opened.HoldForChangeAsync();
+        var read = opened.ReadGridAsync(opened.Grids[0].Grid);
+        await Task.Delay(50, Token);
+        Assert.False(read.IsCompleted);
+
+        release();
+        Assert.NotNull((await read).Map);
+    }
+
+    [Fact]
+    public async Task Shows_only_the_value_0_when_every_cell_has_it()
+    {
+        var (set, grid) = WithValues(_ => 0);
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal(new GridKey("zero", "0"), Assert.Single(map.Keys));
+    }
+
+    [Fact]
+    public async Task Gives_a_zone_of_value_0_the_colour_of_0()
+    {
+        var set = ExampleSet.Create();
+        var task = Fertilizing(set);
+        task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0].Value = 0;
+
+        var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
+
+        Assert.Equal(
+            [new GridKey("zero", "Zone 2 Low rate: 0"), new GridKey("ramp-1", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
+            map.Keys);
     }
 
     [Fact]

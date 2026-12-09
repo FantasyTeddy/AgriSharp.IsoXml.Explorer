@@ -10,12 +10,16 @@ public sealed partial class Home : IDisposable
 {
     private ElementReference _setHeading;
     private ModelView? _model;
+    private MapView? _mapView;
     private IJSObjectReference? _page;
 
     // The element the address bar names. Blazor does not report a change of only the fragment back to
     // NavigationManager.Uri, so the page keeps track of what it wrote itself.
     private ElementAddress? _inAddressBar;
     private bool _replaceAddress;
+
+    // The files of the set shown: the same for its revisions, new for each file or folder opened.
+    private SourceListing? _shownSource;
 
     private const string Map = "map-heading";
     private const string Tasks = "tasks-heading";
@@ -50,6 +54,7 @@ public sealed partial class Home : IDisposable
         Selection.Changed += OnSelectionChanged;
         Navigation.LocationChanged += OnLocationChanged;
         _wasOpen = Session.Current is not null;
+        _shownSource = Session.Current?.Source;
 
         // An address with an element, e.g. a link someone shared: it is chosen once a set with that element is open.
         FollowAddress(Navigation.Uri);
@@ -80,6 +85,7 @@ public sealed partial class Home : IDisposable
     {
         if (Session.Current is { } current)
         {
+            _mapView?.Follow(target.Element);
             Selection.Select(current, target);
         }
     }
@@ -120,6 +126,14 @@ public sealed partial class Home : IDisposable
     private void ForgetMissing()
     {
         if (Session.Current is { } current && Selection.Address is not null && Selection.In(current) is null)
+        {
+            Forget();
+        }
+    }
+
+    private void Forget()
+    {
+        if (Selection.Address is not null)
         {
             _replaceAddress = true;
             try
@@ -193,6 +207,18 @@ public sealed partial class Home : IDisposable
 
     private void OnChanged()
     {
+        // Another file opened: what was chosen in the previous one is not chosen in it, even if it has an element of the
+        // same name. An address followed before the first open, e.g. a shared link, is kept for it.
+        if (Session.Current is { } current)
+        {
+            if (_shownSource is not null && !ReferenceEquals(_shownSource, current.Source))
+            {
+                Forget();
+            }
+
+            _shownSource = current.Source;
+        }
+
         ForgetMissing();
         _ = InvokeAsync(StateHasChanged);
     }
