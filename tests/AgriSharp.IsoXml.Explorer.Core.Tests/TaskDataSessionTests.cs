@@ -61,7 +61,7 @@ public class TaskDataSessionTests
         Assert.Equal(11, current.Diagnostics.Count);
         Assert.All(current.Diagnostics.Take(8), e => Assert.Equal(DiagnosticOrigin.Validation, e.Origin));
         Assert.All(current.Diagnostics.Skip(8), e => Assert.Equal(DiagnosticOrigin.Loading, e.Origin));
-        Assert.False(session.Validating);
+        Assert.Equal(SessionActivity.None, session.Activity);
         Assert.Null(session.ValidationFailure);
     }
 
@@ -116,8 +116,53 @@ public class TaskDataSessionTests
         Assert.All(conversion.Entries, e => Assert.Equal(DiagnosticOrigin.Conversion, e.Origin));
         Assert.NotNull(revision.ValidatedAt);
         Assert.Empty(revision.Diagnostics);
-        Assert.Null(session.Refusal);
-        Assert.False(session.Converting);
+        Assert.Null(session.Preview);
+        Assert.Equal(SessionActivity.None, session.Activity);
+    }
+
+    [Fact]
+    public async Task A_preview_says_what_converting_would_change_and_changes_nothing()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var original = session.Current!;
+
+        await session.PreviewConversionAsync(IsoVersion.V3);
+
+        Assert.Same(original, session.Current);
+        Assert.Equal(IsoVersion.V4, original.Set.TaskData.VersionMajor);
+        var preview = Assert.IsType<ConversionReport>(session.Preview);
+        Assert.Equal(("4.3", "3.3", false), (preview.From, preview.ToText, preview.Refused));
+        Assert.Equal(Examples.ExampleSet.ConversionToV3.Count, preview.Entries.Count);
+        Assert.True(session.ShowsConversion);
+
+        // Converting then reports what the preview said, and the preview goes.
+        await session.ConvertAsync(preview.To);
+        Assert.Null(session.Preview);
+        Assert.Equal(
+            preview.Entries.Select(e => e.Diagnostic.Message),
+            session.Current!.Conversion!.Entries.Select(e => e.Diagnostic.Message));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_preview_closes_it()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        await session.PreviewConversionAsync(IsoVersion.V3);
+
+        session.CancelPreview();
+
+        Assert.Null(session.Preview);
+        Assert.False(session.ShowsConversion);
+        Assert.Equal(IsoVersion.V4, session.Current!.Set.TaskData.VersionMajor);
+
+        // Opening a set closes a preview too.
+        await session.PreviewConversionAsync(IsoVersion.V3);
+        await session.OpenAsync("example.zip", () => TaskDataOpener.ReopenAsync(session.Current!));
+        Assert.Null(session.Preview);
     }
 
     [Fact]
@@ -128,17 +173,22 @@ public class TaskDataSessionTests
         await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
         var original = session.Current!;
 
-        await session.ConvertAsync(IsoVersion.V3);
+        await session.PreviewConversionAsync(IsoVersion.V3);
 
         Assert.Same(original, session.Current);
         Assert.Equal(IsoVersion.V4, original.Set.TaskData.VersionMajor);
-        var refusal = Assert.IsType<ConversionReport>(session.Refusal);
+        var refusal = Assert.IsType<ConversionReport>(session.Preview);
         Assert.True(refusal.Refused);
         Assert.Equal(Examples.ProblemsVariant.ConversionToV3Refusal.Code, Assert.Single(refusal.Entries, e => e.Diagnostic.Severity == Diagnostics.DiagnosticSeverity.Error).Diagnostic.Code);
 
+        // Converting anyway is refused too, and changes nothing.
+        await session.ConvertAsync(IsoVersion.V3);
+        Assert.Same(original, session.Current);
+        Assert.True(session.Preview!.Refused);
+
         // Opening a set, or the same one again, starts without the refusal.
         await session.OpenAsync("problems.zip", () => TaskDataOpener.ReopenAsync(original));
-        Assert.Null(session.Refusal);
+        Assert.Null(session.Preview);
     }
 
     [Fact]

@@ -19,7 +19,7 @@
         <div class="button-row">
             @if (ConvertTo(current) is { } target)
             {
-                <button type="button" class="button" @onclick="() => Session.ConvertAsync(target)"
+                <button type="button" class="button" @onclick="() => PreviewAsync(target)"
                         aria-disabled="@(Session.Busy ? "true" : "false")">
                     <Icon Name="convert" />
                     Convert to version @((int)target)
@@ -31,7 +31,7 @@
     </div>
     @* Announced when a download starts; stays on the page so that the first one is announced too. *@
     <div role="status" class="save-status">
-        @if (Session.Saving)
+        @if (Session.Activity == SessionActivity.Saving)
         {
             <p class="reading"><span class="spinner" aria-hidden="true"></span> Preparing the download …</p>
         }
@@ -60,7 +60,7 @@
         <div role="alert" class="message message-error">@saveFailure</div>
     }
     <nav class="page-nav" aria-label="On this page">
-        @if (ShowsConversion(current))
+        @if (Session.ShowsConversion)
         {
             <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>Conversion</a>
         }
@@ -95,7 +95,7 @@ else
 @if (Session.Current is { } shown)
 {
     <div class="panels">
-        <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" />
+        <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
         <SummaryView Summary="Summary(shown)" />
         <TasksView Set="shown" OnShow="ShowElement" />
         <FieldsView Set="shown" OnShow="ShowElement" />

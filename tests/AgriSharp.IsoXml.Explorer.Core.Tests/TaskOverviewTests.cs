@@ -123,16 +123,26 @@ public class TaskOverviewTests
     }
 
     [Fact]
-    public void Orders_a_time_without_a_value_without_failing()
+    public void Leaves_out_a_time_without_a_value()
     {
-        // A start that is missing or cannot be read holds the default, year 1; with +02:00 assumed it lies before year 1
-        // in UTC.
+        // A start that is missing or cannot be read holds the default, year 1, which would come first. Left out even
+        // without the diagnostics that report it.
         var task = Task(
             new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Type = IsoTimeType.Planned },
             new IsoTime { Start = default, Type = IsoTimeType.Planned });
 
-        // Without the diagnostics that mark it, the default comes first.
-        Assert.Equal("0001-01-01 00:00", Card(task).Planned);
+        Assert.Equal("2027-08-01 08:00 UTC+02:00", Card(task).Planned);
+    }
+
+    [Fact]
+    public void Orders_a_time_early_in_year_1_without_failing()
+    {
+        // With +02:00 assumed, 00:30 on the first day of year 1 lies before year 1 in UTC.
+        var task = Task(
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Type = IsoTimeType.Planned },
+            new IsoTime { Start = IsoDateTime.Parse("0001-01-01T00:30:00"), Type = IsoTimeType.Planned });
+
+        Assert.Equal("0001-01-01 00:30", Card(task).Planned);
     }
 
     [Fact]

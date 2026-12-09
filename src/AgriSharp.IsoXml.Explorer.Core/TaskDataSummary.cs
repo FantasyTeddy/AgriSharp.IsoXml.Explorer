@@ -28,8 +28,13 @@ public sealed record TaskDataSummary(
     IReadOnlyList<ElementCount> Elements,
     IReadOnlyList<SetFileInfo> Files)
 {
-    /// <summary>How many files a download of only TASKDATA.XML leaves out: those a zip holds besides the XML files of the elements.</summary>
-    public int LeftOutOfXml => Files.Count(f => f.InZip && f.Kind is SetFileKind.LinkList or SetFileKind.Other);
+    /// <summary>
+    /// How many files a download of only TASKDATA.XML leaves out: those a zip holds besides the XML files whose elements
+    /// it takes in, i.e. the link list, the other files, and an external file that could not be read (a zip keeps it
+    /// unchanged; a single XML file leaves it out with its reference).
+    /// </summary>
+    public int LeftOutOfXml => Files.Count(f => f.InZip
+        && (f.Kind is SetFileKind.LinkList or SetFileKind.Other || (f.Kind == SetFileKind.External && f.UnavailableReason is not null)));
 
     /// <summary>Summarizes a set.</summary>
     /// <param name="set">The set.</param>

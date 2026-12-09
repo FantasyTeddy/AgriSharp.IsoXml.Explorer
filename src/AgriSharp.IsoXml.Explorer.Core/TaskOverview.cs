@@ -74,7 +74,7 @@ public static class TaskOverview
     {
         ArgumentNullException.ThrowIfNull(set);
         var marks = ValueMarks.From(diagnostics);
-        var assumed = AssumedOffset(set, marks);
+        var assumed = AssumedOffset(set);
         return [.. set.TaskData.Tasks.Select(t => Card(t, assumed, marks))];
     }
 
@@ -122,8 +122,8 @@ public static class TaskOverview
                 partfield)
             : Name(task.Partfield);
 
-        // A start that is missing or cannot be read holds a default (year 1), which would always come first.
-        var times = task.Times.Where(t => marks.Of(t, nameof(t.Start)) is null).ToList();
+        // A start that is missing or cannot be read holds the default (year 1), which would always come first.
+        var times = task.Times.Where(t => t.Start != default).ToList();
 
         var workers = new List<Named>();
         if (Name(task.ResponsibleWorker) is { } responsible)
@@ -281,18 +281,18 @@ public static class TaskOverview
 
     // For ordering, times without an offset are read with the offset the set's times state most often (on a tie, the
     // one stated first): one export usually comes from one writer and one clock. Without any stated offset the choice
-    // does not matter, as all times are then compared as written.
-    private static TimeSpan AssumedOffset(TaskDataSet set, ValueMarks marks) =>
+    // does not matter, as all times are then compared as written. A missing or unreadable time states no offset, as it
+    // holds the default.
+    private static TimeSpan AssumedOffset(TaskDataSet set) =>
         set.TaskData.Tasks
             .SelectMany(t => t.Times)
-            .Where(t => marks.Of(t, nameof(t.Start)) is null)
             .SelectMany(t => new[] { t.Start.Offset, t.Stop?.Offset })
             .OfType<TimeSpan>()
             .GroupBy(o => o)
             .MaxBy(g => g.Count())?.Key ?? TimeSpan.Zero;
 
     // The point in time as ticks in UTC, ordered as ToDateTimeOffset(assumed) would be. Plain arithmetic, because
-    // ToDateTimeOffset throws for a time before year 1 in UTC, e.g. the default a missing or unreadable start holds.
+    // ToDateTimeOffset throws for a time before year 1 in UTC, which a file can state, e.g. 0001-01-01T00:30.
     private static long Instant(IsoDateTime time, TimeSpan assumed) => time.Value.Ticks - (time.Offset ?? assumed).Ticks;
 
     // As written, with the offset the file states, if any.

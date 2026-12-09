@@ -64,6 +64,12 @@ public class DownloadTests
         Assert.NotNull(row.UnavailableReason);
         using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(saved!.Content));
         Assert.Contains(archive.Entries, e => e.Name == "PFD00001.XML");
+
+        // Only TASKDATA.XML leaves it out, with its reference, as well as the link list.
+        var summary = Summary(session.Current!);
+        var xml = await session.SaveAsync(DownloadFormat.Xml);
+        Assert.Equal(2, summary.LeftOutOfXml);
+        Assert.DoesNotContain("PFD00001", System.Text.Encoding.UTF8.GetString(xml!.Content), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -101,7 +107,7 @@ public class DownloadTests
         Assert.Empty(reread.Diagnostics);
         Assert.Equal(IsoVersion.V3, reread.TaskDataSet.TaskData.VersionMajor);
         Assert.Equal(("example-v3.zip", 0), (session.LastSave?.FileName, session.LastSave?.Report.Count));
-        Assert.False(session.Saving);
+        Assert.Equal(SessionActivity.None, session.Activity);
     }
 
     [Fact]

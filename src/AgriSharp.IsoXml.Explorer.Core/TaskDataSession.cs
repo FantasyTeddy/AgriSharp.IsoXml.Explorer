@@ -4,8 +4,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>
 /// The task data the user has open, shared by the app's pages. Opening a new file or folder replaces it, and so does
-/// converting the set (see <see cref="OpenedTaskData"/>). While one is being read or the set is validated or converted,
-/// other requests are ignored.
+/// converting the set (see <see cref="OpenedTaskData"/>). One thing is done at a time (<see cref="Activity"/>); other
+/// requests meanwhile are ignored.
 /// </summary>
 public sealed class TaskDataSession
 {
@@ -15,29 +15,32 @@ public sealed class TaskDataSession
     /// <summary>The open set, if any.</summary>
     public OpenedTaskData? Current { get; private set; }
 
+    /// <summary>What the session is doing.</summary>
+    public SessionActivity Activity { get; private set; }
+
     /// <summary>The name of the file or folder being read, or <see langword="null"/> if nothing is being read.</summary>
     public string? Reading { get; private set; }
-
-    /// <summary>Whether the open set is being validated.</summary>
-    public bool Validating { get; private set; }
 
     /// <summary>Why the last validation stopped, as a sentence for the user, until the next validation or set.</summary>
     public string? ValidationFailure { get; private set; }
 
-    /// <summary>Whether the open set is being converted.</summary>
-    public bool Converting { get; private set; }
-
     /// <summary>
-    /// The last conversion of the open set that was refused, with why, until the next conversion or set. A refused
-    /// conversion changes nothing, so the set stays as it is.
+    /// What converting the open set would change, from <see cref="PreviewConversionAsync"/>, until the user converts or
+    /// cancels, or another set is opened. With errors (<see cref="ConversionReport.Refused"/>), why it cannot be converted.
     /// </summary>
-    public ConversionReport? Refusal { get; private set; }
+    public ConversionReport? Preview { get; private set; }
 
-    /// <summary>Why the last conversion could not be done, as a sentence for the user, until the next conversion or set.</summary>
+    /// <summary>Why the last preview or conversion could not be done, as sentences for the user, until the next one or set.</summary>
     public string? ConversionFailure { get; private set; }
 
-    /// <summary>Whether the open set is being saved for a download.</summary>
-    public bool Saving { get; private set; }
+    /// <summary>
+    /// Whether there is anything about converting the open set to show: a preview, a conversion under way or failed, or
+    /// the conversion that made it.
+    /// </summary>
+    public bool ShowsConversion =>
+        Current is { } current
+        && (current.Conversion is not null || Preview is not null || ConversionFailure is not null
+            || Activity is SessionActivity.Previewing or SessionActivity.Converting);
 
     /// <summary>The name of the last file saved for a download and what saving reported, until the next save, conversion or set.</summary>
     public (string FileName, IReadOnlyList<DiagnosticEntry> Report)? LastSave { get; private set; }
@@ -45,8 +48,8 @@ public sealed class TaskDataSession
     /// <summary>Why the last download failed, as a sentence for the user, until the next save, conversion or set.</summary>
     public string? SaveFailure { get; private set; }
 
-    /// <summary>Whether the session is reading, validating, converting or saving, and so ignores other requests.</summary>
-    public bool Busy => Reading is not null || Validating || Converting || Saving;
+    /// <summary>Whether the session is doing something, and so ignores other requests.</summary>
+    public bool Busy => Activity != SessionActivity.None;
 
     /// <summary>The outcome of the last attempt to open something that failed, until the next attempt.</summary>
     public OpenOutcome? Failure { get; private set; }
@@ -58,23 +61,26 @@ public sealed class TaskDataSession
     public async Task<bool> OpenAsync(string name, Func<Task<OpenOutcome>> open)
     {
         ArgumentNullException.ThrowIfNull(open);
-        if (Reading is not null)
+        if (Activity == SessionActivity.Reading)
         {
             return false;
         }
 
-        if (Validating || Converting || Saving)
+        if (Busy)
         {
             // The busy state is shown in a panel, possibly out of view: say why the choice is ignored.
-            Failure = OpenOutcome.Failure(name, Validating
-                ? "The open set is being validated. Choose it again when validation has finished."
-                : Converting
-                    ? "The open set is being converted. Choose it again when the conversion has finished."
-                    : "The open set is being saved for a download. Choose it again when the download has started.");
+            Failure = OpenOutcome.Failure(name, Activity switch
+            {
+                SessionActivity.Validating => "The open set is being validated. Choose it again when validation has finished.",
+                SessionActivity.Saving => "The open set is being saved for a download. Choose it again when the download has started.",
+                SessionActivity.Previewing => "What converting the open set would change is being worked out. Choose it again when that has finished.",
+                _ => "The open set is being converted. Choose it again when the conversion has finished.",
+            });
             Changed?.Invoke();
             return false;
         }
 
+        Activity = SessionActivity.Reading;
         Reading = name;
         Failure = null;
         Changed?.Invoke();
@@ -86,7 +92,7 @@ public sealed class TaskDataSession
                 // A failed attempt keeps the set that was open, so that nothing is lost by choosing a wrong file.
                 Current = opened;
                 ValidationFailure = null;
-                Refusal = null;
+                Preview = null;
                 ConversionFailure = null;
                 LastSave = null;
                 SaveFailure = null;
@@ -100,6 +106,7 @@ public sealed class TaskDataSession
         }
         finally
         {
+            Activity = SessionActivity.None;
             Reading = null;
             Changed?.Invoke();
         }
@@ -114,7 +121,7 @@ public sealed class TaskDataSession
             return;
         }
 
-        Validating = true;
+        Activity = SessionActivity.Validating;
         ValidationFailure = null;
         Changed?.Invoke();
         try
@@ -132,15 +139,65 @@ public sealed class TaskDataSession
         }
         finally
         {
-            Validating = false;
+            Activity = SessionActivity.None;
             Changed?.Invoke();
         }
     }
 
     /// <summary>
+    /// Works out what converting the open set to another version would change, without changing it, and shows it as
+    /// <see cref="Preview"/>. Does nothing while busy.
+    /// </summary>
+    /// <param name="version">The version to convert to: 3 or 4.</param>
+    public async Task PreviewConversionAsync(IsoVersion version)
+    {
+        if (Current is not { } current || Busy)
+        {
+            return;
+        }
+
+        Activity = SessionActivity.Previewing;
+        Preview = null;
+        ConversionFailure = null;
+        Changed?.Invoke();
+        try
+        {
+            // The preview runs without a break on a single-threaded host such as the browser: let the page show that it
+            // started first.
+            await Task.Delay(1).ConfigureAwait(false);
+            var from = VersionText(current.Set);
+            var result = await current.Set.PreviewConversionAsync(version).ConfigureAwait(false);
+            Preview = ConversionReport.Create(from, version, result.Diagnostics);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // E.g. a point file that cannot be read.
+            ConversionFailure = "What converting would change could not be worked out; nothing changed. " + ErrorText.For(ex);
+        }
+        finally
+        {
+            Activity = SessionActivity.None;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Closes the preview without converting.</summary>
+    public void CancelPreview()
+    {
+        if (Preview is null && ConversionFailure is null)
+        {
+            return;
+        }
+
+        Preview = null;
+        ConversionFailure = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
     /// Converts the open set to another version, in place, and validates the result. If the conversion is done, the
     /// set is replaced by its revision (<see cref="OpenedTaskData.Conversion"/>); if it is refused, the set stays as it
-    /// is and <see cref="Refusal"/> says why. Does nothing while busy.
+    /// is and <see cref="Preview"/> says why. Does nothing while busy.
     /// </summary>
     /// <param name="version">The version to convert to: 3 or 4.</param>
     /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
@@ -151,8 +208,8 @@ public sealed class TaskDataSession
             return;
         }
 
-        Converting = true;
-        Refusal = null;
+        Activity = SessionActivity.Converting;
+        Preview = null;
         ConversionFailure = null;
         LastSave = null;
         SaveFailure = null;
@@ -162,8 +219,7 @@ public sealed class TaskDataSession
             // Conversion and validation run without a break on a single-threaded host such as the browser: let the
             // page show that the conversion started first.
             await Task.Delay(1).ConfigureAwait(false);
-            var root = current.Set.TaskData;
-            var from = string.Create(CultureInfo.InvariantCulture, $"{(int)root.VersionMajor}.{root.VersionMinor}");
+            var from = VersionText(current.Set);
             ConversionResult result;
             try
             {
@@ -172,14 +228,14 @@ public sealed class TaskDataSession
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // E.g. a point file that cannot be read. Nothing changed.
-                ConversionFailure = ErrorText.For(ex);
+                ConversionFailure = "The conversion could not be done; nothing changed. " + ErrorText.For(ex);
                 return;
             }
 
             var report = ConversionReport.Create(from, version, result.Diagnostics);
             if (report.Refused)
             {
-                Refusal = report;
+                Preview = report;
                 return;
             }
 
@@ -199,7 +255,7 @@ public sealed class TaskDataSession
         }
         finally
         {
-            Converting = false;
+            Activity = SessionActivity.None;
             Changed?.Invoke();
         }
     }
@@ -215,7 +271,7 @@ public sealed class TaskDataSession
             return null;
         }
 
-        Saving = true;
+        Activity = SessionActivity.Saving;
         LastSave = null;
         SaveFailure = null;
         Changed?.Invoke();
@@ -235,10 +291,13 @@ public sealed class TaskDataSession
         }
         finally
         {
-            Saving = false;
+            Activity = SessionActivity.None;
             Changed?.Invoke();
         }
     }
+
+    private static string VersionText(TaskDataSet set) =>
+        string.Create(CultureInfo.InvariantCulture, $"{(int)set.TaskData.VersionMajor}.{set.TaskData.VersionMinor}");
 
     /// <summary>Records that the browser did not take a saved file, so that the page does not say it is downloading.</summary>
     /// <param name="reason">Why, as the browser reported it.</param>
@@ -248,4 +307,26 @@ public sealed class TaskDataSession
         SaveFailure = "The browser did not take the download. " + reason;
         Changed?.Invoke();
     }
+}
+
+/// <summary>What a <see cref="TaskDataSession"/> is doing.</summary>
+public enum SessionActivity
+{
+    /// <summary>Nothing: it takes requests.</summary>
+    None,
+
+    /// <summary>Reading a file or folder.</summary>
+    Reading,
+
+    /// <summary>Validating the open set.</summary>
+    Validating,
+
+    /// <summary>Working out what converting the open set would change.</summary>
+    Previewing,
+
+    /// <summary>Converting the open set, and validating the result.</summary>
+    Converting,
+
+    /// <summary>Saving the open set for a download.</summary>
+    Saving,
 }

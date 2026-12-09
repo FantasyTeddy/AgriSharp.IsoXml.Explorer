@@ -22,8 +22,8 @@
     </p>
 
     @* Announced when validation starts and ends; the list itself is not a live region. *@
-    <p role="status" class="@(Session.Validating ? "reading" : "visually-hidden")">
-        @if (Session.Validating)
+    <p role="status" class="@(Session.Activity == SessionActivity.Validating ? "reading" : "visually-hidden")">
+        @if (Session.Activity == SessionActivity.Validating)
         {
             <span class="spinner" aria-hidden="true"></span>
             @:Validating …
@@ -95,7 +95,7 @@
     }
 
     // The page renders this panel when the session changes, e.g. when validation starts and ends.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.Validating, Session.ValidationFailure, Session.Busy];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.Activity, Session.ValidationFailure];
 
     private string Origin() => Set.ValidatedAt is { } at
         ? string.Create(CultureInfo.InvariantCulture, $"Found by validation at {at:HH:mm}, and when the files were read.")

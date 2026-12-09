@@ -68,8 +68,21 @@ public sealed partial class Home : IDisposable
         _ => null,
     };
 
-    private bool ShowsConversion(OpenedTaskData set) =>
-        set.Conversion is not null || Session.Converting || Session.Refusal is not null || Session.ConversionFailure is not null;
+    // Shows what converting would change, in the Conversion panel, and continues there.
+    private async Task PreviewAsync(IsoVersion version)
+    {
+        // Like the other buttons, it waits for what is running.
+        if (Session.Busy)
+        {
+            return;
+        }
+
+        await Session.PreviewConversionAsync(version);
+        if (Session.ShowsConversion)
+        {
+            await GoToAsync(Conversion);
+        }
+    }
 
     // Reads the opened file or folder again. The button leaves with the conversion: continue from the set's heading.
     private async Task BackAsync()

@@ -2,17 +2,21 @@
 @inherits PanelBase
 @inject TaskDataSession Session
 
-@* What converting the set reported: shown from the start of a conversion, for the revision it made or the refusal.
-   The status is announced when a conversion starts and ends. It stays on the page without the panel, as many screen
-   readers do not announce a live region that appears with its content. *@
+@* What converting the set would change, before converting; then what it changed, for the revision it made. The
+   status is announced when a preview or conversion starts and ends. It stays on the page without the panel, as many
+   screen readers do not announce a live region that appears with its content. *@
 <p role="status" class="visually-hidden">
-    @if (Session.Converting)
+    @if (Session.Activity == SessionActivity.Previewing)
+    {
+        @:Working out what converting would change …
+    }
+    else if (Session.Activity == SessionActivity.Converting)
     {
         @:Converting …
     }
-    else if (Report() is { } done)
+    else if (Shown() is { } done)
     {
-        @Outcome(done)
+        @Outcome(done, preview: Session.Preview is not null)
     }
 </p>
 
@@ -24,7 +28,7 @@
 <section class="panel conversion" aria-labelledby="conversion-heading">
     <div class="panel-header">
         <div>
-            <h2 id="conversion-heading" tabindex="-1">Conversion</h2>
+            <h2 id="conversion-heading" tabindex="-1" @ref="_heading">Conversion</h2>
             <p class="muted">@Origin()</p>
         </div>
         @if (Set.Conversion is not null)
@@ -41,46 +45,79 @@
         </p>
     }
 
-    @if (Session.Converting)
+    @if (Session.Activity == SessionActivity.Previewing)
+    {
+        <p class="reading" aria-hidden="true"><span class="spinner"></span> Working out what converting would change …</p>
+    }
+    else if (Session.Activity == SessionActivity.Converting)
     {
         <p class="reading" aria-hidden="true"><span class="spinner"></span> Converting …</p>
     }
     @if (Session.ConversionFailure is { } failure)
     {
-        <div role="alert" class="message message-error">
-            <strong>The conversion could not be done; nothing changed.</strong> @failure
+        <div role="alert" class="message message-error">@failure</div>
+        <div class="button-row">
+            <button type="button" class="button" @onclick="CloseAsync">Close</button>
         </div>
     }
 
-    @if (Report() is { } report && !Session.Converting)
+    @if (Session.Preview is { } preview && !Working)
     {
-        @if (report.Refused)
+        @if (preview.Refused)
         {
-            <div class="message message-error">
-                <strong>Converting to version @report.ToText was refused, so nothing changed.</strong>
-                The errors below say why. The other entries are what the conversion would change once they are resolved.
+            <div class="message message-error" id="preview-message">
+                <strong>The set cannot be converted to version @preview.ToText.</strong>
+                The errors below say why. The other entries are what converting would change once they are resolved.
             </div>
-        }
-
-        @if (report.Entries.Count == 0)
-        {
-            <p class="empty"><Icon Name="check" /> Nothing needed to change.</p>
         }
         else
         {
-            <ol class="diagnostic-list" role="list">
-                @foreach (var entry in Sorted(report).Take(_limit))
+            <div class="message message-info" id="preview-message">
+                @if (preview.Entries.Count == 0)
                 {
-                    <DiagnosticItem Entry="entry" OnShow="OnShow" />
+                    @:Converting to version @preview.ToText needs no changes to the content.
                 }
-            </ol>
-            <MoreButton Shown="Math.Min(_limit, report.Entries.Count)" Total="report.Entries.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
+                else
+                {
+                    @:Converting to version @preview.ToText would make the changes listed below.
+                }
+                It changes the set in this tab only; the file or folder you opened stays as it is.
+            </div>
         }
+    }
+
+    @if (Shown() is { } report && !Working && report.Entries.Count > 0)
+    {
+        <ol class="diagnostic-list" role="list">
+            @foreach (var entry in Sorted(report).Take(_limit))
+            {
+                <DiagnosticItem Entry="entry" OnShow="OnShow" />
+            }
+        </ol>
+        <MoreButton Shown="Math.Min(_limit, report.Entries.Count)" Total="report.Entries.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
+    }
+    else if (Session.Preview is null && Set.Conversion is { Entries.Count: 0 } && !Working)
+    {
+        <p class="empty"><Icon Name="check" /> Nothing needed to change.</p>
+    }
+
+    @* After the list, so that it is read before the choice; the buttons name the message they answer. *@
+    @if (Session.Preview is { } choice && !Working)
+    {
+        <div class="button-row">
+            @if (!choice.Refused)
+            {
+                <button type="button" class="button button-primary" aria-describedby="preview-message"
+                        aria-disabled="@(Session.Busy ? "true" : "false")" @onclick="() => ConvertAsync(choice.To)">Convert</button>
+            }
+            <button type="button" class="button" aria-describedby="preview-message" @onclick="CloseAsync">@(choice.Refused ? "Close" : "Cancel")</button>
+        </div>
     }
 </section>
 
 @code {
     private ConversionReport? _shownReport;
+    private ElementReference _heading;
     private IReadOnlyList<DiagnosticEntry> _sorted = [];
     private int _limit = MoreButton.PageSize;
 
@@ -95,30 +132,72 @@
     [Parameter]
     public EventCallback OnBack { get; set; }
 
-    /// <summary>Whether the panel has something to show for the set.</summary>
-    public bool Visible => Set.Conversion is not null || Session.Converting || Session.Refusal is not null || Session.ConversionFailure is not null;
+    /// <summary>Called when the user closes a preview, which may take the panel with it.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
 
-    protected override object?[] Shows() => [Set, Session.Refusal, Session.ConversionFailure, Session.Converting, Session.Busy];
+    private bool Visible => Session.ShowsConversion;
 
-    /// <summary>A sentence on what a conversion did, e.g. "Converted from version 4.3 to 3.3: 7 warnings."</summary>
-    public static string Outcome(ConversionReport report)
+    // Only a preview or conversion replaces what the panel shows; validating or saving meanwhile leaves it in place.
+    private bool Working => Session.Activity is SessionActivity.Previewing or SessionActivity.Converting;
+
+    protected override object?[] Shows() => [Set, Session.Preview, Session.ConversionFailure, Session.Activity];
+
+    /// <summary>
+    /// A sentence on what a conversion did or would do, e.g. "Converted from version 4.3 to 3.3: 7 warnings."
+    /// </summary>
+    /// <param name="report">What the conversion or its preview reported.</param>
+    /// <param name="preview">Whether the report is a preview, and the set has not changed.</param>
+    public static string Outcome(ConversionReport report, bool preview = false)
     {
         ArgumentNullException.ThrowIfNull(report);
-        if (report.Refused)
+        var entries = DiagnosticList.Describe(report.Entries);
+        return (report.Refused, preview) switch
         {
-            return $"Converting to version {report.ToText} was refused: {DiagnosticList.Describe(report.Entries)}";
-        }
-
-        return $"Converted from version {report.From} to {report.ToText}: "
-            + (report.Entries.Count == 0 ? "nothing needed to change." : DiagnosticList.Describe(report.Entries));
+            (true, _) => $"The set cannot be converted to version {report.ToText}: {entries}",
+            (false, true) => $"Converting from version {report.From} to {report.ToText} would report "
+                + (report.Entries.Count == 0 ? "no changes." : entries),
+            _ => $"Converted from version {report.From} to {report.ToText}: "
+                + (report.Entries.Count == 0 ? "nothing needed to change." : entries),
+        };
     }
 
-    // A refusal of the set shown, else the conversion that made it.
-    private ConversionReport? Report() => Session.Refusal ?? Set.Conversion;
+    // A preview, else the conversion that made the set.
+    private ConversionReport? Shown() => Session.Preview ?? Set.Conversion;
 
-    private string Origin() => Report() is { Refused: false } report
-        ? $"What changed from version {report.From} to {report.ToText}."
-        : "What converting the set reported.";
+    private string Origin() => (Session.Preview, Set.Conversion) switch
+    {
+        ({ Refused: true } refused, _) => $"Why version {refused.ToText} cannot be made from version {refused.From}.",
+        ({ } preview, _) => $"What converting from version {preview.From} to {preview.ToText} would change.",
+        (null, { } done) => $"What changed from version {done.From} to {done.ToText}.",
+        _ => "What converting the set reported.",
+    };
+
+    // The preview leaves with its buttons: continue from the panel's heading, which stays while converting.
+    private async Task ConvertAsync(IsoVersion version)
+    {
+        if (Session.Busy)
+        {
+            return;
+        }
+
+        await _heading.FocusAsync();
+        await Session.ConvertAsync(version);
+    }
+
+    // The panel stays if it still shows the conversion that made the set; otherwise it leaves.
+    private async Task CloseAsync()
+    {
+        Session.CancelPreview();
+        if (Visible)
+        {
+            await _heading.FocusAsync();
+        }
+        else
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
 
     // Errors first; sorted once per report, not on every render.
     private IReadOnlyList<DiagnosticEntry> Sorted(ConversionReport report)
