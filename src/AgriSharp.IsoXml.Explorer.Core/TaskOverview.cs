@@ -260,17 +260,16 @@ public static class TaskOverview
             foreach (var variable in zone.ProcessDataVariables)
             {
                 var product = Name(variable.Product) is { } p ? $"{p.Text}, " : "";
-                lines.Add($"{label}: {product}{Quantity(variable.Ddi, variable.Value)}");
+                lines.Add($"{label}: {product}{ValueText.Quantity(variable, variable.Value)}");
             }
         }
 
         return lines;
     }
 
-    // Without a DDI dictionary the meaning and unit of a value are not known here: show the DDI and the raw value. The
-    // file writes DDIs in hexadecimal; isobus.net lists them by decimal number.
+    // An allocation has no value presentation: its raw value.
     private static string Quantity(IsoDdi ddi, int value) =>
-        string.Create(CultureInfo.InvariantCulture, $"DDI {ddi.Value} (hex {ddi}) = {value}");
+        string.Create(CultureInfo.InvariantCulture, $"{ValueText.Ddi(ddi)} = {value}");
 
     private static string? Planned(List<IsoTime> times, TimeSpan assumed) =>
         times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start, assumed)) is { } planned

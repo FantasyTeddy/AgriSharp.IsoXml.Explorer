@@ -1,4 +1,5 @@
-// The map of the open set's partfields, drawn with MapLibre GL JS from GeoJSON that .NET builds (FieldMap). MapLibre is
+// The map of the open set's partfields, drawn with MapLibre GL JS from GeoJSON that .NET builds (FieldMap), and of one
+// grid, as an image of one pixel per cell coloured as .NET says (GridMap). MapLibre is
 // loaded from this site the first time a map is shown. The background comes from OpenFreeMap while the user leaves it
 // on (basemap.js); otherwise, and if it cannot be loaded, the map has a plain background and requests nothing.
 import * as basemap from './basemap.js';
@@ -53,6 +54,44 @@ function colours(container, legend) {
     };
 }
 
+// The colours of the grid's legend, in order.
+function gridColours(legend) {
+    return [...legend.querySelectorAll('[data-grid-index]')]
+        .sort((a, b) => Number(a.dataset.gridIndex) - Number(b.dataset.gridIndex))
+        .map((key) => getComputedStyle(key).backgroundColor);
+}
+
+// The largest grid drawn, as .NET checks it too: most devices support WebGL textures of 4096 pixels a side.
+const largestSide = 4096;
+
+// An image of the grid's cells, one pixel per cell, north at the top: a data: URL.
+function gridImage(grid, colours) {
+    const canvas = document.createElement('canvas');
+    canvas.width = grid.columns;
+    canvas.height = grid.rows;
+    const context = canvas.getContext('2d');
+    // Each colour as RGBA, read back from the canvas, which parses any CSS colour.
+    const rgba = colours.map((colour) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+        return context.getImageData(0, 0, 1, 1).data;
+    });
+    const image = context.createImageData(grid.columns, grid.rows);
+    const transparent = [0, 0, 0, 0];
+    for (let row = 0; row < grid.rows; row++) {
+        const top = (grid.rows - 1 - row) * grid.columns;
+        for (let column = 0; column < grid.columns; column++) {
+            // A legend that is being replaced may lack a colour; the next grid's image follows.
+            const colour = rgba[grid.colours[(row * grid.columns) + column]] ?? transparent;
+            image.data.set(colour, (top + column) * 4);
+        }
+    }
+
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/png');
+}
+
 function bboxOf(geometry) {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     const walk = (c) => {
@@ -72,9 +111,10 @@ function bboxOf(geometry) {
 const kinds = ['field', 'area', 'line', 'guidance', 'point'];
 
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
-// a partfield is clicked, and BasemapFailed() when the background cannot be loaded. `container.dataset.drawn` is 'true'
+// a partfield is clicked, Inspect(row, column) when a cell of the grid is clicked, and BasemapFailed() when the
+// background cannot be loaded. `container.dataset.drawn` is 'true'
 // once the partfields are drawn on the current background, and `container.dataset.selected` names the marked
-// partfield.
+// partfield, `container.dataset.grid` the rows and columns of the grid shown ('' for none).
 export async function create(container, legend, geoJson, bounds, dotnet) {
     const maplibregl = await load();
     let data = JSON.parse(geoJson);
@@ -83,17 +123,31 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     let styleLoaded = false;
     let palette = colours(container, legend);
     let disposed = false;
+    // The grid shown, if any: { colours (one byte per cell, row by row from the south), rows, columns, bounds, url }.
+    let grid = null;
+    // A grid to bring into view once the style has loaded.
+    let revealGrid = false;
     // The page may have moved on, e.g. to another set; nothing is left to tell.
     const tell = (method, ...args) => dotnet.invokeMethodAsync(method, ...args).catch(() => { });
 
+    // While a grid is shown, the partfields are outlines only, so that the cells show their legend's colours.
+    const fillOpacity = (opacity) => (grid ? 0 : opacity);
+    const gridSource = () => {
+        const [west, south, east, north] = grid.bounds;
+        grid.url ??= gridImage(grid, gridColours(legend));
+        return { type: 'image', url: grid.url, coordinates: [[west, north], [east, north], [east, south], [west, south]] };
+    };
+    const gridLayer = { id: 'grid', type: 'raster', source: 'grid', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } };
     const overlay = () => ({
         sources: { fields: { type: 'geojson', data } },
         layers: [
-            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': 0.35 } },
-            { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': 0.55 } },
+            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': fillOpacity(0.35) } },
+            { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': fillOpacity(0.55) } },
             { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5 } },
             { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
             { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5] } },
+            // A border in the background's colour keeps lines readable on cells of a similar colour.
+            { id: 'line-casing', type: 'line', source: 'fields', filter: ['in', ['get', 'kind'], ['literal', ['line', 'guidance']]], paint: { 'line-color': palette.background, 'line-width': 4 } },
             { id: 'line', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': palette.line, 'line-width': 2 } },
             { id: 'guidance', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'guidance'], paint: { 'line-color': palette.guidance, 'line-width': 2, 'line-dasharray': [4, 2] } },
             { id: 'point', type: 'circle', source: 'fields', filter: ['==', ['get', 'kind'], 'point'], paint: { 'circle-color': palette.point, 'circle-radius': 4, 'circle-stroke-color': palette.outline, 'circle-stroke-width': 1 } },
@@ -141,6 +195,16 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
             map.addLayer(layer);
         }
 
+        if (grid) {
+            grid.url = null;
+            map.addSource('grid', gridSource());
+            map.addLayer(gridLayer, 'field-selected');
+            if (revealGrid) {
+                revealGrid = false;
+                showGrid(0);
+            }
+        }
+
         map.once('idle', () => { container.dataset.drawn = 'true'; });
     });
     // The background could not be loaded, e.g. without a connection: show the partfields on a plain one.
@@ -159,8 +223,19 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
         return present.length > 0 ? map.queryRenderedFeatures(where, { layers: present }) : [];
     };
 
-    // A click chooses the partfield under it: a point or line near the click first, then the area it lies in.
+    // A click chooses the partfield under it: a point or line near the click first, then the area it lies in. On a
+    // cell of the grid, it also shows what the cell holds.
     map.on('click', (event) => {
+        if (grid) {
+            const [west, south, east, north] = grid.bounds;
+            const { lng, lat } = event.lngLat;
+            if (lng >= west && lng < east && lat >= south && lat < north) {
+                const row = Math.min(grid.rows - 1, Math.floor((lat - south) / (north - south) * grid.rows));
+                const column = Math.min(grid.columns - 1, Math.floor((lng - west) / (east - west) * grid.columns));
+                tell('Inspect', row, column);
+            }
+        }
+
         const near = [[event.point.x - 4, event.point.y - 4], [event.point.x + 4, event.point.y + 4]];
         const hit = at(near, ['point', 'guidance', 'line', 'area'])[0] ?? at(event.point, ['field-fill'])[0];
         const address = hit?.properties?.address;
@@ -183,6 +258,15 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     media.addEventListener('change', onSystemScheme);
     const observer = new MutationObserver(() => applyStyle());
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    // Moves the map to the grid when it is not fully in view.
+    const showGrid = (duration) => {
+        const [west, south, east, north] = grid.bounds;
+        const view = map.getBounds();
+        if (!view.contains([west, south]) || !view.contains([east, north])) {
+            map.fitBounds([[west, south], [east, north]], { padding: 32, maxZoom: 18, duration });
+        }
+    };
 
     const highlight = () => {
         container.dataset.selected = selected ?? '';
@@ -211,6 +295,43 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
                 if (!view.contains([west, south]) || !view.contains([east, north])) {
                     map.fitBounds([[west, south], [east, north]], { padding: 48, maxZoom: 18, duration: reducedMotion() ? 0 : 400 });
                 }
+            }
+        },
+        // Shows a grid, or none for null: `colours` has one byte per cell, row by row from the south, the index of the
+        // cell's colour in the legend's grid keys; `bounds` is [west, south, east, north]. If `reveal`, also moves the
+        // map to the grid when it is not fully in view.
+        setGrid(colours, rows, columns, gridBounds, reveal) {
+            if (colours && (rows > largestSide || columns > largestSide)) {
+                throw new Error(`The grid has more than ${largestSide} rows or columns, more than the map can draw.`);
+            }
+
+            grid = colours ? { colours, rows, columns, bounds: gridBounds, url: null } : null;
+            container.dataset.grid = grid ? `${rows}x${columns}` : '';
+            if (!styleLoaded) {
+                // Added with the rest once the style has loaded.
+                revealGrid = Boolean(grid && reveal);
+                return;
+            }
+
+            if (map.getLayer('grid')) {
+                map.removeLayer('grid');
+            }
+
+            if (map.getSource('grid')) {
+                map.removeSource('grid');
+            }
+
+            if (grid) {
+                map.addSource('grid', gridSource());
+                map.addLayer(gridLayer, 'field-selected');
+            }
+
+            container.dataset.drawn = 'false';
+            map.once('idle', () => { container.dataset.drawn = 'true'; });
+            map.setPaintProperty('field-fill', 'fill-opacity', fillOpacity(0.35));
+            map.setPaintProperty('field-selected', 'fill-opacity', fillOpacity(0.55));
+            if (grid && reveal) {
+                showGrid(reducedMotion() ? 0 : 400);
             }
         },
         setBasemap(on) {

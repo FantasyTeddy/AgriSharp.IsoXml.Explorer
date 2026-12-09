@@ -1,0 +1,360 @@
+using System.Globalization;
+using AgriSharp.IsoXml.Grids;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>A task's grid, as the map offers it before its cells are read.</summary>
+/// <param name="Task">The task the grid belongs to.</param>
+/// <param name="Grid">The grid.</param>
+/// <param name="Title">The task's name, for the map's choice of grid.</param>
+/// <param name="Extent">The area the grid's layout covers, or <see langword="null"/> if the layout is incomplete.</param>
+public sealed record GridChoice(IsoTask Task, IsoGrid Grid, string Title, MapBounds? Extent)
+{
+    /// <summary>The grids of a set, one for each task that has one, in the order of the tasks.</summary>
+    public static IReadOnlyList<GridChoice> Of(TaskDataSet set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var choices = new List<GridChoice>();
+        foreach (var task in set.TaskData.Tasks)
+        {
+            // A task has at most one grid; validation reports a second.
+            if (task.Grids.Count > 0)
+            {
+                choices.Add(new GridChoice(task, task.Grids[0], ModelTree.Name(task), ExtentOf(task.Grids[0])));
+            }
+        }
+
+        return choices;
+    }
+
+    private static MapBounds? ExtentOf(IsoGrid grid)
+    {
+        var (west, south) = (grid.MinimumEastPosition, grid.MinimumNorthPosition);
+        var east = west + (grid.CellEastSize * grid.MaximumColumn);
+        var north = south + (grid.CellNorthSize * grid.MaximumRow);
+        return double.IsFinite(east) && double.IsFinite(north) && east > west && north > south
+            && west >= -180 && east <= 180 && south >= -90 && north <= 90
+            ? new MapBounds(west, south, east, north)
+            : null;
+    }
+}
+
+/// <summary>The cells of a grid as the map draws them, or why they cannot be read.</summary>
+/// <param name="Map">The cells, or <see langword="null"/> if they cannot be read.</param>
+/// <param name="Failure">Why the cells cannot be read, e.g. a grid file the set lacks.</param>
+public sealed record GridRead(GridMap? Map, string? Failure);
+
+/// <summary>One colour of a grid on the map, as its legend lists it.</summary>
+/// <param name="Key">The colour: <c>ramp-1</c> (least) to <c>ramp-5</c> (most), <c>zone-1</c> to <c>zone-8</c>, or <c>none</c>.</param>
+/// <param name="Label">What the colour stands for, e.g. "Zone 2 Low: 15000" or "13000 to 15160".</param>
+public sealed record GridKey(string Key, string Label);
+
+/// <summary>
+/// The cells of a grid as the map draws them: each cell's colour, the legend, and what a cell holds when it is clicked.
+/// </summary>
+/// <remarks>
+/// Values are coloured in up to five steps of one hue, from the least to the most (the page's colours make less lighter
+/// on a light background and darker on a dark one): each value its own step if there are five or fewer, otherwise five
+/// equal ranges between the least and the most. A type 1 grid is coloured that way by its zones' values if every zone
+/// it names sets one value of the same DDI, which states the value's unit (ISO 11783-11); otherwise each zone has a
+/// colour of its own.
+/// </remarks>
+public sealed class GridMap
+{
+    private const int Steps = 5;
+
+    /// <summary>The most rows or columns the map draws: an image of one pixel per cell, which most devices draw up to this size.</summary>
+    public const int LargestSide = 4096;
+
+    /// <summary>The colours a zone can have of its own; further zones share <c>zone-other</c>.</summary>
+    public const int ZoneColours = 8;
+
+    private readonly GridCells _cells;
+
+    private GridMap(GridCells cells, MapBounds bounds, string caption, IReadOnlyList<GridKey> keys, byte[] colours, IReadOnlyList<string> problems)
+    {
+        _cells = cells;
+        Bounds = bounds;
+        Caption = caption;
+        Keys = keys;
+        Colours = colours;
+        Problems = problems;
+    }
+
+    /// <summary>The number of rows; row 0 is the southernmost.</summary>
+    public int Rows => _cells.Rows;
+
+    /// <summary>The number of columns; column 0 is the westernmost.</summary>
+    public int Columns => _cells.Columns;
+
+    /// <summary>The area the cells cover.</summary>
+    public MapBounds Bounds { get; }
+
+    /// <summary>What the colours show, e.g. "DDI 1 (hex 0001), from the least to the most".</summary>
+    public string Caption { get; }
+
+    /// <summary>The legend, in order: each zone or value the cells have, or the five ranges of values.</summary>
+    public IReadOnlyList<GridKey> Keys { get; }
+
+    /// <summary>For each cell, row by row from the south and west, the index of its colour in <see cref="Keys"/>.</summary>
+    public byte[] Colours { get; }
+
+    /// <summary>What reading the cells reported, e.g. cells that name a zone the task lacks. The cells are drawn.</summary>
+    public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>Reads the cells of a grid.</summary>
+    /// <exception cref="IsoXmlFormatException">The layout is incomplete, or the file is missing or too short.</exception>
+    /// <exception cref="NotSupportedException">The grid has no cells, or more rows or columns than the map draws.</exception>
+    public static async Task<GridMap> ReadAsync(TaskDataSet set, IsoGrid grid, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(grid);
+        // Checked before reading: a grid too large to draw may also be too large to hold.
+        if (grid.MaximumRow == 0 || grid.MaximumColumn == 0)
+        {
+            throw new NotSupportedException("The grid has no cells.");
+        }
+
+        if (grid.MaximumRow > LargestSide || grid.MaximumColumn > LargestSide)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The grid has {grid.MaximumRow} rows and {grid.MaximumColumn} columns; the map draws at most {LargestSide} of each."));
+        }
+
+        var cells = await set.ReadGridCellsAsync(grid, cancellationToken).ConfigureAwait(false);
+        var south = cells.GetBounds(0, 0);
+        var north = cells.GetBounds(cells.Rows - 1, cells.Columns - 1);
+        var bounds = new MapBounds(south.West, south.South, north.East, north.North);
+        var problems = cells.Diagnostics.Select(d => d.Message).ToList();
+        return cells switch
+        {
+            ZoneGridCells zones => ByZone(zones, bounds, problems),
+            ValueGridCells values => ByValue(values, bounds, problems),
+            _ => throw new NotSupportedException($"Grids of type {grid.Type} are not supported."),
+        };
+    }
+
+    /// <summary>What a cell holds, e.g. "Row 3, column 5: Zone 2 Low, DDI 1 (hex 0001) = 15000".</summary>
+    /// <param name="row">The row, from 0 in the south.</param>
+    /// <param name="column">The column, from 0 in the west.</param>
+    public string Describe(int row, int column)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Rows);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, Columns);
+        var place = string.Create(CultureInfo.InvariantCulture, $"Row {row + 1}, column {column + 1} from the south-west corner");
+        var values = string.Join("; ", _cells.GetValues(row, column).Select(v => ValueText.Quantity(v.Variable, v.Value)));
+        if (_cells is ZoneGridCells zones)
+        {
+            var code = zones.GetZoneCode(row, column);
+            return zones.GetZone(row, column) is { } zone
+                ? $"{place}: {ZoneName(zone)}{(values.Length == 0 ? ", no values" : $", {values}")}"
+                : string.Create(CultureInfo.InvariantCulture, $"{place}: zone {code}, which the task lacks or has more than once");
+        }
+
+        return $"{place}: {values}";
+    }
+
+    private static GridMap ByZone(ZoneGridCells cells, MapBounds bounds, List<string> problems)
+    {
+        // The zones the cells name, each found once in the task or not.
+        var zones = new Dictionary<byte, IsoTreatmentZone?>();
+        for (var row = 0; row < cells.Rows; row++)
+        {
+            for (var column = 0; column < cells.Columns; column++)
+            {
+                var code = cells.GetZoneCode(row, column);
+                if (!zones.ContainsKey(code))
+                {
+                    zones[code] = cells.GetZone(row, column);
+                }
+            }
+        }
+
+        var found = zones.Values.OfType<IsoTreatmentZone>().ToList();
+        var keys = new List<GridKey>();
+        var colourOf = new Dictionary<byte, byte>();
+        string caption;
+        var variable = found.Count > 0 && found.All(z => z.ProcessDataVariables.Count == 1)
+            && found.All(z => z.ProcessDataVariables[0].Ddi.Value == found[0].ProcessDataVariables[0].Ddi.Value)
+                ? found[0].ProcessDataVariables[0]
+                : null;
+        if (variable is not null)
+        {
+            var steps = new StepScale(found.Select(z => (long)z.ProcessDataVariables[0].Value));
+            caption = $"zones by {ValueText.Ddi(variable.Ddi)}, from the least to the most";
+            foreach (var zone in found.OrderBy(z => z.ProcessDataVariables[0].Value).ThenBy(z => z.Code))
+            {
+                var value = zone.ProcessDataVariables[0];
+                colourOf[zone.Code] = (byte)keys.Count;
+                keys.Add(new GridKey(Ramp(steps.StepOf(value.Value)), $"{ZoneName(zone)}: {ValueText.Of(value, value.Value)}"));
+            }
+        }
+        else
+        {
+            caption = "zones, each in a colour of its own";
+            var ordered = found.OrderBy(z => z.Code).ToList();
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                if (i < ZoneColours)
+                {
+                    colourOf[ordered[i].Code] = (byte)keys.Count;
+                    keys.Add(new GridKey(string.Create(CultureInfo.InvariantCulture, $"zone-{i + 1}"), ZoneName(ordered[i])));
+                }
+                else
+                {
+                    if (i == ZoneColours)
+                    {
+                        keys.Add(new GridKey("zone-other", "Further zones"));
+                    }
+
+                    colourOf[ordered[i].Code] = (byte)(keys.Count - 1);
+                }
+            }
+        }
+
+        if (zones.ContainsValue(null))
+        {
+            var none = (byte)keys.Count;
+            keys.Add(new GridKey("none", "A zone the task does not have, or has more than once"));
+            foreach (var (code, zone) in zones.Where(z => z.Value is null))
+            {
+                colourOf[code] = none;
+            }
+        }
+
+        var colours = new byte[cells.Rows * cells.Columns];
+        for (var row = 0; row < cells.Rows; row++)
+        {
+            for (var column = 0; column < cells.Columns; column++)
+            {
+                colours[(row * cells.Columns) + column] = colourOf[cells.GetZoneCode(row, column)];
+            }
+        }
+
+        return new GridMap(cells, bounds, caption, keys, colours, problems);
+    }
+
+    private static GridMap ByValue(ValueGridCells cells, MapBounds bounds, List<string> problems)
+    {
+        // The first of the template zone's values; a click on a cell shows them all.
+        var variable = cells.Variables[0];
+        var values = new int[cells.Rows * cells.Columns];
+        for (var row = 0; row < cells.Rows; row++)
+        {
+            for (var column = 0; column < cells.Columns; column++)
+            {
+                values[(row * cells.Columns) + column] = cells.GetValue(row, column, 0);
+            }
+        }
+
+        var steps = new StepScale(values.Select(v => (long)v));
+        var keys = new List<GridKey>();
+        var colourOf = new Dictionary<int, byte>();
+        foreach (var (step, label) in steps.Labels(raw => ValueText.Of(variable, raw)))
+        {
+            colourOf[step] = (byte)keys.Count;
+            keys.Add(new GridKey(Ramp(step), label));
+        }
+
+        var colours = new byte[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            colours[i] = colourOf[steps.StepOf(values[i])];
+        }
+
+        var caption = $"{ValueText.Ddi(variable.Ddi)}, from the least to the most";
+        if (cells.Variables.Count > 1)
+        {
+            caption += string.Create(CultureInfo.InvariantCulture, $"; the first of the {cells.Variables.Count} values of each cell (click a cell for all)");
+        }
+
+        return new GridMap(cells, bounds, caption, keys, colours, problems);
+    }
+
+    private static string Ramp(int step) => string.Create(CultureInfo.InvariantCulture, $"ramp-{step}");
+
+    private static string ZoneName(IsoTreatmentZone zone) =>
+        string.Create(CultureInfo.InvariantCulture, $"Zone {zone.Code}") + (string.IsNullOrWhiteSpace(zone.Designator) ? "" : $" {zone.Designator}");
+
+    // Values on a scale of five steps: each value its own step if there are five or fewer, spread over the scale;
+    // otherwise five equal ranges between the least and the most.
+    private sealed class StepScale
+    {
+        private readonly long[] _distinct;
+        private readonly long _least;
+        private readonly double _width;
+
+        public StepScale(IEnumerable<long> values)
+        {
+            var distinct = new SortedSet<long>();
+            foreach (var value in values)
+            {
+                // More than five are ranges: only the least and the most matter then.
+                if (distinct.Count <= Steps || value < distinct.Min || value > distinct.Max)
+                {
+                    distinct.Add(value);
+                }
+            }
+
+            _least = distinct.Min;
+            _width = (distinct.Max - distinct.Min) / (double)Steps;
+            _distinct = distinct.Count <= Steps ? [.. distinct] : [];
+        }
+
+        /// <summary>The step of a value, from 1 (least) to 5.</summary>
+        public int StepOf(long value)
+        {
+            if (_distinct.Length > 0)
+            {
+                // One value is the middle step; two or more spread from the first step to the last.
+                var index = Array.IndexOf(_distinct, value);
+                return _distinct.Length == 1 ? (Steps + 1) / 2 : 1 + (int)Math.Round(index * (Steps - 1) / (double)(_distinct.Length - 1));
+            }
+
+            return 1 + Math.Min(Steps - 1, (int)((value - _least) / _width));
+        }
+
+        /// <summary>Each step that values have, with what it stands for.</summary>
+        public IEnumerable<(int Step, string Label)> Labels(Func<long, string> text)
+        {
+            if (_distinct.Length > 0)
+            {
+                return _distinct.Select(v => (StepOf(v), text(v)));
+            }
+
+            return Enumerable.Range(0, Steps).Select(i =>
+                (i + 1, $"{text((long)Math.Round(_least + (i * _width)))} to {(i < Steps - 1 ? "under " : "")}{text((long)Math.Round(_least + ((i + 1) * _width)))}"));
+        }
+    }
+}
+
+/// <summary>How the page shows the value of a process data variable.</summary>
+public static class ValueText
+{
+    /// <summary>
+    /// A DDI as the page names it. Without a DDI dictionary its meaning and unit are not known here; the file writes DDIs
+    /// in hexadecimal, isobus.net lists them by decimal number.
+    /// </summary>
+    public static string Ddi(IsoDdi ddi) => string.Create(CultureInfo.InvariantCulture, $"DDI {ddi.Value} (hex {ddi})");
+
+    /// <summary>
+    /// A value of a variable: with its value presentation (VPN) if it has a usable one, e.g. "2.00 kg", otherwise raw.
+    /// </summary>
+    public static string Of(IsoProcessDataVariable variable, long raw)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+        if (variable.ValuePresentation?.Target is { } presentation && presentation.GetDisplayValue(raw) is { } shown)
+        {
+            var number = shown.ToString("F" + presentation.NumberOfDecimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            return string.IsNullOrWhiteSpace(presentation.UnitDesignator) ? number : $"{number} {presentation.UnitDesignator}";
+        }
+
+        return raw.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A variable's DDI with a value, e.g. "DDI 1 (hex 0001) = 20000".</summary>
+    public static string Quantity(IsoProcessDataVariable variable, long raw) => $"{Ddi(variable.Ddi)} = {Of(variable, raw)}";
+}

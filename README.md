@@ -13,7 +13,8 @@ examples, and shows:
 
 - a summary: the ISOXML version, the data transfer origin, how many elements of each kind the data holds, and its
   files;
-- a map of the partfields' boundaries, lines and points, on which a click chooses a partfield;
+- a map of the partfields' boundaries, lines and points, on which a click chooses a partfield, and of one task's grid
+  at a time as coloured cells with a legend;
 - the tasks, each with its partfield, farm, customer, times, setpoints, products, workers and devices, and the
   partfields with their stated areas, the areas of their boundaries and their tasks;
 - the problems found when the files were read, and on request by validation, each linked to its explanation and, where

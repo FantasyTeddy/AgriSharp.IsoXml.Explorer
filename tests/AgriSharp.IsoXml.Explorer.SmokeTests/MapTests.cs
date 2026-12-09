@@ -115,6 +115,32 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await NoErrorsAsync();
     }
 
+    [Fact]
+    public async Task Shows_a_chosen_grid_with_its_legend_and_follows_the_chosen_task()
+    {
+        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var map = _page.Locator(".map");
+        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Grid" });
+        await Expect(picker).ToHaveValueAsync("");
+
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing" });
+
+        await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
+            .ToHaveTextAsync(["Zone 2 Low rate: 15000", "Zone 1 Standard rate: 20000", "Zone 3 High rate: 25000"]);
+        // A click in the north field also shows the cell under it.
+        await ChooseNorthFieldOnTheMapAsync();
+        await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d"));
+
+        await _page.Locator(".tasks").GetByRole(AriaRole.Button, new() { Name = "Top dressing" }).First.ClickAsync();
+
+        await Expect(picker).ToHaveValueAsync("1");
+        await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await NoErrorsAsync();
+    }
+
     // The map shows all partfields; the middle of its upper half lies in the north field.
     private async Task ChooseNorthFieldOnTheMapAsync()
     {

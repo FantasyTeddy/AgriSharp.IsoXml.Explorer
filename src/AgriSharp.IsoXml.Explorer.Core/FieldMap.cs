@@ -313,7 +313,23 @@ public sealed class FieldMap
 }
 
 /// <summary>An area of the map, in degrees.</summary>
-public sealed record MapBounds(double West, double South, double East, double North);
+public sealed record MapBounds(double West, double South, double East, double North)
+{
+    /// <summary>The area around all of the given ones, or <see langword="null"/> if none is given.</summary>
+    public static MapBounds? Around(IEnumerable<MapBounds?> areas)
+    {
+        ArgumentNullException.ThrowIfNull(areas);
+        MapBounds? around = null;
+        foreach (var area in areas.OfType<MapBounds>())
+        {
+            around = around is null
+                ? area
+                : new MapBounds(Math.Min(around.West, area.West), Math.Min(around.South, area.South), Math.Max(around.East, area.East), Math.Max(around.North, area.North));
+        }
+
+        return around;
+    }
+}
 
 /// <summary>How the map describes a computed area next to the stated one.</summary>
 public static class AreaText

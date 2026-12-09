@@ -10,11 +10,14 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <remarks>
 /// A conversion changes the set in place, so it is shown as a new instance: everything the page derived from the
 /// previous one is derived again. The source it was read from is kept, so that the original can be read again. What
-/// the page derives from a revision is held here, once: <see cref="Summary"/> and <see cref="Map"/>.
+/// the page derives from a revision is held here, once: <see cref="Summary"/>, <see cref="Map"/>, <see cref="Grids"/> and
+/// the grids' cells (<see cref="ReadGridAsync"/>).
 /// </remarks>
 public sealed class OpenedTaskData
 {
     private TaskDataSummary? _summary;
+    private IReadOnlyList<GridChoice>? _grids;
+    private readonly Dictionary<IsoGrid, Task<GridRead>> _gridMaps = new(ReferenceEqualityComparer.Instance);
 
     internal OpenedTaskData(string name, LoadResult loaded, SourceListing source, Func<CancellationToken, Task<LoadResult>> reload)
     {
@@ -73,6 +76,37 @@ public sealed class OpenedTaskData
     /// as part of that; until then, and for a set opened without the session, the map is empty.
     /// </summary>
     public FieldMap Map { get; private set; } = FieldMap.Empty;
+
+    /// <summary>The grids of the set, one for each task that has one.</summary>
+    public IReadOnlyList<GridChoice> Grids => _grids ??= GridChoice.Of(Set);
+
+    /// <summary>
+    /// The cells of a grid as the map draws them, read the first time they are asked for; or why they cannot be read,
+    /// e.g. a grid file the set lacks. While they are read, the set must not change.
+    /// </summary>
+    public Task<GridRead> ReadGridAsync(IsoGrid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        if (!_gridMaps.TryGetValue(grid, out var read))
+        {
+            read = ReadAsync(Set, grid);
+            _gridMaps[grid] = read;
+        }
+
+        return read;
+
+        static async Task<GridRead> ReadAsync(TaskDataSet set, IsoGrid grid)
+        {
+            try
+            {
+                return new GridRead(await GridMap.ReadAsync(set, grid).ConfigureAwait(false), null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new GridRead(null, ErrorText.For(ex));
+            }
+        }
+    }
 
     /// <summary>Reads the opened file or folder again, as it was before any conversion.</summary>
     internal Func<CancellationToken, Task<LoadResult>> Reload { get; }

@@ -53,6 +53,23 @@
     --map-guidance: light-dark(#7c3aed, #c4b5fd);
     --map-area: light-dark(#57534e, #d6d3d1);
     --map-point: light-dark(#a16207, #facc15);
+    /* Grids: one hue, lighter for less (darker for less on dark backgrounds, where the light end is the strong one),
+       checked for even steps and contrast with the surface; zones of their own in a colour-blind-checked order. */
+    --map-ramp-1: light-dark(#84b9f3, #1757ac);
+    --map-ramp-2: light-dark(#519ced, #2370cd);
+    --map-ramp-3: light-dark(#257de0, #338ced);
+    --map-ramp-4: light-dark(#1b64be, #6aabf1);
+    --map-ramp-5: light-dark(#0f4a96, #9dc8f7);
+    --map-zone-1: light-dark(#257de0, #338ced);
+    --map-zone-2: light-dark(#f47230, #e76624);
+    --map-zone-3: light-dark(#00b894, #00a888);
+    --map-zone-4: light-dark(#f2a600, #d28e05);
+    --map-zone-5: light-dark(#ee7fac, #e24d8b);
+    --map-zone-6: light-dark(#008a17, #0aac23);
+    --map-zone-7: light-dark(#6a4ce2, #9887ef);
+    --map-zone-8: light-dark(#ec4647, #eb6263);
+    --map-zone-other: light-dark(#78716c, #a8a29e);
+    --map-grid-none: light-dark(#d6d3d1, #44403c);
 }
 
 /* The colour scheme follows the system unless the user chose one; the choice is set on <html> by the page. */
@@ -474,6 +491,22 @@ code {
 .map-key[data-key="area"] { background-color: var(--map-area); }
 .map-key[data-key="point"] { background-color: var(--map-point); }
 
+.map-key[data-grid="ramp-1"] { background-color: var(--map-ramp-1); }
+.map-key[data-grid="ramp-2"] { background-color: var(--map-ramp-2); }
+.map-key[data-grid="ramp-3"] { background-color: var(--map-ramp-3); }
+.map-key[data-grid="ramp-4"] { background-color: var(--map-ramp-4); }
+.map-key[data-grid="ramp-5"] { background-color: var(--map-ramp-5); }
+.map-key[data-grid="zone-1"] { background-color: var(--map-zone-1); }
+.map-key[data-grid="zone-2"] { background-color: var(--map-zone-2); }
+.map-key[data-grid="zone-3"] { background-color: var(--map-zone-3); }
+.map-key[data-grid="zone-4"] { background-color: var(--map-zone-4); }
+.map-key[data-grid="zone-5"] { background-color: var(--map-zone-5); }
+.map-key[data-grid="zone-6"] { background-color: var(--map-zone-6); }
+.map-key[data-grid="zone-7"] { background-color: var(--map-zone-7); }
+.map-key[data-grid="zone-8"] { background-color: var(--map-zone-8); }
+.map-key[data-grid="zone-other"] { background-color: var(--map-zone-other); }
+.map-key[data-grid="none"] { background-color: var(--map-grid-none); }
+
 .map-key-area-fill {
     height: 0.875rem;
     border-radius: 2px;
@@ -496,8 +529,27 @@ code {
     outline: 1px solid var(--text);
 }
 
-.map-chosen {
+.map-chosen,
+.map-cell {
     margin: var(--space-3) 0 0;
+}
+
+.map-grid-caption {
+    margin: var(--space-3) 0 0;
+    font-size: var(--text-sm);
+}
+
+.map-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+}
+
+.map-grid-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 /* --- Opened set --- */

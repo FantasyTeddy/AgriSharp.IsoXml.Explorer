@@ -1,0 +1,234 @@
+using AgriSharp.IsoXml.Explorer.Examples;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class GridMapTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void Offers_each_task_with_a_grid_with_the_area_its_layout_covers()
+    {
+        var set = ExampleSet.Create();
+
+        var choices = GridChoice.Of(set);
+
+        Assert.Equal(["Spring fertilizing", "Top dressing"], choices.Select(c => c.Title));
+        var extent = choices[0].Extent!;
+        Assert.Equal(choices[0].Grid.MinimumEastPosition, extent.West);
+        Assert.Equal(choices[0].Grid.MinimumNorthPosition + (12 * 0.0003), extent.North, 9);
+    }
+
+    [Fact]
+    public async Task Colours_zones_that_set_one_value_of_one_DDI_by_that_value()
+    {
+        var set = ExampleSet.Create();
+
+        var map = await GridMap.ReadAsync(set, Fertilizing(set).Grids[0], Token);
+
+        Assert.Equal((12, 11), (map.Rows, map.Columns));
+        Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Caption);
+        Assert.Equal(
+            [new GridKey("ramp-1", "Zone 2 Low rate: 15000"), new GridKey("ramp-3", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
+            map.Keys);
+        // Low in the south-west corner, high in the north-east.
+        Assert.Equal(0, map.Colours[0]);
+        Assert.Equal(2, map.Colours[^1]);
+        Assert.Equal(132, map.Colours.Length);
+        Assert.Equal("Row 1, column 1 from the south-west corner: Zone 2 Low rate, DDI 1 (hex 0001) = 15000", map.Describe(0, 0));
+        Assert.Empty(map.Problems);
+    }
+
+    [Fact]
+    public async Task Colours_values_in_five_equal_ranges_from_the_least_to_the_most()
+    {
+        var set = ExampleSet.Create();
+        var grid = set.TaskData.Tasks.Single(t => t.Designator == "Top dressing").Grids[0];
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal("DDI 1 (hex 0001), from the least to the most", map.Caption);
+        Assert.Equal(["ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Keys.Select(k => k.Key));
+        Assert.Equal(["13000 to under 15160", "15160 to under 17320", "17320 to under 19480", "19480 to under 21640", "21640 to 23800"], map.Keys.Select(k => k.Label));
+        // 15000 in the south-west corner, 13000 in the dip west of the middle rows, 23800 in the north-east.
+        Assert.Equal(0, map.Colours[0]);
+        Assert.Equal(0, map.Colours[3 * 12]);
+        Assert.Equal(4, map.Colours[^1]);
+        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 (hex 0001) = 15000", map.Describe(0, 0));
+    }
+
+    [Theory]
+    [InlineData(1, "ramp-3")]
+    [InlineData(2, "ramp-1 ramp-5")]
+    [InlineData(5, "ramp-1 ramp-2 ramp-3 ramp-4 ramp-5")]
+    public async Task Gives_each_value_its_own_step_when_there_are_five_or_fewer(int distinct, string steps)
+    {
+        var (set, grid) = WithValues(column => -500 + (column % distinct));
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal(steps.Split(' '), map.Keys.Select(k => k.Key));
+        Assert.Equal(Enumerable.Range(-500, distinct).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)), map.Keys.Select(k => k.Label));
+        Assert.Equal(distinct - 1, map.Colours[distinct - 1]);
+    }
+
+    [Fact]
+    public async Task Puts_six_values_in_five_ranges_with_the_most_in_the_last()
+    {
+        var (set, grid) = WithValues(column => -10 + (column % 6 * 2));
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal(["-10 to under -8", "-8 to under -6", "-6 to under -4", "-4 to under -2", "-2 to 0"], map.Keys.Select(k => k.Label));
+        Assert.Equal([0, 1, 2, 3, 4, 4], map.Colours.Take(6).Select(c => (int)c));
+    }
+
+    [Fact]
+    public async Task Refuses_a_grid_too_large_to_draw_before_reading_it()
+    {
+        var set = ExampleSet.Create();
+        var grid = Fertilizing(set).Grids[0];
+        grid.MaximumRow = GridMap.LargestSide + 1;
+
+        var refused = await Assert.ThrowsAsync<NotSupportedException>(() => GridMap.ReadAsync(set, grid, Token));
+        Assert.Contains("4097 rows", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Gives_zones_colours_of_their_own_when_they_set_different_DDIs()
+    {
+        var set = ExampleSet.Create();
+        var task = Fertilizing(set);
+        task.TreatmentZones.Single(z => z.Code == 3).ProcessDataVariables[0].Ddi = IsoDdi.Parse("0006");
+
+        var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
+
+        Assert.Equal("zones, each in a colour of its own", map.Caption);
+        Assert.Equal(
+            [new GridKey("zone-1", "Zone 1 Standard rate"), new GridKey("zone-2", "Zone 2 Low rate"), new GridKey("zone-3", "Zone 3 High rate")],
+            map.Keys);
+        Assert.Equal(1, map.Colours[0]);
+    }
+
+    [Fact]
+    public async Task Shares_one_colour_among_the_zones_past_the_eighth()
+    {
+        var set = ExampleSet.Create();
+        var task = Fertilizing(set);
+        for (byte code = 4; code <= 10; code++)
+        {
+            var zone = new IsoTreatmentZone { Code = code };
+            zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = code * 1_000 });
+            zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0006"), Value = 1 });
+            task.TreatmentZones.Add(zone);
+        }
+
+        var cells = set.CreateZoneGridCells(task, task.Grids[0]);
+        for (var row = 0; row < cells.Rows; row++)
+        {
+            for (var column = 0; column < cells.Columns; column++)
+            {
+                cells.SetZone(row, column, (byte)(1 + (column % 10)));
+            }
+        }
+
+        set.SetGridCells(cells);
+
+        var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
+
+        Assert.Equal(9, map.Keys.Count);
+        Assert.Equal(new GridKey("zone-other", "Further zones"), map.Keys[^1]);
+        // Zones 9 and 10 in columns 9 and 10.
+        Assert.Equal(8, map.Colours[8]);
+        Assert.Equal(8, map.Colours[9]);
+        Assert.Equal(7, map.Colours[7]);
+    }
+
+    [Fact]
+    public async Task Marks_cells_whose_zone_the_task_lacks_and_reports_them()
+    {
+        var set = ExampleSet.Create();
+        var task = Fertilizing(set);
+        task.TreatmentZones.Remove(task.TreatmentZones.Single(z => z.Code == 3));
+
+        var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
+
+        Assert.Equal(["ramp-1", "ramp-5", "none"], map.Keys.Select(k => k.Key));
+        Assert.Equal(2, map.Colours[^1]);
+        Assert.NotEmpty(map.Problems);
+        Assert.Equal("Row 12, column 11 from the south-west corner: zone 3, which the task lacks or has more than once", map.Describe(11, 10));
+    }
+
+    [Fact]
+    public async Task Shows_values_with_their_value_presentation()
+    {
+        var set = ExampleSet.Create();
+        var task = Fertilizing(set);
+        var presentation = new IsoValuePresentation { Id = IsoId.Parse("VPN1"), Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
+        set.TaskData.ValuePresentations.Add(presentation);
+        foreach (var zone in task.TreatmentZones)
+        {
+            zone.ProcessDataVariables[0].ValuePresentation = presentation;
+        }
+
+        var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
+
+        Assert.Equal("Zone 2 Low rate: 150 l/ha", map.Keys[0].Label);
+        Assert.Equal("DDI 1 (hex 0001) = 150 l/ha", ValueText.Quantity(task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0], 15_000));
+    }
+
+    [Fact]
+    public async Task Says_why_a_grid_cannot_be_read_and_reads_it_once_per_revision()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var opened = session.Current!;
+        var grids = opened.Grids;
+        var fileName = grids[1].Grid.FileName;
+        grids[1].Grid.FileName = "GRD00099";
+
+        var first = opened.ReadGridAsync(grids[0].Grid);
+        Assert.Same(first, opened.ReadGridAsync(grids[0].Grid));
+        Assert.NotNull((await first).Map);
+
+        var missing = await opened.ReadGridAsync(grids[1].Grid);
+        Assert.Null(missing.Map);
+        Assert.Contains("GRD00099", missing.Failure, StringComparison.Ordinal);
+
+        // A revision reads again.
+        grids[1].Grid.FileName = fileName;
+        await session.ConvertAsync(IsoVersion.V3);
+        Assert.NotSame(first, session.Current!.ReadGridAsync(session.Current.Grids[0].Grid));
+    }
+
+    [Fact]
+    public void Finds_the_area_around_several()
+    {
+        Assert.Null(MapBounds.Around([null]));
+        Assert.Equal(
+            new MapBounds(1, 2, 7, 8),
+            MapBounds.Around([new MapBounds(1, 4, 5, 6), null, new MapBounds(3, 2, 7, 8)]));
+    }
+
+    // The top dressing's grid with a value for each column, the same in every row.
+    private static (TaskDataSet Set, IsoGrid Grid) WithValues(Func<int, int> value)
+    {
+        var set = ExampleSet.Create();
+        var task = set.TaskData.Tasks.Single(t => t.Designator == "Top dressing");
+        var cells = set.CreateValueGridCells(task, task.Grids[0]);
+        for (var row = 0; row < cells.Rows; row++)
+        {
+            for (var column = 0; column < cells.Columns; column++)
+            {
+                cells.SetValues(row, column, value(column));
+            }
+        }
+
+        set.SetGridCells(cells);
+        return (set, task.Grids[0]);
+    }
+
+    private static IsoTask Fertilizing(TaskDataSet set) => set.TaskData.Tasks.Single(t => t.Designator == "Spring fertilizing");
+}
