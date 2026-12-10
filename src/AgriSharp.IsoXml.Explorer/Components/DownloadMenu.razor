@@ -88,6 +88,11 @@
             // The first line only: a script error carries its stack after it.
             Session.DownloadFailed(ex.Message.Split('\n')[0]);
         }
+        catch (OutOfMemoryException ex)
+        {
+            // Handing a large file to the browser needs it once more.
+            Session.DownloadFailed(ErrorText.For(ex));
+        }
     }
 
     private async Task OnKeyDownAsync(KeyboardEventArgs e)
