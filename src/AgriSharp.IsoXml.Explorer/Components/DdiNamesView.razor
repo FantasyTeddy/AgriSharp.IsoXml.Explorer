@@ -1,0 +1,162 @@
+@using System.Globalization
+@implements IAsyncDisposable
+@inject DdiNames Names
+@inject IJSRuntime JS
+
+@* Loads, shows and forgets the isobus.net export: on the start page and as a panel of an opened set. It renders again
+   when the names change, e.g. when the export kept from an earlier visit has been read. *@
+@if (Panel)
+{
+    <section class="panel ddi-names" aria-labelledby="ddi-heading">
+        <div class="panel-header">
+            <div>
+                <h2 id="ddi-heading" tabindex="-1">DDI names</h2>
+                <p class="muted">@Intro</p>
+            </div>
+        </div>
+        @Body
+    </section>
+}
+else
+{
+    <div class="ddi-notice">
+        <p>@Intro</p>
+        @Body
+    </div>
+}
+
+@code {
+    private InputFile? _input;
+    private IJSObjectReference? _files;
+
+    /// <summary>Whether to show it as a panel of an opened set rather than as a section of the start page.</summary>
+    [Parameter]
+    public bool Panel { get; set; }
+
+    protected override void OnInitialized() => Names.Changed += OnNamesChanged;
+
+    private void OnNamesChanged() => StateHasChanged();
+
+    private RenderFragment Intro => __builder =>
+    {
+        @:A DDI is the number that says what a value is. The names and units of DDIs are in the ISO 11783-11 data
+        @:dictionary; load its export from
+        <a href="https://www.isobus.net/isobus/" target="_blank" rel="noopener">isobus.net</a>
+        @:("Data Dictionary: Complete list of entities with details - TXT") to see them here. It is read and kept in this
+        @:browser only, and you can forget it at any time.
+    };
+
+    private RenderFragment Body => __builder =>
+    {
+        <div role="status" class="ddi-status">
+            @if (Names.Busy)
+            {
+                <p class="reading"><span class="spinner" aria-hidden="true"></span> Reading the DDI export …</p>
+            }
+            else if (Names.Dictionary is { } dictionary)
+            {
+                <p>
+                    Names from @Names.FileName: @Count(dictionary.Entries.Count, "DDI", "DDIs")@(dictionary.Version is { } version ? $", version {version}" : ""),
+                    @(Names.Kept ? "kept in this browser." : "for this visit only.")
+                </p>
+            }
+            else
+            {
+                <p>No DDI export loaded: DDIs are shown by number.</p>
+            }
+
+            @if (Names.Failure is { } failure)
+            {
+                <div class="message message-warning">@failure</div>
+            }
+        </div>
+        @if (!Names.Busy && Names.Warnings.Count > 0)
+        {
+            <details class="ddi-warnings">
+                <summary>Reading it reported @Count(Names.Warnings.Count, "warning", "warnings")</summary>
+                <ul role="list">
+                    @foreach (var warning in Names.Warnings)
+                    {
+                        <li><code>@warning.Code</code> @Line(warning) @warning.Message</li>
+                    }
+                </ul>
+            </details>
+        }
+
+        <div class="button-row">
+            <label class="button">
+                <InputFile @ref="_input" class="visually-hidden" OnChange="LoadAsync" accept=".txt,text/plain" />
+                <Icon Name="file" />
+                @(Names.Dictionary is null ? "Load the DDI export" : "Load another DDI export")
+            </label>
+            @if (Names.Kept)
+            {
+                <button type="button" class="button" @onclick="ForgetAsync" aria-disabled="@(Names.Busy ? "true" : "false")">
+                    Forget the DDI export
+                </button>
+            }
+        </div>
+    };
+
+    private async Task LoadAsync(InputFileChangeEventArgs e)
+    {
+        // A cancelled dialog reports a change without files.
+        if (e.FileCount == 0)
+        {
+            return;
+        }
+
+        var file = e.File;
+        await ClearAsync();
+        await Names.LoadAsync(file.Name, file.Size, () => file.OpenReadStream(maxAllowedSize: DdiNames.LargestExport));
+    }
+
+    // The button goes away: the focus moves to the input that loads an export, so that it is not lost.
+    private async Task ForgetAsync()
+    {
+        await Names.ForgetAsync();
+        if (!Names.Kept && _input?.Element is { } element)
+        {
+            await element.FocusAsync();
+        }
+    }
+
+    // Forgets the choice, so that choosing the same file again loads it again.
+    private async Task ClearAsync()
+    {
+        if (_input?.Element is not { } element)
+        {
+            return;
+        }
+
+        try
+        {
+            _files ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/files.js");
+            await _files.InvokeVoidAsync("clear", element);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private static string Line(AgriSharp.IsoXml.Diagnostics.Diagnostic warning) =>
+        warning.Location.Line is { } line ? string.Create(CultureInfo.InvariantCulture, $"(line {line})") : "";
+
+    private static string Count(int count, string one, string many) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count:N0} {(count == 1 ? one : many)}");
+
+    public async ValueTask DisposeAsync()
+    {
+        Names.Changed -= OnNamesChanged;
+        if (_files is not null)
+        {
+            try
+            {
+                await _files.DisposeAsync();
+            }
+            catch (JSException)
+            {
+            }
+        }
+    }
+}

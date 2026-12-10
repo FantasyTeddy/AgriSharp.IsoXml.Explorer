@@ -21,4 +21,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\AgriSharp.IsoXml.Explorer.Core.Tests\MadeUpExport.cs" Link="MadeUpExport.cs" />
+  </ItemGroup>
+
 </Project>

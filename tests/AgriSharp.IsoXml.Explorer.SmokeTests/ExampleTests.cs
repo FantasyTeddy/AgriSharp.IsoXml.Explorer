@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Text;
+using AgriSharp.IsoXml.Explorer.TestData;
 using Microsoft.Playwright;
 
 namespace AgriSharp.IsoXml.Explorer.SmokeTests;
@@ -69,6 +71,28 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await devices.GetByRole(AriaRole.Button, new() { Name = "Details of Sprayer", Exact = true }).ClickAsync();
         await Expect(_page.Locator(".model-details h3")).ToHaveTextAsync("DVC1 · Sprayer");
         await Expect(devices.Locator(".device-card[aria-current='true'] h3")).ToHaveTextAsync("Sprayer");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Names_DDIs_from_a_loaded_export_kept_until_it_is_forgotten()
+    {
+        var export = new FilePayload { Name = "export.txt", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(MadeUpExport.Text) };
+        await _page.Locator(".ddi-notice input[type=file]").SetInputFilesAsync(export);
+        await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("Names from export.txt: 4 DDIs, version 2099010101, kept in this browser.");
+
+        // Kept in the browser: read again on the next visit.
+        await _page.ReloadAsync();
+        await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("Names from export.txt");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var devices = _page.Locator(".devices");
+        await devices.GetByRole(AriaRole.Button, new() { Name = "5 elements of Sprayer", Exact = true }).ClickAsync();
+        var elements = devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" });
+        await Expect(elements.GetByText("Rate: Made-up Rate (DDI 1, hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
+
+        await _page.Locator(".ddi-names").GetByRole(AriaRole.Button, new() { Name = "Forget the DDI export" }).ClickAsync();
+        await Expect(elements.GetByText("Rate: DDI 1 (hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".ddi-names .ddi-status")).ToContainTextAsync("No DDI export loaded");
         await NoErrorsAsync();
     }
 

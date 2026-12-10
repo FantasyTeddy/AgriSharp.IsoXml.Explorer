@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Devices;
 using AgriSharp.IsoXml.Model;
 using AgriSharp.IsoXml.TimeLogs;
@@ -8,26 +9,103 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <summary>One value of a TimeLog over time, as its chart shows it.</summary>
 /// <param name="Title">What the value is: the name of its process data, or its DDI.</param>
 /// <param name="Detail">Where it comes from: the device element, the DDI and the unit, as far as known.</param>
-/// <param name="Unit">The unit of <paramref name="Values"/>: the device's, or <see langword="null"/> for raw values.</param>
-/// <param name="Decimals">How many decimals the device shows the value with.</param>
+/// <param name="Unit">
+/// The unit of <paramref name="Values"/>: the device's, else the data dictionary's, or <see langword="null"/> for raw
+/// values.
+/// </param>
+/// <param name="Decimals">How many decimals the value is shown with.</param>
 /// <param name="Values">
-/// Two values per time bucket, the least and the most, in the device's unit; both <see langword="null"/> before the
-/// value is first logged and in a bucket without any record, e.g. a pause in recording. A bucket with records but
+/// Two values per time bucket, the least and the most, in <paramref name="Unit"/>; both <see langword="null"/> before
+/// the value is first logged and in a bucket without any record, e.g. a pause in recording. A bucket with records but
 /// without a logged value holds the last value before it, as a record holds only the values that changed or were due.
 /// </param>
 /// <param name="Range">The least and the most value, for reading, e.g. "from 150 l/ha to 250 l/ha".</param>
 public sealed record ValueSeries(string Title, string Detail, string? Unit, int Decimals, double?[] Values, string Range);
 
+/// <summary>
+/// One value of a TimeLog as it was collected: its raw values per time bucket, and what the device says about it.
+/// </summary>
+/// <param name="Definition">The value as the TimeLog's header lists it.</param>
+/// <param name="Device">The device whose element logs it, if found.</param>
+/// <param name="Element">The element that logs it, if found in its device's tree.</param>
+/// <param name="Data">The element's process data with the value's DDI, if any.</param>
+/// <param name="Presentation">The device's value presentation of it, if any.</param>
+/// <param name="Raw">Two raw values per time bucket, as <see cref="ValueSeries.Values"/> holds them scaled.</param>
+/// <param name="Lowest">The least raw value logged.</param>
+/// <param name="Highest">The most raw value logged.</param>
+public sealed record LoggedValue(
+    TimeLogValueDefinition Definition,
+    IsoDevice? Device,
+    DeviceElementNode? Element,
+    DeviceProcessDataNode? Data,
+    IsoDeviceValuePresentation? Presentation,
+    double?[] Raw,
+    long Lowest,
+    long Highest)
+{
+    /// <summary>
+    /// The value as its chart shows it: in the device's unit where the device states it, else in the unit of the data
+    /// dictionary the user loaded, else raw; named by its process data, else by its DDI.
+    /// </summary>
+    public ValueSeries Show(IDdiDictionary? names)
+    {
+        var scale = Definition.Ddi is { } ddi ? ValueScale.Of(Presentation, ddi, names, Device) : ValueScale.Raw;
+        var values = new double?[Raw.Length];
+        for (var i = 0; i < Raw.Length; i++)
+        {
+            values[i] = Raw[i] is { } raw ? scale.Value((long)raw) : null;
+        }
+
+        var range = Lowest == Highest
+            ? $"always {scale.Text(Lowest)}"
+            : $"from {scale.Text(Lowest)} to {scale.Text(Highest)}";
+        var (title, detail) = Describe(scale, names);
+        return new ValueSeries(title, detail, scale.Unit, scale.Decimals, values, range);
+    }
+
+    private (string Title, string Detail) Describe(ValueScale scale, IDdiDictionary? names)
+    {
+        if (Definition.Ddi is not { } ddi)
+        {
+            // A value of a PGN, or one whose DDI the header states in a way that cannot be read.
+            return Definition.Pgn is { } number
+                ? (string.Create(CultureInfo.InvariantCulture, $"PGN {number}, bits {Definition.PgnStartBit} to {Definition.PgnStopBit}"), "raw values")
+                : ("A value whose DDI cannot be read", $"of {Definition.DeviceElementId?.ToString() ?? "no element"}, raw values");
+        }
+
+        var title = string.IsNullOrWhiteSpace(Data?.ProcessData.Designator) ? ValueText.Ddi(ddi, names, Device) : Data.ProcessData.Designator;
+        var parts = new List<string>(3);
+        parts.Add(Element is not null
+            ? $"of {(string.IsNullOrWhiteSpace(Element.Element.Designator) ? Definition.DeviceElementId.ToString() : Element.Element.Designator)}"
+            : $"of {Definition.DeviceElementId?.ToString() ?? "no element"} (not found in the devices)");
+        if (Data is not null)
+        {
+            parts.Add(ValueText.Ddi(ddi, names, Device));
+        }
+
+        parts.Add(scale.Source switch
+        {
+            ValueSource.Device => scale.Unit is { } unit ? $"in {unit}" : "as the device shows it",
+            ValueSource.Dictionary => scale.Unit is { } unit ? $"in {unit} by the data dictionary" : "scaled by the data dictionary",
+            _ => "raw values",
+        });
+        return (title, string.Join(", ", parts));
+    }
+}
+
 /// <summary>The values of a TimeLog over time, reduced to the least and the most value per time bucket.</summary>
 /// <param name="Start">The time of the first record, as the TimeLog writes it (it states no time zone).</param>
 /// <param name="Step">How long each time bucket is.</param>
 /// <param name="Buckets">How many time buckets there are, from <paramref name="Start"/>.</param>
-/// <param name="Values">The values logged at least once, in the order of the header.</param>
+/// <param name="Logged">The values logged at least once, in the order of the header.</param>
 /// <param name="NotLogged">How many values the header lists that no record holds.</param>
-public sealed record TimeLogSeries(DateTime Start, TimeSpan Step, int Buckets, IReadOnlyList<ValueSeries> Values, int NotLogged)
+public sealed record TimeLogSeries(DateTime Start, TimeSpan Step, int Buckets, IReadOnlyList<LoggedValue> Logged, int NotLogged)
 {
     /// <summary>The end of the last time bucket: the time axis reaches to it.</summary>
     public DateTime End => Start + (Step * Buckets);
+
+    /// <summary>The values as their charts show them, with the data dictionary the user loaded, if any.</summary>
+    public IReadOnlyList<ValueSeries> Show(IDdiDictionary? names) => [.. Logged.Select(v => v.Show(names))];
 
     /// <summary>A TimeLog without records.</summary>
     public static TimeLogSeries Empty { get; } = new(default, TimeSpan.FromSeconds(1), 0, [], 0);
@@ -105,7 +183,7 @@ internal sealed class SeriesCollector
         last[bucket] = value;
     }
 
-    /// <summary>The values as their charts show them, in the device's units where the device states them.</summary>
+    /// <summary>The values as collected, each with the device element that logs it.</summary>
     public TimeLogSeries Finish(TaskDataSet set)
     {
         if (_start is not { } start)
@@ -114,7 +192,7 @@ internal sealed class SeriesCollector
         }
 
         var trees = set.TaskData.Devices.Select(d => d.GetElementTree()).ToList();
-        var values = new List<ValueSeries>();
+        var values = new List<LoggedValue>();
         var notLogged = 0;
         for (var d = 0; d < _definitions.Count; d++)
         {
@@ -171,69 +249,46 @@ internal sealed class SeriesCollector
         _used = (_used + 1) / 2;
     }
 
-    private ValueSeries Series(TimeLogValueDefinition definition, List<DeviceElementTree> trees, bool[] has, int[] least, int[] most, int[] last)
+    private LoggedValue Series(TimeLogValueDefinition definition, List<DeviceElementTree> trees, bool[] has, int[] least, int[] most, int[] last)
     {
-        var (title, detail, presentation) = Describe(definition, trees);
-        var shown = new double?[_used * 2];
+        var raw = new double?[_used * 2];
         double? carried = null;
         int? lowest = null, highest = null;
         for (var i = 0; i < _used; i++)
         {
             if (has[i])
             {
-                shown[2 * i] = Shown(least[i]);
-                shown[(2 * i) + 1] = Shown(most[i]);
-                carried = Shown(last[i]);
+                raw[2 * i] = least[i];
+                raw[(2 * i) + 1] = most[i];
+                carried = last[i];
                 lowest = lowest is { } low ? Math.Min(low, least[i]) : least[i];
                 highest = highest is { } high ? Math.Max(high, most[i]) : most[i];
             }
             else if (_recorded[i])
             {
-                shown[2 * i] = shown[(2 * i) + 1] = carried;
+                raw[2 * i] = raw[(2 * i) + 1] = carried;
             }
         }
 
-        var range = lowest == highest
-            ? $"always {ValueText.Of(presentation, lowest!.Value)}"
-            : $"from {ValueText.Of(presentation, lowest!.Value)} to {ValueText.Of(presentation, highest!.Value)}";
-        var unit = presentation?.GetDisplayValue(0) is null ? null : presentation.UnitDesignator;
-        // Raw values have no decimals.
-        var decimals = presentation?.GetDisplayValue(0) is null ? 0 : presentation.NumberOfDecimals;
-        return new ValueSeries(title, detail, string.IsNullOrWhiteSpace(unit) ? null : unit, decimals, shown, range);
-
-        double Shown(int raw) => presentation?.GetDisplayValue(raw) ?? raw;
-    }
-
-    // The element the value names is found in the tree of the device that has it; the value's process data with that
-    // DDI gives its name and value presentation. Without process data, a property with the DDI (isoxml-go, following
-    // IO-Tool).
-    private static (string Title, string Detail, IsoDeviceValuePresentation? Presentation) Describe(
-        TimeLogValueDefinition definition, List<DeviceElementTree> trees)
-    {
-        if (definition.Ddi is not { } ddi)
+        // The element the value names is found in the tree of the device that has it; the value's process data with
+        // that DDI gives its name and value presentation. Without process data, a property with the DDI (isoxml-go,
+        // following IO-Tool).
+        DeviceElementTree? tree = null;
+        DeviceElementNode? element = null;
+        if (definition.Ddi is not null && definition.DeviceElementId is { } id)
         {
-            // A value of a PGN, or one whose DDI the header states in a way that cannot be read.
-            return definition.Pgn is { } number
-                ? (string.Create(CultureInfo.InvariantCulture, $"PGN {number}, bits {definition.PgnStartBit} to {definition.PgnStopBit}"), "raw values", null)
-                : ("A value whose DDI cannot be read", $"of {definition.DeviceElementId?.ToString() ?? "no element"}, raw values", null);
+            foreach (var candidate in trees)
+            {
+                if (candidate.FindElement(id) is { } found)
+                {
+                    (tree, element) = (candidate, found);
+                    break;
+                }
+            }
         }
 
-        var element = definition.DeviceElementId is { } id ? trees.Select(t => t.FindElement(id)).FirstOrDefault(e => e is not null) : null;
-        var data = element?.FindProcessData(ddi);
-        var presentation = data?.ValuePresentation ?? (data is null ? element?.FindProperty(ddi)?.ValuePresentation : null);
-        var title = string.IsNullOrWhiteSpace(data?.ProcessData.Designator) ? ValueText.Ddi(ddi) : data.ProcessData.Designator;
-        var parts = new List<string>(3);
-        parts.Add(element is not null
-            ? $"of {(string.IsNullOrWhiteSpace(element.Element.Designator) ? definition.DeviceElementId.ToString() : element.Element.Designator)}"
-            : $"of {definition.DeviceElementId?.ToString() ?? "no element"} (not found in the devices)");
-        if (data is not null)
-        {
-            parts.Add(ValueText.Ddi(ddi));
-        }
-
-        parts.Add(presentation?.GetDisplayValue(0) is not null && !string.IsNullOrWhiteSpace(presentation.UnitDesignator)
-            ? $"in {presentation.UnitDesignator}"
-            : presentation?.GetDisplayValue(0) is not null ? "as the device shows it" : "raw values");
-        return (title, string.Join(", ", parts), presentation);
+        var data = definition.Ddi is { } ddi ? element?.FindProcessData(ddi) : null;
+        var presentation = data?.ValuePresentation ?? (data is null && definition.Ddi is { } propertyDdi ? element?.FindProperty(propertyDdi)?.ValuePresentation : null);
+        return new LoggedValue(definition, tree?.Device, element, data, presentation, raw, lowest!.Value, highest!.Value);
     }
 }

@@ -29,10 +29,10 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, Fertilizing(set).Grids[0], Token);
 
         Assert.Equal((12, 11), (map.Rows, map.Columns));
-        Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Caption);
+        Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
         Assert.Equal(
             [new GridKey("ramp-1", "Zone 2 Low rate: 15000"), new GridKey("ramp-3", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
-            map.Keys);
+            map.Legend(null).Keys);
         // Low in the south-west corner, high in the north-east.
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(2, map.Colours[^1]);
@@ -49,9 +49,9 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal("DDI 1 (hex 0001), from the least to the most", map.Caption);
-        Assert.Equal(["ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Keys.Select(k => k.Key));
-        Assert.Equal(["13000 to under 15160", "15160 to under 17320", "17320 to under 19480", "19480 to under 21640", "21640 to 23800"], map.Keys.Select(k => k.Label));
+        Assert.Equal("DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
+        Assert.Equal(["ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Legend(null).Keys.Select(k => k.Key));
+        Assert.Equal(["13000 to under 15160", "15160 to under 17320", "17320 to under 19480", "19480 to under 21640", "21640 to 23800"], map.Legend(null).Keys.Select(k => k.Label));
         // 15000 in the south-west corner, 13000 in the dip west of the middle rows, 23800 in the north-east.
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(0, map.Colours[3 * 12]);
@@ -69,8 +69,8 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal(steps.Split(' '), map.Keys.Select(k => k.Key));
-        Assert.Equal(Enumerable.Range(-500, distinct).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)), map.Keys.Select(k => k.Label));
+        Assert.Equal(steps.Split(' '), map.Legend(null).Keys.Select(k => k.Key));
+        Assert.Equal(Enumerable.Range(-500, distinct).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)), map.Legend(null).Keys.Select(k => k.Label));
         Assert.Equal(distinct - 1, map.Colours[distinct - 1]);
     }
 
@@ -81,7 +81,7 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal(["10 to under 12", "12 to under 14", "14 to under 16", "16 to under 18", "18 to 20"], map.Keys.Select(k => k.Label));
+        Assert.Equal(["10 to under 12", "12 to under 14", "14 to under 16", "16 to under 18", "18 to 20"], map.Legend(null).Keys.Select(k => k.Label));
         Assert.Equal([0, 1, 2, 3, 4, 4], map.Colours.Take(6).Select(c => (int)c));
     }
 
@@ -92,10 +92,10 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal(new GridKey("zero", "0"), map.Keys[0]);
-        Assert.Equal("DDI 1 (hex 0001), from the least to the most, 0 apart", map.Caption);
+        Assert.Equal(new GridKey("zero", "0"), map.Legend(null).Keys[0]);
+        Assert.Equal("DDI 1 (hex 0001), from the least to the most, 0 apart", map.Legend(null).Caption);
         // The ranges start at the least other value.
-        Assert.Equal("1200 to under 1380", map.Keys[1].Label);
+        Assert.Equal("1200 to under 1380", map.Legend(null).Keys[1].Label);
         Assert.Equal([0, 0, 1], map.Colours.Take(3).Select(c => (int)c));
     }
 
@@ -106,9 +106,9 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal(["zero", "ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Keys.Select(k => k.Key));
-        Assert.Equal("-5 to under -3", map.Keys[1].Label);
-        Assert.Equal("4 to 6", map.Keys[^1].Label);
+        Assert.Equal(["zero", "ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Legend(null).Keys.Select(k => k.Key));
+        Assert.Equal("-5 to under -3", map.Legend(null).Keys[1].Label);
+        Assert.Equal("4 to 6", map.Legend(null).Keys[^1].Label);
         // -5 in the first range, 0 in its own colour, 6 in the last.
         Assert.Equal([1, 0, 5], new[] { map.Colours[0], map.Colours[5], map.Colours[11] }.Select(c => (int)c));
     }
@@ -137,7 +137,7 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal(new GridKey("zero", "0"), Assert.Single(map.Keys));
+        Assert.Equal(new GridKey("zero", "0"), Assert.Single(map.Legend(null).Keys));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class GridMapTests
 
         Assert.Equal(
             [new GridKey("zero", "Zone 2 Low rate: 0"), new GridKey("ramp-1", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
-            map.Keys);
+            map.Legend(null).Keys);
     }
 
     [Fact]
@@ -200,10 +200,10 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
-        Assert.Equal("zones, each in a colour of its own", map.Caption);
+        Assert.Equal("zones, each in a colour of its own", map.Legend(null).Caption);
         Assert.Equal(
             [new GridKey("zone-1", "Zone 1 Standard rate"), new GridKey("zone-2", "Zone 2 Low rate"), new GridKey("zone-3", "Zone 3 High rate")],
-            map.Keys);
+            map.Legend(null).Keys);
         Assert.Equal(1, map.Colours[0]);
     }
 
@@ -233,8 +233,8 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
-        Assert.Equal(9, map.Keys.Count);
-        Assert.Equal(new GridKey("zone-other", "Further zones"), map.Keys[^1]);
+        Assert.Equal(9, map.Legend(null).Keys.Count);
+        Assert.Equal(new GridKey("zone-other", "Further zones"), map.Legend(null).Keys[^1]);
         // Zones 9 and 10 in columns 9 and 10.
         Assert.Equal(8, map.Colours[8]);
         Assert.Equal(8, map.Colours[9]);
@@ -250,7 +250,7 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
-        Assert.Equal(["ramp-1", "ramp-5", "none"], map.Keys.Select(k => k.Key));
+        Assert.Equal(["ramp-1", "ramp-5", "none"], map.Legend(null).Keys.Select(k => k.Key));
         Assert.Equal(2, map.Colours[^1]);
         Assert.NotEmpty(map.Problems);
         Assert.Equal("Row 12, column 11 from the south-west corner: zone 3, which the task lacks or has more than once", map.Describe(11, 10));
@@ -270,7 +270,7 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
-        Assert.Equal("Zone 2 Low rate: 150 l/ha", map.Keys[0].Label);
+        Assert.Equal("Zone 2 Low rate: 150 l/ha", map.Legend(null).Keys[0].Label);
         Assert.Equal("DDI 1 (hex 0001) = 150 l/ha", ValueText.Quantity(task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0], 15_000));
     }
 

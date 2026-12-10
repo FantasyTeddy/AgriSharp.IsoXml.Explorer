@@ -147,7 +147,7 @@ public class MapStateTests
         Assert.False(state.Inspect(-1, 0));
         Assert.False(state.Inspect(0, state.GridMap!.Columns));
         Assert.True(state.Inspect(0, 0));
-        Assert.StartsWith("Row 1, column 1", state.Cell, StringComparison.Ordinal);
+        Assert.StartsWith("Row 1, column 1", state.CellText(null), StringComparison.Ordinal);
 
         var changes = state.Changes();
         state.SendingGrid(changes);

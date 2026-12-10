@@ -29,6 +29,7 @@ public sealed partial class Home : IDisposable
     private const string Diagnostics = "diagnostics-heading";
     private const string Details = "model-heading";
     private const string Conversion = "conversion-heading";
+    private const string DdiHeading = "ddi-heading";
 
     // The track read for the map, whose values the TimeLog panel charts.
     private ShownTrack? _track;
@@ -46,10 +47,14 @@ public sealed partial class Home : IDisposable
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
 
+    [Inject]
+    private DdiNames DdiNames { get; set; } = null!;
+
     public void Dispose()
     {
         Session.Changed -= OnChanged;
         Selection.Changed -= OnSelectionChanged;
+        DdiNames.Changed -= OnNamesChanged;
         Navigation.LocationChanged -= OnLocationChanged;
     }
 
@@ -57,6 +62,7 @@ public sealed partial class Home : IDisposable
     {
         Session.Changed += OnChanged;
         Selection.Changed += OnSelectionChanged;
+        DdiNames.Changed += OnNamesChanged;
         Navigation.LocationChanged += OnLocationChanged;
         _wasOpen = Session.Current is not null;
         _shownSource = Session.Current?.Source;
@@ -67,6 +73,12 @@ public sealed partial class Home : IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // The export kept from an earlier visit, read after the page is shown: the names follow once it is read.
+        if (firstRender)
+        {
+            await DdiNames.RestoreAsync();
+        }
+
         // The first open replaces the start page, and with it the input that had the focus: move the focus to the
         // set's heading, so that keyboard and screen reader users continue from there.
         if (!_wasOpen && Session.Current is not null)
@@ -209,6 +221,9 @@ public sealed partial class Home : IDisposable
             // Without the script the link does nothing; the panels are still there to scroll to.
         }
     }
+
+    // The names and units of DDIs, in every panel that shows DDIs.
+    private void OnNamesChanged() => StateHasChanged();
 
     private void OnChanged()
     {

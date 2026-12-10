@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
@@ -81,12 +82,13 @@ public static class TaskOverview
     /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
     /// default the model holds.
     /// </param>
-    public static IReadOnlyList<TaskCard> Tasks(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null)
+    /// <param name="names">The data dictionary the user loaded, if any: DDI names, and units where the file states none.</param>
+    public static IReadOnlyList<TaskCard> Tasks(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null, IDdiDictionary? names = null)
     {
         ArgumentNullException.ThrowIfNull(set);
         var marks = ValueMarks.From(diagnostics);
         var assumed = AssumedOffset(set);
-        return [.. set.TaskData.Tasks.Select(t => Card(t, assumed, marks))];
+        return [.. set.TaskData.Tasks.Select(t => Card(t, assumed, marks, names))];
     }
 
     /// <summary>The partfields, in the order of the set, each with the tasks that refer to it.</summary>
@@ -145,7 +147,7 @@ public static class TaskOverview
             ? "0 ha (stated; may mean not known)"
             : string.Create(CultureInfo.InvariantCulture, $"{squareMetres / 10_000.0:0.####} ha");
 
-    private static TaskCard Card(IsoTask task, TimeSpan assumed, ValueMarks marks)
+    private static TaskCard Card(IsoTask task, TimeSpan assumed, ValueMarks marks, IDdiDictionary? names)
     {
         var field = task.Partfield?.Target is { } partfield
             ? new Named(
@@ -206,7 +208,7 @@ public static class TaskOverview
 
             if (allocation.QuantityDdi is { } ddi && allocation.QuantityValue is { } quantity)
             {
-                details.Add(Quantity(ddi, quantity));
+                details.Add(Quantity(ddi, quantity, names));
             }
 
             products.Add(details.Count == 0 ? product : product with { Text = $"{product.Text}: {string.Join(", ", details)}" });
@@ -222,7 +224,7 @@ public static class TaskOverview
             Name(task.Customer),
             Planned(times, assumed),
             Worked(times, assumed),
-            Rates(task),
+            Rates(task, names),
             products,
             workers,
             devices,
@@ -232,7 +234,7 @@ public static class TaskOverview
     }
 
     // Each value a treatment zone sets: the default zone first, then the others by code.
-    private static List<string> Rates(IsoTask task)
+    private static List<string> Rates(IsoTask task, IDdiDictionary? names)
     {
         var lines = new List<string>();
         foreach (var zone in task.TreatmentZones.OrderBy(z => z.Code != task.DefaultTreatmentZoneCode).ThenBy(z => z.Code))
@@ -260,16 +262,16 @@ public static class TaskOverview
             foreach (var variable in zone.ProcessDataVariables)
             {
                 var product = Name(variable.Product) is { } p ? $"{p.Text}, " : "";
-                lines.Add($"{label}: {product}{ValueText.Quantity(variable, variable.Value)}");
+                lines.Add($"{label}: {product}{ValueText.Quantity(variable, variable.Value, names)}");
             }
         }
 
         return lines;
     }
 
-    // An allocation has no value presentation: its raw value.
-    private static string Quantity(IsoDdi ddi, int value) =>
-        string.Create(CultureInfo.InvariantCulture, $"{ValueText.Ddi(ddi)} = {value}");
+    // An allocation has no value presentation: its raw value, or scaled by the data dictionary.
+    private static string Quantity(IsoDdi ddi, int value, IDdiDictionary? names) =>
+        $"{ValueText.Ddi(ddi, names)} = {ValueScale.Of(null, ddi, names).Marked(value)}";
 
     private static string? Planned(List<IsoTime> times, TimeSpan assumed) =>
         times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start, assumed)) is { } planned

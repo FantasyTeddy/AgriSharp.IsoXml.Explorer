@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Devices;
 using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
@@ -104,10 +105,11 @@ public static class DeviceOverview
     /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
     /// default the model holds.
     /// </param>
-    public static DeviceTreeView Tree(IsoDevice device, IEnumerable<Diagnostic>? diagnostics = null)
+    /// <param name="names">The data dictionary the user loaded, if any: DDI names, and units where the device states none.</param>
+    public static DeviceTreeView Tree(IsoDevice device, IEnumerable<Diagnostic>? diagnostics = null, IDdiDictionary? names = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        var marks = ValueMarks.From(diagnostics);
+        var marks = new Context(ValueMarks.From(diagnostics), names, device);
         var tree = device.GetElementTree();
         var lines = new List<DeviceElementLine>(tree.Elements.Count);
 
@@ -131,7 +133,13 @@ public static class DeviceOverview
         return new DeviceTreeView(lines, [.. tree.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.DeviceTree))]);
     }
 
-    private static DeviceElementLine Line(DeviceElementNode node, int depth, ValueMarks marks)
+    // What every line of a tree is described with.
+    private sealed record Context(ValueMarks Marks, IDdiDictionary? Names, IsoDevice Device)
+    {
+        public ModelField? Of(IsoElement element, string field) => Marks.Of(element, field);
+    }
+
+    private static DeviceElementLine Line(DeviceElementNode node, int depth, Context marks)
     {
         var element = node.Element;
         var type = marks.Of(element, nameof(element.Type)) is { } typeMark
@@ -154,28 +162,37 @@ public static class DeviceOverview
         Stated(element.Designator) ?? element.Id?.ToString() ?? "Element without a name";
 
     // A process data has no value of its own; a TimeLog records its values. Its unit is the one the device shows them in.
-    private static string ProcessData(DeviceProcessDataNode node, ValueMarks marks)
+    private static string ProcessData(DeviceProcessDataNode node, Context marks)
     {
         var data = node.ProcessData;
         var unit = Stated(node.ValuePresentation?.UnitDesignator) is { } designator ? $", in {designator}"
             // A value presentation the device names but that cannot be found is listed with the broken links.
             : data.ValuePresentationObjectId is not null && node.ValuePresentation is null ? ", its value presentation cannot be found"
             : ", no unit stated";
+        // Where the device states no unit, the data dictionary's, if the DDI can be read.
+        if (Stated(node.ValuePresentation?.UnitDesignator) is null && marks.Of(data, "Ddi") is null
+            && ValueScale.Of(node.ValuePresentation, data.Ddi, marks.Names, marks.Device) is { Source: ValueSource.Dictionary, Unit: { } dictionaryUnit })
+        {
+            unit += $"; the data dictionary's unit is {dictionaryUnit}";
+        }
+
         return $"{Stated(data.Designator) ?? "Without a name"}: {Ddi(data, data.Ddi, marks)}{unit}";
     }
 
-    private static string Property(DevicePropertyNode node, ValueMarks marks)
+    private static string Property(DevicePropertyNode node, Context marks)
     {
         var property = node.Property;
+        // A DDI that cannot be read is not looked up in the dictionary.
+        var ddi = marks.Of(property, "Ddi") is null ? property.Ddi : (IsoDdi?)null;
         var value = marks.Of(property, nameof(property.Value)) is { } mark
             ? $"value {ValueMarks.Describe(mark)}"
-            : ValueText.Of(node.ValuePresentation, property.Value);
+            : ValueScale.Of(node.ValuePresentation, ddi, marks.Names, marks.Device).Marked(property.Value);
         return $"{Stated(property.Designator) ?? "Without a name"}: {Ddi(property, property.Ddi, marks)} = {value}";
     }
 
     // A DDI that is missing or cannot be read holds 0, which is a DDI of its own.
-    private static string Ddi(IsoElement owner, IsoDdi ddi, ValueMarks marks) =>
-        marks.Of(owner, "Ddi") is { } mark ? $"DDI {ValueMarks.Describe(mark)}" : ValueText.Ddi(ddi);
+    private static string Ddi(IsoElement owner, IsoDdi ddi, Context marks) =>
+        marks.Of(owner, "Ddi") is { } mark ? $"DDI {ValueMarks.Describe(mark)}" : ValueText.Ddi(ddi, marks.Names, marks.Device);
 
     private static string? Stated(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 }

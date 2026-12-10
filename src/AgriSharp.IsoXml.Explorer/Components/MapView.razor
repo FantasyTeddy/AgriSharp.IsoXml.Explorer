@@ -87,11 +87,12 @@
         </ul>
         @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
         {
-            <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @shown.Caption.</p>
+            var legend = shown.Legend(Names);
+            <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @legend.Caption.</p>
             <ul class="map-legend" role="list" aria-label="Legend of the grid">
-                @for (var i = 0; i < shown.Keys.Count; i++)
+                @for (var i = 0; i < legend.Keys.Count; i++)
                 {
-                    <li><span class="map-key map-key-area-fill" data-grid="@shown.Keys[i].Key" data-grid-index="@i"></span> @shown.Keys[i].Label</li>
+                    <li><span class="map-key map-key-area-fill" data-grid="@legend.Keys[i].Key" data-grid-index="@i"></span> @legend.Keys[i].Label</li>
                 }
             </ul>
         }
@@ -106,7 +107,7 @@
                     @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
                 </p>
             }
-            @if (_state.Cell is { } cell)
+            @if (_state.CellText(Names) is { } cell)
             {
                 <p class="map-cell">@cell</p>
             }
@@ -220,6 +221,10 @@
     [Parameter]
     public IsoElement? Selected { get; set; }
 
+    /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the file states none.</summary>
+    [Parameter]
+    public IDdiDictionary? Names { get; set; }
+
     /// <summary>Called with the partfield the user clicked on the map, or the task whose grid was picked.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
@@ -231,7 +236,7 @@
     private TimeLogTrack? _announced;
 
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, Names, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 

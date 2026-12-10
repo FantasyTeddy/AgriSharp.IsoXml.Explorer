@@ -27,13 +27,13 @@ public class TimeLogSeriesTests
                 ("Total area", "of Sprayer, DDI 116 (hex 0074), in ha", "ha", 2, "from 0.01 ha to 12.07 ha"),
                 ("Rate", "of Boom, DDI 1 (hex 0001), in l/ha", "l/ha", 0, "from 150 l/ha to 250 l/ha"),
             ],
-            series.Values.Select(v => (v.Title, v.Detail, v.Unit, v.Decimals, v.Range)));
-        Assert.All(series.Values, v => Assert.Equal(2 * 585, v.Values.Length));
+            series.Show(null).Select(v => (v.Title, v.Detail, v.Unit, v.Decimals, v.Range)));
+        Assert.All(series.Show(null), v => Assert.Equal(2 * 585, v.Values.Length));
         // The rate is recorded only when it changes, and holds until the next; nothing is recorded in the 25 s turns,
         // where the line breaks: the same steps for both values.
-        Assert.Equal(142, series.Values[1].Values.Count(v => v is null));
-        Assert.Equal(series.Values[0].Values.Select(v => v is null), series.Values[1].Values.Select(v => v is null));
-        Assert.Equal(250, series.Values[1].Values.Max());
+        Assert.Equal(142, series.Show(null)[1].Values.Count(v => v is null));
+        Assert.Equal(series.Show(null)[0].Values.Select(v => v is null), series.Show(null)[1].Values.Select(v => v is null));
+        Assert.Equal(250, series.Show(null)[1].Values.Max());
     }
 
     [Fact]
@@ -52,14 +52,14 @@ public class TimeLogSeriesTests
 
         Assert.Equal(TimeSpan.FromSeconds(4), series.Step);
         Assert.Equal(751, series.Buckets);
-        var values = Assert.Single(series.Values).Values;
+        var values = Assert.Single(series.Show(null)).Values;
         // Steps of 4 s: 0-3 s a record, but no value yet; 8-11 s from 5 to 7; no record in the steps between.
         Assert.Equal([null, null, null, null, 5, 7, null, null], values[..8]);
         Assert.Equal([null, null, 3, 3, null, null], values[(2 * 374)..(2 * 377)]);
         // The last record holds no value: the value stays as last recorded.
         Assert.Equal([null, null, 9, 9], values[^4..]);
-        Assert.Equal("from 3 to 9", series.Values[0].Range);
-        Assert.Equal(0, series.Values[0].Decimals);
+        Assert.Equal("from 3 to 9", series.Show(null)[0].Range);
+        Assert.Equal(0, series.Show(null)[0].Decimals);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class TimeLogSeriesTests
         }
 
         Add(collector, 100, null);
-        var values = Assert.Single(collector.Finish(new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis)).Values).Values;
+        var values = Assert.Single(collector.Finish(new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis)).Show(null)).Values;
 
         Assert.All(values[..20], v => Assert.Equal(5, v));
         Assert.All(values[20..200], v => Assert.Null(v));
@@ -91,7 +91,7 @@ public class TimeLogSeriesTests
 
         var series = collector.Finish(new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis));
 
-        var value = Assert.Single(series.Values);
+        var value = Assert.Single(series.Show(null));
         Assert.Equal(("DDI 65280 (hex FF00)", "of DET9 (not found in the devices), raw values", null, "always 42"), (value.Title, value.Detail, value.Unit, value.Range));
         Assert.Equal(1, series.NotLogged);
     }

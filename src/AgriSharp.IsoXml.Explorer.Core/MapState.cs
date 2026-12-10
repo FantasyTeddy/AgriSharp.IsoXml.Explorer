@@ -1,3 +1,4 @@
+using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
@@ -92,8 +93,12 @@ public sealed class MapState
     /// <summary>Whether the chosen grid is still to be read (<see cref="ReadGridAsync"/>).</summary>
     public bool GridPending { get; private set; }
 
-    /// <summary>What the last clicked cell holds, or <see langword="null"/>.</summary>
-    public string? Cell { get; private set; }
+    /// <summary>The last clicked cell of the grid shown, or <see langword="null"/>.</summary>
+    public (int Row, int Column)? ClickedCell { get; private set; }
+
+    /// <summary>What the last clicked cell holds, with the data dictionary the user loaded, or <see langword="null"/>.</summary>
+    public string? CellText(IDdiDictionary? names) =>
+        ClickedCell is { } cell && GridMap is { } grid ? grid.Describe(cell.Row, cell.Column, names) : null;
 
     /// <summary>The TimeLog whose track is chosen, or <see langword="null"/> for none.</summary>
     public TrackChoice? TrackChoice { get; private set; }
@@ -261,7 +266,7 @@ public sealed class MapState
         GridPending = false;
         GridMap = null;
         GridFailure = null;
-        Cell = null;
+        ClickedCell = null;
         if (GridChoice is not { } choice || Set is not { } set)
         {
             _reveal = false;
@@ -286,7 +291,7 @@ public sealed class MapState
             return false;
         }
 
-        Cell = grid.Describe(row, column);
+        ClickedCell = (row, column);
         return true;
     }
 

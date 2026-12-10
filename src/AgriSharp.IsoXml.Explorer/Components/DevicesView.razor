@@ -78,6 +78,7 @@
 @code {
     private OpenedTaskData? _shownSet;
     private IReadOnlyList<DiagnosticEntry>? _treesFrom;
+    private IDdiDictionary? _treesNamedBy;
     private IReadOnlyList<DeviceCard> _cards = [];
     private int _limit = MoreButton.PageSize;
 
@@ -97,6 +98,10 @@
     [Parameter]
     public IsoElement? Selected { get; set; }
 
+    /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the device states none.</summary>
+    [Parameter]
+    public IDdiDictionary? Names { get; set; }
+
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_shownSet, Set))
@@ -115,10 +120,16 @@
             _trees.Clear();
         }
 
+        if (!ReferenceEquals(_treesNamedBy, Names))
+        {
+            _treesNamedBy = Names;
+            _trees.Clear();
+        }
+
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, Names];
 
     private Task Show(IsoElement element) => OnShow.InvokeAsync(new ElementTarget(element, null));
 
@@ -134,7 +145,7 @@
     {
         if (!_trees.TryGetValue(device, out var tree))
         {
-            tree = DeviceOverview.Tree(device, Set.Diagnostics.Select(d => d.Diagnostic));
+            tree = DeviceOverview.Tree(device, Set.Diagnostics.Select(d => d.Diagnostic), Names);
             _trees[device] = tree;
         }
 

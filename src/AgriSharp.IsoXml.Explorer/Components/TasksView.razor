@@ -68,6 +68,12 @@
     [Parameter]
     public IsoElement? Selected { get; set; }
 
+    /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the file states none.</summary>
+    [Parameter]
+    public IDdiDictionary? Names { get; set; }
+
+    private IDdiDictionary? _cardsNamedBy;
+
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_shownSet, Set))
@@ -77,21 +83,22 @@
         }
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
-        if (!ReferenceEquals(_cardsFrom, Set.Diagnostics))
+        if (!ReferenceEquals(_cardsFrom, Set.Diagnostics) || !ReferenceEquals(_cardsNamedBy, Names))
         {
-            _cardsFrom = Set.Diagnostics;
-            _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic))];
+            (_cardsFrom, _cardsNamedBy) = (Set.Diagnostics, Names);
+            _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Names)];
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Selected];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Selected, Names];
 
     private string Intro() => _cards.Count == 0
         ? "The set has no tasks."
-        : "What each task is for, when and with what, as the file states it. Setpoints and quantities are shown as their "
-          + "DDI and raw value; areas are read as square metres, as the implementations we know write them (the schema "
+        : "What each task is for, when and with what, as the file states it. Setpoints and quantities are shown with their "
+          + "DDI, in the unit of their value presentation if they have one, else in the data dictionary's unit if you loaded "
+          + "it (marked so), else as raw values; areas are read as square metres, as the implementations we know write them (the schema "
           + "gives no unit) and durations as seconds, as the implementations we know write them. Times are shown as written.";
 
     private IReadOnlyList<DiagnosticEntry>? _groupedFrom;

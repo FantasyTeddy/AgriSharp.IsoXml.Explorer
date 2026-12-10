@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Grids;
 using AgriSharp.IsoXml.Model;
 
@@ -53,6 +54,11 @@ public sealed record GridRead(GridMap? Map, string? Failure);
 /// <param name="Label">What the colour stands for, e.g. "Zone 2 Low: 15000" or "13000 to 15160".</param>
 public sealed record GridKey(string Key, string Label);
 
+/// <summary>What the colours of a grid show, and its legend.</summary>
+/// <param name="Caption">What the colours show, e.g. "DDI 1 (hex 0001), from the least to the most".</param>
+/// <param name="Keys">The legend, in order: each zone or value the cells have, or the five ranges of values.</param>
+public sealed record GridLegend(string Caption, IReadOnlyList<GridKey> Keys);
+
 /// <summary>
 /// The cells of a grid as the map draws them: each cell's colour, the legend, and what a cell holds when it is clicked.
 /// </summary>
@@ -81,13 +87,14 @@ public sealed class GridMap
     public const int ZoneColours = 8;
 
     private readonly GridCells _cells;
+    private readonly Func<IDdiDictionary?, GridLegend> _legend;
+    private (IDdiDictionary? Names, GridLegend Legend)? _lastLegend;
 
-    private GridMap(GridCells cells, MapBounds bounds, string caption, IReadOnlyList<GridKey> keys, byte[] colours, IReadOnlyList<string> problems)
+    private GridMap(GridCells cells, MapBounds bounds, Func<IDdiDictionary?, GridLegend> legend, byte[] colours, IReadOnlyList<string> problems)
     {
         _cells = cells;
         Bounds = bounds;
-        Caption = caption;
-        Keys = keys;
+        _legend = legend;
         Colours = colours;
         Problems = problems;
     }
@@ -101,13 +108,24 @@ public sealed class GridMap
     /// <summary>The area the cells cover.</summary>
     public MapBounds Bounds { get; }
 
-    /// <summary>What the colours show, e.g. "DDI 1 (hex 0001), from the least to the most".</summary>
-    public string Caption { get; }
+    /// <summary>
+    /// What the colours show and the legend, with the DDI names and units of the data dictionary the user loaded, if
+    /// any. The colours do not depend on it.
+    /// </summary>
+    public GridLegend Legend(IDdiDictionary? names)
+    {
+        if (_lastLegend is not { } last || !ReferenceEquals(last.Names, names))
+        {
+            last = (names, _legend(names));
+            _lastLegend = last;
+        }
 
-    /// <summary>The legend, in order: each zone or value the cells have, or the five ranges of values.</summary>
-    public IReadOnlyList<GridKey> Keys { get; }
+        return last.Legend;
+    }
 
-    /// <summary>For each cell, row by row from the south and west, the index of its colour in <see cref="Keys"/>.</summary>
+    /// <summary>
+    /// For each cell, row by row from the south and west, the index of its colour in the keys of <see cref="Legend"/>.
+    /// </summary>
     public byte[] Colours { get; }
 
     /// <summary>What reading the cells reported, e.g. cells that name a zone the task lacks. The cells are drawn.</summary>
@@ -157,14 +175,15 @@ public sealed class GridMap
     /// <summary>What a cell holds, e.g. "Row 3, column 5: Zone 2 Low, DDI 1 (hex 0001) = 15000".</summary>
     /// <param name="row">The row, from 0 in the south.</param>
     /// <param name="column">The column, from 0 in the west.</param>
-    public string Describe(int row, int column)
+    /// <param name="names">The data dictionary the user loaded, if any.</param>
+    public string Describe(int row, int column, IDdiDictionary? names = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfNegative(column);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Rows);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, Columns);
         var place = string.Create(CultureInfo.InvariantCulture, $"Row {row + 1}, column {column + 1} from the south-west corner");
-        var values = string.Join("; ", _cells.GetValues(row, column).Select(v => ValueText.Quantity(v.Variable, v.Value)));
+        var values = string.Join("; ", _cells.GetValues(row, column).Select(v => ValueText.Quantity(v.Variable, v.Value, names)));
         if (_cells is ZoneGridCells zones)
         {
             var code = zones.GetZoneCode(row, column);
@@ -193,9 +212,12 @@ public sealed class GridMap
         }
 
         var found = zones.Values.OfType<IsoTreatmentZone>().ToList();
-        var keys = new List<GridKey>();
+        // Each colour's label, given the dictionary.
+        var keys = new List<string>();
+        var labels = new List<Func<IDdiDictionary?, bool, string>>();
         var colourOf = new Dictionary<byte, byte>();
-        string caption;
+        Func<IDdiDictionary?, bool, string> caption;
+        Func<IDdiDictionary?, bool> allByDictionary = _ => false;
         var variable = found.Count > 0 && found.All(z => z.ProcessDataVariables.Count == 1)
             && found.All(z => z.ProcessDataVariables[0].Ddi.Value == found[0].ProcessDataVariables[0].Ddi.Value)
                 ? found[0].ProcessDataVariables[0]
@@ -203,31 +225,45 @@ public sealed class GridMap
         if (variable is not null)
         {
             var steps = StepScale.Of(found.Select(z => (long)z.ProcessDataVariables[0].Value));
-            caption = $"zones by {ValueText.Ddi(variable.Ddi)}, from the least to the most";
-            foreach (var zone in found.OrderBy(z => z.ProcessDataVariables[0].Value).ThenBy(z => z.Code))
+            var ordered = found.OrderBy(z => z.ProcessDataVariables[0].Value).ThenBy(z => z.Code).ToList();
+            // Zones may present their values differently: the caption notes the dictionary's unit if it scales them all,
+            // otherwise each value it scales is marked.
+            bool AllByDictionary(IDdiDictionary? names) =>
+                ordered.All(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary);
+            allByDictionary = AllByDictionary;
+            caption = (names, all) => $"zones by {ValueText.Ddi(variable.Ddi, names)}, from the least to the most"
+                + (all ? ValueScale.Of(variable, names).Note
+                    : ordered.Any(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary)
+                        ? "; values marked (data dictionary) are scaled by it" : "");
+            foreach (var zone in ordered)
             {
                 var value = zone.ProcessDataVariables[0];
                 colourOf[zone.Code] = (byte)keys.Count;
                 var key = value.Value == 0 ? Zero : Ramp(steps!.StepOf(value.Value));
-                keys.Add(new GridKey(key, $"{ZoneName(zone)}: {ValueText.Of(value, value.Value)}"));
+                keys.Add(key);
+                // Marked only where the caption does not say it for all.
+                labels.Add((names, all) => $"{ZoneName(zone)}: {(all ? ValueScale.Of(value, names).Text(value.Value) : ValueScale.Of(value, names).Marked(value.Value))}");
             }
         }
         else
         {
-            caption = "zones, each in a colour of its own";
+            caption = (_, _) => "zones, each in a colour of its own";
             var ordered = found.OrderBy(z => z.Code).ToList();
             for (var i = 0; i < ordered.Count; i++)
             {
                 if (i < ZoneColours)
                 {
                     colourOf[ordered[i].Code] = (byte)keys.Count;
-                    keys.Add(new GridKey(string.Create(CultureInfo.InvariantCulture, $"zone-{i + 1}"), ZoneName(ordered[i])));
+                    keys.Add(string.Create(CultureInfo.InvariantCulture, $"zone-{i + 1}"));
+                    var name = ZoneName(ordered[i]);
+                    labels.Add((_, _) => name);
                 }
                 else
                 {
                     if (i == ZoneColours)
                     {
-                        keys.Add(new GridKey("zone-other", "Further zones"));
+                        keys.Add("zone-other");
+                        labels.Add((_, _) => "Further zones");
                     }
 
                     colourOf[ordered[i].Code] = (byte)(keys.Count - 1);
@@ -238,7 +274,8 @@ public sealed class GridMap
         if (zones.ContainsValue(null))
         {
             var none = (byte)keys.Count;
-            keys.Add(new GridKey("none", "A zone the task does not have, or has more than once"));
+            keys.Add("none");
+            labels.Add((_, _) => "A zone the task does not have, or has more than once");
             foreach (var (code, zone) in zones.Where(z => z.Value is null))
             {
                 colourOf[code] = none;
@@ -254,8 +291,20 @@ public sealed class GridMap
             }
         }
 
-        return new GridMap(cells, bounds, caption, keys, colours, problems);
+        return new GridMap(cells, bounds, LegendOf(caption, keys, labels, allByDictionary), colours, problems);
     }
+
+    // The legend for a dictionary; whether the dictionary scales every value is found once, for the caption and labels.
+    private static Func<IDdiDictionary?, GridLegend> LegendOf(
+        Func<IDdiDictionary?, bool, string> caption,
+        List<string> keys,
+        List<Func<IDdiDictionary?, bool, string>> labels,
+        Func<IDdiDictionary?, bool> allByDictionary) =>
+        names =>
+        {
+            var all = allByDictionary(names);
+            return new GridLegend(caption(names, all), [.. keys.Select((key, i) => new GridKey(key, labels[i](names, all)))]);
+        };
 
     private static GridMap ByValue(ValueGridCells cells, MapBounds bounds, List<string> problems)
     {
@@ -271,20 +320,23 @@ public sealed class GridMap
         }
 
         var steps = StepScale.Of(values.Select(v => (long)v));
-        var keys = new List<GridKey>();
+        var keys = new List<string>();
+        var labels = new List<Func<IDdiDictionary?, bool, string>>();
         byte zero = 0;
         var hasZero = values.Contains(0);
         if (hasZero)
         {
             zero = (byte)keys.Count;
-            keys.Add(new GridKey(Zero, ValueText.Of(variable, 0)));
+            keys.Add(Zero);
+            labels.Add((names, _) => ValueScale.Of(variable, names).Text(0));
         }
 
         var colourOf = new Dictionary<int, byte>();
-        foreach (var (step, label) in steps?.Labels(raw => ValueText.Of(variable, raw)) ?? [])
+        foreach (var (step, label) in steps?.Labels() ?? [])
         {
             colourOf[step] = (byte)keys.Count;
-            keys.Add(new GridKey(Ramp(step), label));
+            keys.Add(Ramp(step));
+            labels.Add((names, _) => label(ValueScale.Of(variable, names).Text));
         }
 
         var colours = new byte[values.Length];
@@ -293,13 +345,14 @@ public sealed class GridMap
             colours[i] = values[i] == 0 ? zero : colourOf[steps!.StepOf(values[i])];
         }
 
-        var caption = $"{ValueText.Ddi(variable.Ddi)}, from the least to the most{(hasZero ? ", 0 apart" : "")}";
-        if (cells.Variables.Count > 1)
-        {
-            caption += string.Create(CultureInfo.InvariantCulture, $"; the first of the {cells.Variables.Count} values of each cell (click a cell for all)");
-        }
+        var more = cells.Variables.Count > 1
+            ? string.Create(CultureInfo.InvariantCulture, $"; the first of the {cells.Variables.Count} values of each cell (click a cell for all)")
+            : "";
+        string Caption(IDdiDictionary? names, bool all) =>
+            $"{ValueText.Ddi(variable.Ddi, names)}, from the least to the most{(hasZero ? ", 0 apart" : "")}{ValueScale.Of(variable, names).Note}{more}";
 
-        return new GridMap(cells, bounds, caption, keys, colours, problems);
+        // One variable: the caption notes where its unit comes from, the labels need no mark.
+        return new GridMap(cells, bounds, LegendOf(Caption, keys, labels, _ => true), colours, problems);
     }
 
     private const string Zero = "zero";
@@ -354,58 +407,20 @@ public sealed class GridMap
             return 1 + Math.Min(Steps - 1, (int)((value - _least) / _width));
         }
 
-        /// <summary>Each step that values have, with what it stands for.</summary>
-        public IEnumerable<(int Step, string Label)> Labels(Func<long, string> text)
+        /// <summary>Each step that values have, with what it stands for, given how a value is written.</summary>
+        public IEnumerable<(int Step, Func<Func<long, string>, string> Label)> Labels()
         {
             if (_distinct.Length > 0)
             {
-                return _distinct.Select(v => (StepOf(v), text(v)));
+                return [.. _distinct.Select(v => (StepOf(v), (Func<Func<long, string>, string>)(text => text(v))))];
             }
 
-            return Enumerable.Range(0, Steps).Select(i =>
-                (i + 1, $"{text((long)Math.Round(_least + (i * _width)))} to {(i < Steps - 1 ? "under " : "")}{text((long)Math.Round(_least + ((i + 1) * _width)))}"));
+            return [.. Enumerable.Range(0, Steps).Select(i =>
+            {
+                var (from, to) = ((long)Math.Round(_least + (i * _width)), (long)Math.Round(_least + ((i + 1) * _width)));
+                var under = i < Steps - 1 ? "under " : "";
+                return (i + 1, (Func<Func<long, string>, string>)(text => $"{text(from)} to {under}{text(to)}"));
+            })];
         }
     }
-}
-
-/// <summary>How the page shows the value of a process data variable.</summary>
-public static class ValueText
-{
-    /// <summary>
-    /// A DDI as the page names it. Without a DDI dictionary its meaning and unit are not known here; the file writes DDIs
-    /// in hexadecimal, isobus.net lists them by decimal number.
-    /// </summary>
-    public static string Ddi(IsoDdi ddi) => string.Create(CultureInfo.InvariantCulture, $"DDI {ddi.Value} (hex {ddi})");
-
-    /// <summary>
-    /// A value of a variable: with its value presentation (VPN) if it has a usable one, e.g. "2.00 kg", otherwise raw.
-    /// </summary>
-    public static string Of(IsoProcessDataVariable variable, long raw)
-    {
-        ArgumentNullException.ThrowIfNull(variable);
-        return variable.ValuePresentation?.Target is { } presentation && presentation.GetDisplayValue(raw) is { } shown
-            ? Shown(shown, presentation.NumberOfDecimals, presentation.UnitDesignator)
-            : raw.ToString(CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>
-    /// A value of a device object, e.g. a property: with its device value presentation (DVP) if it has a usable one,
-    /// e.g. "6.00 m", otherwise raw.
-    /// </summary>
-    public static string Of(IsoDeviceValuePresentation? presentation, long raw) =>
-        presentation?.GetDisplayValue(raw) is { } shown
-            ? Shown(shown, presentation.NumberOfDecimals, presentation.UnitDesignator)
-            : raw.ToString(CultureInfo.InvariantCulture);
-
-    // Rounded first, as the library advises: halves to the even digit on every .NET. Math.Round takes at most 15
-    // decimals; a file may state more than the schema's 7.
-    private static string Shown(double value, byte decimals, string? unit)
-    {
-        var number = Math.Round(value, Math.Min((int)decimals, 15))
-            .ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-        return string.IsNullOrWhiteSpace(unit) ? number : $"{number} {unit}";
-    }
-
-    /// <summary>A variable's DDI with a value, e.g. "DDI 1 (hex 0001) = 20000".</summary>
-    public static string Quantity(IsoProcessDataVariable variable, long raw) => $"{Ddi(variable.Ddi)} = {Of(variable, raw)}";
 }

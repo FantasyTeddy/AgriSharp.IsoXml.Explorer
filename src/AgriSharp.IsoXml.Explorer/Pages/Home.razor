@@ -72,6 +72,7 @@
         <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
         <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
         <a href="#devices-heading" @onclick="() => GoToAsync(Devices)" @onclick:preventDefault>Devices</a>
+        <a href="#ddi-heading" @onclick="() => GoToAsync(DdiHeading)" @onclick:preventDefault>DDI names</a>
         <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>Diagnostics</a>
         <a href="#model-heading" @onclick="() => GoToAsync(Details)" @onclick:preventDefault>Element details</a>
     </nav>
@@ -94,6 +95,7 @@ else
             </p>
             <BasemapSwitch />
         </div>
+        <DdiNamesView />
         <p class="try-example">
             No file at hand?
             <button type="button" class="link-button" @onclick="() => TryAsync(withProblems: false)">Try an example</button>
@@ -112,14 +114,15 @@ else
     <div class="panels">
         <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
         <SummaryView Summary="shown.Summary" />
-        <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" OnTrack="t => _track = t" @ref="_mapView" />
+        <MapView Set="shown" Names="DdiNames.Dictionary" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" OnTrack="t => _track = t" @ref="_mapView" />
         @if (shown.Tracks.Count > 0)
         {
-            <TimeLogView Track="@(_track is { } track && ReferenceEquals(track.Set, shown) ? track : null)" />
+            <TimeLogView Names="DdiNames.Dictionary" Track="@(_track is { } track && ReferenceEquals(track.Set, shown) ? track : null)" />
         }
-        <TasksView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
+        <TasksView Set="shown" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
-        <DevicesView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
+        <DevicesView Set="shown" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
+        <DdiNamesView Panel="true" />
         <DiagnosticsView Set="shown" OnShow="ShowElement" />
         <ModelView Set="shown" Target="Selection.In(shown)" OnSelect="SelectElement" @ref="_model" />
     </div>
