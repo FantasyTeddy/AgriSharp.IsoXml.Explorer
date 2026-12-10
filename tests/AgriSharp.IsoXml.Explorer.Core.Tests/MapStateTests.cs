@@ -1,3 +1,4 @@
+using AgriSharp.IsoXml.Explorer.Examples;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
@@ -100,9 +101,9 @@ public class MapStateTests
         state.Show(opened, partfields[0]);
 
         var first = state.Changes();
-        Assert.Equal(new MapChanges(opened, true, true, "PFD1", true, false, null, false), first);
+        Assert.Equal(new MapChanges(opened, true, true, "PFD1", true, false, null, false, false, null, false), first);
         state.FieldsSent(first);
-        Assert.Equal(new MapChanges(opened, false, false, "PFD1", true, false, null, false), state.Changes());
+        Assert.Equal(new MapChanges(opened, false, false, "PFD1", true, false, null, false, false, null, false), state.Changes());
 
         state.Clicked("PFD2");
         state.Show(opened, partfields[1]);
@@ -195,6 +196,100 @@ public class MapStateTests
         state.FieldsSent(changes);
 
         Assert.True(state.Changes().Fields);
+    }
+
+    [Fact]
+    public async Task Follows_a_task_to_its_track_and_tells_the_map_once()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        Assert.True(state.TrackPending);
+
+        await state.ReadTrackAsync(() => { });
+
+        Assert.Equal(0, state.TrackIndex);
+        Assert.Equal(ExampleSet.TimeLogRecords, state.Track!.Records);
+        Assert.Null(state.TrackProgress);
+        var changes = state.Changes();
+        Assert.Equal((true, true), (changes.Track, changes.RevealTrack));
+        state.SendingTrack(changes);
+        Assert.False(state.Changes().Track);
+
+        // Another task without a TimeLog leaves the track as it is.
+        state.Show(opened, Task(opened, "Mowing"));
+        Assert.False(state.TrackPending);
+
+        // None: the map is told to show no track.
+        state.ChooseTrack(-1);
+        await state.ReadTrackAsync(() => { });
+        Assert.Null(state.Track);
+        changes = state.Changes();
+        Assert.Equal((true, null), (changes.Track, changes.TimeLogTrack));
+    }
+
+    [Fact]
+    public async Task Keeps_the_track_for_a_new_revision_and_reads_it_again()
+    {
+        var (session, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        await state.ReadTrackAsync(() => { });
+        var first = state.Track;
+
+        await session.ConvertAsync(IsoVersion.V3);
+        state.Show(session.Current!, Task(opened, "Spring fertilizing"));
+
+        Assert.True(state.TrackPending);
+        await state.ReadTrackAsync(() => { });
+        Assert.NotNull(state.Track);
+        Assert.NotSame(first, state.Track);
+    }
+
+    [Fact]
+    public async Task Drops_a_track_read_for_a_choice_made_before()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        var release = await opened.HoldForChangeAsync();
+        var reading = state.ReadTrackAsync(() => { });
+
+        state.ChooseTrack(-1);
+        await state.ReadTrackAsync(() => { });
+        release();
+        await reading;
+
+        Assert.Null(state.TrackChoice);
+        Assert.Null(state.Track);
+        Assert.Null(state.TrackProgress);
+    }
+
+    [Fact]
+    public async Task Stops_a_read_when_no_track_is_chosen_and_keeps_progress_for_the_same_track_asked_again()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        var release = await opened.HoldForChangeAsync();
+        var first = state.ReadTrackAsync(() => { });
+        var timeLog = state.TrackChoice!.TimeLog;
+        var reading = opened.ReadTrack(timeLog);
+
+        // None stops the read.
+        state.ChooseTrack(-1);
+        await state.ReadTrackAsync(() => { });
+        Assert.Null(await reading.Completion);
+
+        // The same track again, read anew: the first call, ending with the stopped read, leaves the new one alone.
+        state.ChooseTrack(0);
+        var again = state.ReadTrackAsync(() => { });
+        await first;
+        Assert.NotNull(state.TrackProgress);
+        release();
+        await again;
+        Assert.NotNull(state.Track);
+        Assert.Null(state.TrackProgress);
     }
 
     private static async Task<(TaskDataSession Session, OpenedTaskData Opened)> OpenAsync()

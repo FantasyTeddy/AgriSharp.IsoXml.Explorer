@@ -1,5 +1,6 @@
-// The map of the open set's partfields, drawn with MapLibre GL JS from GeoJSON that .NET builds (FieldMap), and of one
-// grid, as an image of one pixel per cell coloured as .NET says (GridMap). MapLibre is
+// The map of the open set's partfields, drawn with MapLibre GL JS from GeoJSON that .NET builds (FieldMap), of one
+// grid, as an image of one pixel per cell coloured as .NET says (GridMap), and of one TimeLog's track, from the
+// positions .NET kept (TimeLogTrack). MapLibre is
 // loaded from this site the first time a map is shown. The background comes from OpenFreeMap while the user leaves it
 // on (basemap.js); otherwise, and if it cannot be loaded, the map has a plain background and requests nothing.
 import * as basemap from './basemap.js';
@@ -49,6 +50,7 @@ function colours(container, legend) {
         guidance: of('guidance'),
         area: of('area'),
         point: of('point'),
+        track: of('track'),
         background: getComputedStyle(container).backgroundColor,
         outline: getComputedStyle(legend).color,
     };
@@ -93,6 +95,27 @@ function gridImage(grid, colours) {
     return canvas.toDataURL('image/png');
 }
 
+// The track as GeoJSON: `bytes` holds 64-bit floats, longitude and latitude in turn; `parts` the index of each part's
+// first position.
+function trackData(bytes, parts) {
+    // Copied, as a Float64Array needs an offset that is a multiple of 8.
+    const values = new Float64Array(bytes.slice().buffer);
+    const count = values.length / 2;
+    const lines = parts.map((start, part) => {
+        const end = part + 1 < parts.length ? parts[part + 1] : count;
+        const line = new Array(end - start);
+        for (let i = start; i < end; i++) {
+            line[i - start] = [values[2 * i], values[(2 * i) + 1]];
+        }
+
+        return line;
+    });
+    return {
+        type: 'FeatureCollection',
+        features: lines.length > 0 ? [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } }] : [],
+    };
+}
+
 function bboxOf(geometry) {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     const walk = (c) => {
@@ -115,7 +138,8 @@ const kinds = ['field', 'area', 'line', 'guidance', 'point'];
 // a partfield is clicked, Inspect(row, column) when a cell of the grid is clicked, and BasemapFailed() when the
 // background cannot be loaded. `container.dataset.drawn` is 'true'
 // once the partfields are drawn on the current background, and `container.dataset.selected` names the marked
-// partfield, `container.dataset.grid` the rows and columns of the grid shown ('' for none).
+// partfield, `container.dataset.grid` the rows and columns of the grid shown ('' for none), `container.dataset.track`
+// the number of positions of the track shown ('' for none).
 export async function create(container, legend, geoJson, bounds, dotnet) {
     const maplibregl = await load();
     let data = JSON.parse(geoJson);
@@ -128,6 +152,9 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     let grid = null;
     // A grid to bring into view once the style has loaded.
     let revealGrid = false;
+    // The track shown, if any: { data (GeoJSON), bounds }; and whether to bring it into view once the style has loaded.
+    let track = null;
+    let revealTrack = false;
     // The page may have moved on, e.g. to another set; nothing is left to tell.
     const tell = (method, ...args) => dotnet.invokeMethodAsync(method, ...args).catch(() => { });
 
@@ -139,6 +166,24 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
         return { type: 'image', url: grid.url, coordinates: [[west, north], [east, north], [east, south], [west, south]] };
     };
     const gridLayer = { id: 'grid', type: 'raster', source: 'grid', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } };
+    // Above the partfields and the grid, below their lines and points; a border in the background's colour keeps it
+    // readable on cells of a similar colour.
+    const addTrack = () => {
+        map.addSource('track', { type: 'geojson', data: track.data });
+        map.addLayer({ id: 'track-casing', type: 'line', source: 'track', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': palette.background, 'line-width': 4.5 } }, 'line-casing');
+        map.addLayer({ id: 'track', type: 'line', source: 'track', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': palette.track, 'line-width': 2.5 } }, 'line-casing');
+    };
+    const removeTrack = () => {
+        for (const id of ['track', 'track-casing']) {
+            if (map.getLayer(id)) {
+                map.removeLayer(id);
+            }
+        }
+
+        if (map.getSource('track')) {
+            map.removeSource('track');
+        }
+    };
     const overlay = () => ({
         sources: { fields: { type: 'geojson', data } },
         layers: [
@@ -206,6 +251,14 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
             }
         }
 
+        if (track) {
+            addTrack();
+            if (revealTrack) {
+                revealTrack = false;
+                showBounds(track.bounds, 0);
+            }
+        }
+
         map.once('idle', () => { container.dataset.drawn = 'true'; });
     });
     // The background could not be loaded, e.g. without a connection: show the partfields on a plain one.
@@ -260,14 +313,14 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     const observer = new MutationObserver(() => applyStyle());
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-    // Moves the map to the grid when it is not fully in view.
-    const showGrid = (duration) => {
-        const [west, south, east, north] = grid.bounds;
+    // Moves the map to bounds ([west, south, east, north]) when they are not fully in view.
+    const showBounds = ([west, south, east, north], duration) => {
         const view = map.getBounds();
         if (!view.contains([west, south]) || !view.contains([east, north])) {
             map.fitBounds([[west, south], [east, north]], { padding: 32, maxZoom: 18, duration });
         }
     };
+    const showGrid = (duration) => showBounds(grid.bounds, duration);
 
     const highlight = () => {
         container.dataset.selected = selected ?? '';
@@ -333,6 +386,26 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
             map.setPaintProperty('field-selected', 'fill-opacity', fillOpacity(0.55));
             if (grid && reveal) {
                 showGrid(reducedMotion() ? 0 : 400);
+            }
+        },
+        // Shows a track, or none for null: see trackData for `bytes` and `parts`; `trackBounds` is [west, south, east,
+        // north]. If `reveal`, also moves the map to the track when it is not fully in view.
+        setTrack(bytes, parts, trackBounds, reveal) {
+            track = bytes ? { data: trackData(bytes, parts), bounds: trackBounds } : null;
+            container.dataset.track = track ? String(bytes.length / 16) : '';
+            if (!styleLoaded) {
+                revealTrack = Boolean(track && reveal);
+                return;
+            }
+
+            removeTrack();
+            if (track) {
+                addTrack();
+                container.dataset.drawn = 'false';
+                map.once('idle', () => { container.dataset.drawn = 'true'; });
+                if (reveal) {
+                    showBounds(track.bounds, reducedMotion() ? 0 : 400);
+                }
             }
         },
         setBasemap(on) {

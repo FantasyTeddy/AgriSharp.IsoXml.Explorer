@@ -153,6 +153,33 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Shows_the_track_of_a_TimeLog_and_follows_the_chosen_task()
+    {
+        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var map = _page.Locator(".map");
+        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Track" });
+        await Expect(picker).ToHaveValueAsync("");
+
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing" });
+
+        await Expect(map).ToHaveAttributeAsync("data-track", "2012");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(_page.Locator(".map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("2,012 records");
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
+        // Picking a track chooses its task on the page.
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+
+        // "None", then the task again: its track comes back.
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
+        await Expect(map).ToHaveAttributeAsync("data-track", "");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
+        await Expect(picker).ToHaveValueAsync("0");
+        await Expect(map).ToHaveAttributeAsync("data-track", "2012");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Forgets_the_chosen_partfield_when_another_file_is_opened()
     {
         await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();

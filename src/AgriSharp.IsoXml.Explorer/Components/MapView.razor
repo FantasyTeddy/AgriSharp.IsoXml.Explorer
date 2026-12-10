@@ -8,26 +8,35 @@
         <div>
             <h2 id="map-heading" tabindex="-1">Map</h2>
             <p class="muted">
-                @if (_state.Extent is null)
+                @if (_state.Extent is null && Set.Tracks.Count == 0)
                 {
-                    @:No partfield of the set has a boundary, line or point to show, and no task a grid with a complete layout.
+                    @:No partfield of the set has a boundary, line or point to show, and no task a grid with a complete layout or a TimeLog.
                 }
                 else if (Set.Fields.Bounds is null)
                 {
-                    @:No partfield of the set has a boundary, line or point to show; the map shows the chosen grid.
+                    @:No partfield of the set has a boundary, line or point to show; the map shows the chosen grid and track.
                 }
                 else
                 {
                     @:The partfields' boundaries, lines and points. Click a partfield to choose it; the list of partfields
                     @:offers the same.
                 }
-                @if (_state.Extent is not null && Set.Grids.Count > 0)
+                @if (_state.Extent is not null && Set.Grids.Count > 0 && Set.Tracks.Count > 0)
+                {
+                    @:Choosing a task shows its grid and the track of its TimeLog, where the machine recorded its
+                    @:positions; click a cell to see what it holds.
+                }
+                else if (_state.Extent is not null && Set.Grids.Count > 0)
                 {
                     @:Choosing a task shows its grid; click a cell to see what it holds.
                 }
+                else if (Set.Tracks.Count > 0)
+                {
+                    @:Choosing a task shows the track of its TimeLog, where the machine recorded its positions.
+                }
             </p>
         </div>
-        @if (_state.Extent is not null)
+        @if (_state.Extent is not null || Set.Tracks.Count > 0)
         {
             <div class="map-controls">
                 @if (Set.Grids.Count > 0)
@@ -39,6 +48,19 @@
                             @for (var i = 0; i < Set.Grids.Count; i++)
                             {
                                 <option value="@i">@Set.Grids[i].Title</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @if (Set.Tracks.Count > 0)
+                {
+                    <label class="map-grid-choice">
+                        Track
+                        <select value="@TrackValue" @onchange="ChooseTrackAsync">
+                            <option value="">None</option>
+                            @for (var i = 0; i < Set.Tracks.Count; i++)
+                            {
+                                <option value="@i">@Set.Tracks[i].Title</option>
                             }
                         </select>
                     </label>
@@ -61,6 +83,7 @@
             <li hidden="@(!Has("line"))"><span class="map-key map-key-line" data-key="line"></span> Line</li>
             <li hidden="@(!Has("guidance"))"><span class="map-key map-key-dashed" data-key="guidance"></span> Guidance line</li>
             <li hidden="@(!Has("point"))"><span class="map-key map-key-point" data-key="point"></span> Point</li>
+            <li hidden="@(_state.Track is not { Points: > 0 })"><span class="map-key map-key-line" data-key="track"></span> Track of the TimeLog</li>
         </ul>
         @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
         {
@@ -108,6 +131,44 @@
                 @foreach (var failure in Set.Fields.Failures)
                 {
                     <li>@failure</li>
+                }
+            </ul>
+        </div>
+    }
+
+    @* Stays on the page, so that the start and the end of reading are announced; the progress bar is outside it, so
+       that its steps are not. *@
+    <div role="status">
+        @if (_state.TrackProgress is not null && _state.TrackChoice is { } reading)
+        {
+            <p class="reading"><span class="spinner" aria-hidden="true"></span> Reading the track of @reading.Title …</p>
+        }
+        @if (_state.Track is { } track && _state.TrackChoice is { } trackChoice)
+        {
+            <p class="map-grid-caption"><strong>Track of @trackChoice.Title</strong>: @track.Caption.</p>
+        }
+        @if (_state.TrackFailure is { } trackFailure && _state.TrackChoice is { } notShown)
+        {
+            <div class="message message-warning">The track of @notShown.Title cannot be shown. @trackFailure</div>
+        }
+    </div>
+
+    @if (_state.TrackProgress is { } progress)
+    {
+        <p class="map-track-progress">
+            <progress max="1" value="@progress.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="Share of the TimeLog read"></progress>
+            @Percent(progress)
+        </p>
+    }
+
+    @if (_state.Track is { Problems.Count: > 0 } trackProblems)
+    {
+        <div class="message message-warning">
+            Reading the TimeLog found problems; the track shows what could be read:
+            <ul>
+                @foreach (var problem in trackProblems.Problems)
+                {
+                    <li>@problem</li>
                 }
             </ul>
         </div>
@@ -164,11 +225,15 @@
     public EventCallback<ElementTarget> OnSelect { get; set; }
 
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _state.GridChoice, _state.GridMap];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
     private string GridValue => _state.GridIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+
+    private string TrackValue => _state.TrackIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+
+    private static string Percent(double share) => share.ToString("P0", System.Globalization.CultureInfo.InvariantCulture);
 
     protected override void OnParametersSet()
     {
@@ -187,6 +252,29 @@
         if (_state.GridPending)
         {
             await _state.ReadGridAsync();
+        }
+
+        if (_state.TrackPending)
+        {
+            await ReadTrackAsync();
+        }
+    }
+
+    // A large TimeLog takes a minute or more: the page shows how far it has come at each of the read's pauses.
+    private Task ReadTrackAsync() => _state.ReadTrackAsync(() => StateHasChanged());
+
+    private async Task ChooseTrackAsync(ChangeEventArgs e)
+    {
+        _state.ChooseTrack(int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1);
+        // The track's task becomes the page's choice, so that the address names it; the page then reads the track.
+        if (_state.TrackChoice is { } chosen)
+        {
+            await OnSelect.InvokeAsync(new ElementTarget(chosen.Task, null));
+        }
+
+        if (_state.TrackPending)
+        {
+            await ReadTrackAsync();
         }
     }
 
@@ -271,6 +359,23 @@
                 StateHasChanged();
             }
         }
+
+        changes = _state.Changes();
+        if (changes.Track)
+        {
+            _state.SendingTrack(changes);
+            var track = changes.TimeLogTrack;
+            try
+            {
+                await _map.InvokeVoidAsync(
+                    "setTrack", track is { Points: > 0 } ? track.Coordinates : null, track?.Parts, track?.Bounds is { } b ? Bounds(b) : null, changes.RevealTrack);
+            }
+            catch (JSException ex)
+            {
+                _state.TrackNotDrawn(changes, ex.Message.Split('\n')[0]);
+                StateHasChanged();
+            }
+        }
     }
 
     /// <summary>A partfield was clicked on the map.</summary>
@@ -322,6 +427,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _state.StopReading();
         await RemoveMapAsync();
         if (_module is not null)
         {

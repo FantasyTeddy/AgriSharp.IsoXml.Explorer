@@ -1,0 +1,206 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>A TimeLog whose track the map can show.</summary>
+/// <param name="Task">The task the TimeLog belongs to.</param>
+/// <param name="TimeLog">The TimeLog.</param>
+/// <param name="Title">How the map's picker names it: the task, and the TimeLog's file if the task has several.</param>
+public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog, string Title)
+{
+    /// <summary>The TimeLogs of a set, in the order of the tasks.</summary>
+    public static IReadOnlyList<TrackChoice> Of(TaskDataSet set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var choices = new List<TrackChoice>();
+        foreach (var task in set.TaskData.Tasks)
+        {
+            foreach (var timeLog in task.TimeLogs)
+            {
+                var title = task.TimeLogs.Count == 1 ? ModelTree.Name(task) : $"{ModelTree.Name(task)}, {timeLog.FileName}";
+                choices.Add(new TrackChoice(task, timeLog, title));
+            }
+        }
+
+        return choices;
+    }
+}
+
+/// <summary>The track of a TimeLog as the map draws it: its positions thinned (see <see cref="TrackThinner"/>).</summary>
+/// <param name="Coordinates">
+/// The kept positions as little-endian 64-bit floating-point numbers, longitude and latitude in turn: the map's script
+/// reads them as they are.
+/// </param>
+/// <param name="Parts">The index of each part's first position; the track breaks between parts.</param>
+/// <param name="Records">How many records were read.</param>
+/// <param name="Positions">How many of them have a position that the track uses.</param>
+/// <param name="Spacing">
+/// The distance in metres the track was thinned to: within a part, each kept position lies at least as far from the
+/// one before, except the last.
+/// </param>
+/// <param name="Cut">Whether positions were left out at the end, as the track could not be thinned further.</param>
+/// <param name="Bounds">Where the track lies, or <see langword="null"/> if it has no line to draw.</param>
+/// <param name="Problems">What reading the TimeLog reported, one line each.</param>
+public sealed record TimeLogTrack(
+    byte[] Coordinates,
+    int[] Parts,
+    long Records,
+    long Positions,
+    double Spacing,
+    bool Cut,
+    MapBounds? Bounds,
+    IReadOnlyList<string> Problems)
+{
+    /// <summary>How many positions the map draws.</summary>
+    public int Points => Coordinates.Length / 16;
+
+    /// <summary>What the track shows, for its caption, e.g. "2,012 records; 2,000 positions drawn, at least 0.5 m apart".</summary>
+    public string Caption
+    {
+        get
+        {
+            var records = string.Create(CultureInfo.InvariantCulture, $"{Records:N0} {(Records == 1 ? "record" : "records")}");
+            if (Points == 0)
+            {
+                return Positions == 0 ? $"{records}, none with a position" : $"{records}; their positions make no line to draw";
+            }
+
+            var text = string.Create(CultureInfo.InvariantCulture, $"{records}; {Points:N0} positions drawn, thinned to one per {Spacing:0.###} m or more");
+            if (Parts.Length > 1)
+            {
+                text += string.Create(CultureInfo.InvariantCulture, $", in {Parts.Length:N0} parts where the position was lost or jumped");
+            }
+
+            return Cut ? text + "; the end is left out, as the track could not be thinned further" : text;
+        }
+    }
+
+    /// <summary>
+    /// Whether a position may be drawn: within the range of the coordinates, unless its status says there was no fix, an
+    /// error or no position (a status that is not logged is taken as usable).
+    /// </summary>
+    internal static bool Usable(double longitude, double latitude, IsoPositionStatus? status) =>
+        status is not (IsoPositionStatus.NoGnssFix or IsoPositionStatus.Error or IsoPositionStatus.NotAvailable)
+        && double.IsFinite(longitude) && double.IsFinite(latitude)
+        && longitude is >= -180 and <= 180 && latitude is >= -90 and <= 90;
+
+    // Where the drawn positions lie: a stray position that makes no line does not count.
+    private static MapBounds? BoundsOf(double[] coordinates)
+    {
+        if (coordinates.Length == 0)
+        {
+            return null;
+        }
+
+        double west = double.MaxValue, south = double.MaxValue, east = double.MinValue, north = double.MinValue;
+        for (var i = 0; i < coordinates.Length; i += 2)
+        {
+            west = Math.Min(west, coordinates[i]);
+            east = Math.Max(east, coordinates[i]);
+            south = Math.Min(south, coordinates[i + 1]);
+            north = Math.Max(north, coordinates[i + 1]);
+        }
+
+        return new MapBounds(west, south, east, north);
+    }
+
+    /// <summary>
+    /// Reads the track of a TimeLog. The loop pauses for the page whenever it has worked for <paramref name="workSlice"/>,
+    /// as a binary file in memory never makes the reader wait, and reports how far it has come then.
+    /// </summary>
+    /// <param name="set">The set.</param>
+    /// <param name="timeLog">A TimeLog of a task of the set.</param>
+    /// <param name="progress">Called with the share of the file read, 0 to 1, when the loop pauses.</param>
+    /// <param name="workSlice">How long the loop works before it pauses.</param>
+    /// <param name="cancellationToken">Stops reading.</param>
+    public static async Task<TimeLogTrack> ReadAsync(
+        TaskDataSet set, IsoTimeLog timeLog, Action<double>? progress, TimeSpan workSlice, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(timeLog);
+        var thinner = new TrackThinner();
+        long records = 0, positions = 0;
+        var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
+        await using (((IAsyncDisposable)reader).ConfigureAwait(false))
+        {
+            var worked = Stopwatch.StartNew();
+            await foreach (var record in reader.WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                records++;
+                if (record.Position is { } position)
+                {
+                    if (Usable(position.Longitude, position.Latitude, record.PositionStatus))
+                    {
+                        positions++;
+                        thinner.Add(position.Longitude, position.Latitude);
+                    }
+                    else
+                    {
+                        thinner.Break();
+                    }
+                }
+
+                if (worked.Elapsed >= workSlice)
+                {
+                    if (reader.Length is > 0 and var length)
+                    {
+                        progress?.Invoke(Math.Clamp((double)record.ByteOffset / length, 0, 1));
+                    }
+
+                    // Task.Yield does not reliably let a browser render; a short delay does.
+                    await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                    worked.Restart();
+                }
+            }
+
+            var (coordinates, parts) = thinner.Finish();
+            return new TimeLogTrack(
+                MemoryMarshal.AsBytes(coordinates.AsSpan()).ToArray(),
+                parts,
+                records,
+                positions,
+                thinner.Spacing,
+                thinner.Cut,
+                BoundsOf(coordinates),
+                // After the loop, the reader's diagnostics sum up the problems in the records too.
+                [.. reader.Diagnostics.Select(d => d.Message)]);
+        }
+    }
+}
+
+/// <summary>The track of a TimeLog as the map draws it, or why it cannot be read.</summary>
+/// <param name="Track">The track, or <see langword="null"/> if it cannot be read.</param>
+/// <param name="Failure">Why it cannot be read, e.g. a TimeLog file the set lacks.</param>
+public sealed record TrackRead(TimeLogTrack? Track, string? Failure);
+
+/// <summary>A track being read, or read: how far it has come, and its result.</summary>
+public sealed class TrackReading
+{
+    internal TrackReading(IsoTimeLog timeLog) => TimeLog = timeLog;
+
+    /// <summary>The TimeLog read.</summary>
+    public IsoTimeLog TimeLog { get; }
+
+    /// <summary>The share of the file read, 0 to 1.</summary>
+    public double Progress { get; private set; }
+
+    /// <summary>Raised when <see cref="Progress"/> changed.</summary>
+    public event Action? ProgressChanged;
+
+    /// <summary>
+    /// The track, or why it cannot be read; <see langword="null"/> as its result if the read was stopped, e.g. for
+    /// another track.
+    /// </summary>
+    public Task<TrackRead?> Completion { get; internal set; } = null!;
+
+    internal CancellationTokenSource Stop { get; } = new();
+
+    internal void Report(double progress)
+    {
+        Progress = progress;
+        ProgressChanged?.Invoke();
+    }
+}

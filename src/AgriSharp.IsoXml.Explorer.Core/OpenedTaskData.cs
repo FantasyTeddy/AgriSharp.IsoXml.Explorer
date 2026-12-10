@@ -10,14 +10,21 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <remarks>
 /// A conversion changes the set in place, so it is shown as a new instance: everything the page derived from the
 /// previous one is derived again. The source it was read from is kept, so that the original can be read again. What
-/// the page derives from a revision is held here, once: <see cref="Summary"/>, <see cref="Fields"/>, <see cref="Grids"/> and
-/// the grids' cells (<see cref="ReadGridAsync"/>).
+/// the page derives from a revision is held here, once: <see cref="Summary"/>, <see cref="Fields"/>, <see cref="Grids"/>,
+/// the grids' cells (<see cref="ReadGridAsync"/>), <see cref="Tracks"/> and the TimeLogs' tracks (<see cref="ReadTrack"/>).
 /// </remarks>
 public sealed class OpenedTaskData
 {
     private TaskDataSummary? _summary;
     private IReadOnlyList<GridChoice>? _grids;
     private readonly Dictionary<IsoGrid, Task<GridRead>> _gridMaps = new(ReferenceEqualityComparer.Instance);
+    private IReadOnlyList<TrackChoice>? _tracks;
+    private readonly Dictionary<IsoTimeLog, TrackReading> _trackReads = new(ReferenceEqualityComparer.Instance);
+    private TrackReading? _trackRunning;
+
+    // How long reading a track works before it pauses for the page: short enough that the page stays responsive,
+    // long enough that the pauses (a browser waits at least a few milliseconds) cost little.
+    private static readonly TimeSpan TrackWorkSlice = TimeSpan.FromMilliseconds(50);
 
     // Completes when the set may be read: a grid asked for while the set changes is read after the change.
     private Task _unchanging = Task.CompletedTask;
@@ -115,12 +122,79 @@ public sealed class OpenedTaskData
         }
     }
 
+    /// <summary>The TimeLogs of the set whose tracks the map can show, in the order of the tasks.</summary>
+    public IReadOnlyList<TrackChoice> Tracks => _tracks ??= TrackChoice.Of(Set);
+
+    /// <summary>
+    /// The track of a TimeLog as the map draws it, read the first time it is asked for. A large TimeLog takes a minute
+    /// or more, so one track is read at a time: asking for another stops a read that has not finished, and that track is
+    /// read again when it is asked for again. While a track is read, the set must not change.
+    /// </summary>
+    public TrackReading ReadTrack(IsoTimeLog timeLog)
+    {
+        ArgumentNullException.ThrowIfNull(timeLog);
+        if (_trackReads.TryGetValue(timeLog, out var reading))
+        {
+            return reading;
+        }
+
+        StopRunningTrack();
+        reading = new TrackReading(timeLog);
+        _trackReads[timeLog] = reading;
+        _trackRunning = reading;
+        reading.Completion = ReadAsync(Set, reading, _unchanging);
+        return reading;
+
+        static async Task<TrackRead?> ReadAsync(TaskDataSet set, TrackReading reading, Task unchanging)
+        {
+            // The page subscribes to the progress once this returns.
+            await Task.Yield();
+            try
+            {
+                // A read stopped while it waits for a change ends at once: the change waits for it.
+#pragma warning disable VSTHRD003 // See ReadGridAsync.
+                await unchanging.WaitAsync(reading.Stop.Token).ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+                return new TrackRead(await TimeLogTrack.ReadAsync(set, reading.TimeLog, reading.Report, TrackWorkSlice, reading.Stop.Token).ConfigureAwait(false), null);
+            }
+            catch (OperationCanceledException) when (reading.Stop.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new TrackRead(null, ErrorText.For(ex));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stops the track being read, if any, e.g. when no track is chosen any more or another set is shown; it is read
+    /// anew when asked for again.
+    /// </summary>
+    public void StopTrack() => StopRunningTrack();
+
+    private TrackReading? StopRunningTrack()
+    {
+        var running = _trackRunning;
+        _trackRunning = null;
+        if (running is null || running.Completion.IsCompleted)
+        {
+            return null;
+        }
+
+        running.Stop.Cancel();
+        _trackReads.Remove(running.TimeLog);
+        return running;
+    }
+
     /// <summary>Reads the opened file or folder again, as it was before any conversion.</summary>
     internal Func<CancellationToken, Task<LoadResult>> Reload { get; }
 
     /// <summary>
-    /// Prepares the set for a change in place, e.g. a conversion: waits for the grids being read, and holds back grids
-    /// asked for from now on until the returned action is called, when the change is done.
+    /// Prepares the set for a change in place, e.g. a conversion: waits for the grids being read, stops the track being
+    /// read, and holds back grids and tracks asked for from now on until the returned action is called, when the change
+    /// is done.
     /// </summary>
     internal async Task<Action> HoldForChangeAsync()
     {
@@ -128,6 +202,14 @@ public sealed class OpenedTaskData
         _unchanging = changed.Task;
         // A read never fails: it has its failure as its result. Those asked for from now on wait for the change.
         await Task.WhenAll(_gridMaps.Values.Where(r => !r.IsCompleted).ToList()).ConfigureAwait(false);
+        if (StopRunningTrack() is { } stopped)
+        {
+            // Started here; it ends soon after it is stopped.
+#pragma warning disable VSTHRD003
+            await stopped.Completion.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        }
+
         return () =>
         {
             _unchanging = Task.CompletedTask;

@@ -13,14 +13,29 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="Grid">Whether the grid the map shows changed.</param>
 /// <param name="GridMap">The grid to show, or <see langword="null"/> for none.</param>
 /// <param name="Reveal">Whether to bring the grid into view: it was just chosen.</param>
-public sealed record MapChanges(OpenedTaskData? Set, bool Fields, bool Mark, string? Address, bool BringIntoView, bool Grid, GridMap? GridMap, bool Reveal);
+/// <param name="Track">Whether the track the map shows changed.</param>
+/// <param name="TimeLogTrack">The track to show, or <see langword="null"/> for none.</param>
+/// <param name="RevealTrack">Whether to bring the track into view: it was just chosen.</param>
+public sealed record MapChanges(
+    OpenedTaskData? Set,
+    bool Fields,
+    bool Mark,
+    string? Address,
+    bool BringIntoView,
+    bool Grid,
+    GridMap? GridMap,
+    bool Reveal,
+    bool Track,
+    TimeLogTrack? TimeLogTrack,
+    bool RevealTrack);
 
 /// <summary>
-/// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, the grid chosen
-/// on the map or followed from the page's choice, its cells once read, a clicked cell, and why something cannot be shown.
+/// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, the grid and
+/// the TimeLog track chosen on the map or followed from the page's choice, their content once read, a clicked cell,
+/// and why something cannot be shown.
 /// </summary>
 /// <remarks>
-/// The page calls <see cref="Show"/> whenever it renders, reads a pending grid, and then asks for the
+/// The page calls <see cref="Show"/> whenever it renders, reads a pending grid and track, and then asks for the
 /// <see cref="Changes"/> to send to the map, reporting back what was sent (<see cref="FieldsSent"/>,
 /// <see cref="SendingGrid"/>) or what failed. The map is told in awaits, during which the state may change: each
 /// report names the changes it is about, and a change made meanwhile is still found by the next <see cref="Changes"/>.
@@ -31,12 +46,21 @@ public sealed class MapState
     private IsoElement? _followed;
     private OpenedTaskData? _failedFor;
     private bool _reveal;
+    private OpenedTaskData? _trackFor;
+    private bool _revealTrack;
+    private TrackReading? _listening;
+    private Action? _onProgress;
+
+    // The track asked for last, and the set it was asked of.
+    private TrackReading? _reading;
+    private OpenedTaskData? _readFrom;
 
     // What the map was last told; null while there is no map.
     private OpenedTaskData? _drawn;
     private string? _marked;
     private string? _clicked;
     private GridMap? _gridDrawn;
+    private TimeLogTrack? _trackDrawn;
 
     /// <summary>The set or revision shown, or <see langword="null"/> before <see cref="Show"/>.</summary>
     public OpenedTaskData? Set { get; private set; }
@@ -47,8 +71,11 @@ public sealed class MapState
     /// <summary>The chosen partfield, which the map marks.</summary>
     public IsoPartfield? Chosen => Selected as IsoPartfield;
 
-    /// <summary>What the map shows at first: the partfields, or without them the grids; <see langword="null"/> for nothing.</summary>
-    public MapBounds? Extent => Set is null ? null : Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent));
+    /// <summary>
+    /// What the map shows at first: the partfields, or without them the grids and the track read; <see langword="null"/>
+    /// for nothing.
+    /// </summary>
+    public MapBounds? Extent => Set is null ? null : Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent).Append(Track?.Bounds));
 
     /// <summary>The grid chosen, or <see langword="null"/> for none.</summary>
     public GridChoice? GridChoice { get; private set; }
@@ -67,6 +94,24 @@ public sealed class MapState
 
     /// <summary>What the last clicked cell holds, or <see langword="null"/>.</summary>
     public string? Cell { get; private set; }
+
+    /// <summary>The TimeLog whose track is chosen, or <see langword="null"/> for none.</summary>
+    public TrackChoice? TrackChoice { get; private set; }
+
+    /// <summary>The position of the chosen track in the set's <see cref="OpenedTaskData.Tracks"/>, or -1 for none.</summary>
+    public int TrackIndex => Set is null || TrackChoice is null ? -1 : IndexOf(Set.Tracks, TrackChoice);
+
+    /// <summary>The chosen track, once read and while it can be shown.</summary>
+    public TimeLogTrack? Track { get; private set; }
+
+    /// <summary>Why the chosen track cannot be shown, or <see langword="null"/>.</summary>
+    public string? TrackFailure { get; private set; }
+
+    /// <summary>Whether the chosen track is still to be read (<see cref="ReadTrackAsync"/>).</summary>
+    public bool TrackPending { get; private set; }
+
+    /// <summary>While the chosen track is read: the share of its file read, 0 to 1; otherwise <see langword="null"/>.</summary>
+    public double? TrackProgress { get; private set; }
 
     /// <summary>Why the map cannot be shown for this set, or <see langword="null"/>; tried again for another set or revision.</summary>
     public string? Failure { get; private set; }
@@ -92,6 +137,13 @@ public sealed class MapState
             GridPending = true;
         }
 
+        if (!ReferenceEquals(_trackFor, set))
+        {
+            _trackFor = set;
+            TrackChoice = TrackChoice is { } kept ? set.Tracks.FirstOrDefault(t => ReferenceEquals(t.TimeLog, kept.TimeLog)) : null;
+            TrackPending = true;
+        }
+
         if (!ReferenceEquals(_followed, selected))
         {
             // E.g. after going back: what the address names now.
@@ -101,17 +153,96 @@ public sealed class MapState
     }
 
     /// <summary>
-    /// An element was chosen on the page, also one chosen already: a task shows its grid, e.g. again after "None" was
-    /// picked; other elements leave the grid as it is. The grid is read next (<see cref="GridPending"/>).
+    /// An element was chosen on the page, also one chosen already: a task shows its grid and its first TimeLog's track,
+    /// e.g. again after "None" was picked, unless one of its tracks is shown; other elements leave both as they are. They
+    /// are read next (<see cref="GridPending"/>, <see cref="TrackPending"/>).
     /// </summary>
     public void Follow(IsoElement? element)
     {
-        if (Set is not null && element is IsoTask task && Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) is { } choice
-            && !ReferenceEquals(choice, GridChoice))
+        if (Set is null || element is not IsoTask task)
+        {
+            return;
+        }
+
+        if (Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) is { } choice && !ReferenceEquals(choice, GridChoice))
         {
             GridChoice = choice;
             GridPending = true;
             _reveal = true;
+        }
+
+        if (!ReferenceEquals(TrackChoice?.Task, task) && Set.Tracks.FirstOrDefault(t => ReferenceEquals(t.Task, task)) is { } track)
+        {
+            TrackChoice = track;
+            TrackPending = true;
+            _revealTrack = true;
+        }
+    }
+
+    /// <summary>A track was picked on the map by its position in the set's tracks, or none for any other value.</summary>
+    public void ChooseTrack(int index)
+    {
+        var tracks = Set?.Tracks ?? [];
+        TrackChoice = index >= 0 && index < tracks.Count ? tracks[index] : null;
+        TrackPending = true;
+        _revealTrack = true;
+    }
+
+    /// <summary>
+    /// Reads the chosen track, or forgets the track shown if none is chosen. While it is read, <see cref="TrackProgress"/>
+    /// follows it and <paramref name="progressed"/> is called; a track chosen meanwhile is read by the next call.
+    /// </summary>
+    public async Task ReadTrackAsync(Action progressed)
+    {
+        ArgumentNullException.ThrowIfNull(progressed);
+        TrackPending = false;
+        Track = null;
+        TrackFailure = null;
+        TrackProgress = null;
+        StopListening();
+        _reading = null;
+        if (TrackChoice is not { } choice || Set is not { } set)
+        {
+            _revealTrack = false;
+            // A long read nobody waits for any more would slow down the page.
+            StopReading();
+            return;
+        }
+
+        if (_readFrom is { } previous && !ReferenceEquals(previous, set))
+        {
+            previous.StopTrack();
+        }
+
+        var reading = set.ReadTrack(choice.TimeLog);
+        _reading = reading;
+        _readFrom = set;
+        if (!reading.Completion.IsCompleted)
+        {
+            TrackProgress = reading.Progress;
+            _listening = reading;
+            _onProgress = () =>
+            {
+                TrackProgress = reading.Progress;
+                progressed();
+            };
+            reading.ProgressChanged += _onProgress;
+        }
+
+        // The page's state: carry on where the page runs.
+        var read = await reading.Completion.ConfigureAwait(true);
+        if (ReferenceEquals(_listening, reading))
+        {
+            StopListening();
+        }
+
+        // Another track or set may have been chosen meanwhile, also the same track again, read anew. A read stopped for a
+        // conversion is read again for the new revision.
+        if (ReferenceEquals(reading, _reading) && ReferenceEquals(choice, TrackChoice) && ReferenceEquals(set, Set))
+        {
+            TrackProgress = null;
+            (Track, TrackFailure) = (read?.Track, read?.Failure);
+            _revealTrack &= Track?.Bounds is not null;
         }
     }
 
@@ -174,7 +305,10 @@ public sealed class MapState
             BringIntoView: _clicked != address,
             Grid: !ReferenceEquals(GridMap, _gridDrawn),
             GridMap: GridMap,
-            Reveal: _reveal && GridMap is not null);
+            Reveal: _reveal && GridMap is not null,
+            Track: !ReferenceEquals(Track, _trackDrawn),
+            TimeLogTrack: Track,
+            RevealTrack: _revealTrack && Track is not null);
     }
 
     /// <summary>The map was told the partfields and the chosen one, as <paramref name="changes"/> said.</summary>
@@ -217,6 +351,28 @@ public sealed class MapState
         }
     }
 
+    /// <summary>The map is about to be told the track, as <paramref name="changes"/> said; it is not told again if that fails.</summary>
+    public void SendingTrack(MapChanges changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        _trackDrawn = changes.TimeLogTrack;
+        if (changes.TimeLogTrack is not null)
+        {
+            _revealTrack = false;
+        }
+    }
+
+    /// <summary>The map could not show the track of <paramref name="changes"/>.</summary>
+    public void TrackNotDrawn(MapChanges changes, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.TimeLogTrack is not null && ReferenceEquals(changes.TimeLogTrack, Track))
+        {
+            TrackFailure = reason;
+            Track = null;
+        }
+    }
+
     /// <summary>The map could not be shown, e.g. in a browser without WebGL; it is tried again for another set or revision.</summary>
     public void MapFailed(string reason)
     {
@@ -230,13 +386,33 @@ public sealed class MapState
         _drawn = null;
         _marked = null;
         _gridDrawn = null;
+        _trackDrawn = null;
     }
 
-    private static int IndexOf(IReadOnlyList<GridChoice> grids, GridChoice choice)
+    /// <summary>Stops the track being read, e.g. as the map is gone.</summary>
+    public void StopReading()
     {
-        for (var i = 0; i < grids.Count; i++)
+        _readFrom?.StopTrack();
+        _readFrom = null;
+    }
+
+    private void StopListening()
+    {
+        if (_listening is { } reading)
         {
-            if (ReferenceEquals(grids[i], choice))
+            reading.ProgressChanged -= _onProgress;
+        }
+
+        _listening = null;
+        _onProgress = null;
+    }
+
+    private static int IndexOf<T>(IReadOnlyList<T> choices, T choice)
+        where T : class
+    {
+        for (var i = 0; i < choices.Count; i++)
+        {
+            if (ReferenceEquals(choices[i], choice))
             {
                 return i;
             }

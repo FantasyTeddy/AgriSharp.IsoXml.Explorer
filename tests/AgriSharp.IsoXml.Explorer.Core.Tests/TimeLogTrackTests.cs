@@ -1,0 +1,172 @@
+using AgriSharp.IsoXml.Explorer.Examples;
+using AgriSharp.IsoXml.Geometry;
+using AgriSharp.IsoXml.Model;
+using AgriSharp.IsoXml.TimeLogs;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class TimeLogTrackTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Reads_the_track_of_the_example()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var timeLog = set.TaskData.Tasks[0].TimeLogs[0];
+
+        var track = await TimeLogTrack.ReadAsync(set, timeLog, null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal(ExampleSet.TimeLogRecords, track.Records);
+        Assert.Equal(ExampleSet.TimeLogRecords, track.Positions);
+        // The positions lie 2.5 m apart along a pass, so none is left out. The last pass is short, where the field
+        // narrows: after the turn, the next position lies 164 m on, where the track breaks.
+        Assert.Equal(ExampleSet.TimeLogRecords, track.Points);
+        Assert.Equal([0, 1977], track.Parts);
+        Assert.Empty(track.Problems);
+        Assert.Equal("2,012 records; 2,012 positions drawn, thinned to one per 0.5 m or more, in 2 parts where the position was lost or jumped", track.Caption);
+        var fields = (await FieldMap.ReadAsync(set, Token)).Bounds!;
+        Assert.InRange(track.Bounds!.West, fields.West, fields.East);
+        Assert.InRange(track.Bounds.North, fields.South, fields.North);
+    }
+
+    [Fact]
+    public async Task Reports_progress_at_each_pause()
+    {
+        var set = await WithTimeLogAsync([.. Enumerable.Range(0, 20).Select(i => (IsoPositionStatus.GnssFix, i))]);
+        var reported = new List<double>();
+
+        // No time to work: a pause after each record.
+        await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], reported.Add, TimeSpan.Zero, Token);
+
+        Assert.Equal(20, reported.Count);
+        Assert.Equal(reported.Order(), reported);
+        Assert.InRange(reported[^1], 0.9, 1);
+    }
+
+    [Fact]
+    public async Task Breaks_the_track_where_the_position_was_lost()
+    {
+        var set = await WithTimeLogAsync(
+            (IsoPositionStatus.GnssFix, 0),
+            (IsoPositionStatus.GnssFix, 1),
+            (IsoPositionStatus.NoGnssFix, 2),
+            (IsoPositionStatus.RtkFloat, 3),
+            (IsoPositionStatus.RtkFloat, 4));
+
+        var track = await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal(5, track.Records);
+        Assert.Equal(4, track.Positions);
+        Assert.Equal([0, 2], track.Parts);
+        Assert.Equal("5 records; 4 positions drawn, thinned to one per 0.5 m or more, in 2 parts where the position was lost or jumped", track.Caption);
+    }
+
+    [Fact]
+    public async Task Leaves_a_stray_position_out_of_where_the_track_lies()
+    {
+        // The third position lies 100 km off: its own part of one position, which draws no line.
+        var set = await WithTimeLogAsync(
+            (IsoPositionStatus.GnssFix, 0), (IsoPositionStatus.GnssFix, 1), (IsoPositionStatus.GnssFix, 100_000), (IsoPositionStatus.GnssFix, 2), (IsoPositionStatus.GnssFix, 3));
+
+        var track = await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal(5, track.Positions);
+        Assert.Equal(4, track.Points);
+        Assert.InRange(track.Bounds!.North, 50, 50.0001);
+    }
+
+    [Fact]
+    public async Task Says_when_no_record_has_a_position()
+    {
+        var set = await WithTimeLogAsync((IsoPositionStatus.NoGnssFix, 0), (IsoPositionStatus.NotAvailable, 1));
+
+        var track = await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal(0, track.Points);
+        Assert.Null(track.Bounds);
+        Assert.Equal("2 records, none with a position", track.Caption);
+    }
+
+    [Fact]
+    public async Task Reads_one_track_at_a_time_and_stops_one_for_a_change_of_the_set()
+    {
+        var (_, opened) = await OpenAsync();
+        var timeLog = opened.Set.TaskData.Tasks[0].TimeLogs[0];
+
+        var read = await opened.ReadTrack(timeLog).Completion;
+        Assert.Same(opened.ReadTrack(timeLog), opened.ReadTrack(timeLog));
+        Assert.Equal(ExampleSet.TimeLogRecords, read!.Track!.Records);
+
+        // A change of the set waits for a read that has begun: one that waits for the change is stopped.
+        var other = await OpenAsync();
+        var release = await other.Opened.HoldForChangeAsync();
+        var waiting = other.Opened.ReadTrack(other.Opened.Set.TaskData.Tasks[0].TimeLogs[0]);
+        var holding = other.Opened.HoldForChangeAsync();
+        release();
+        (await holding)();
+
+        Assert.Null(await waiting.Completion);
+        Assert.NotSame(waiting, other.Opened.ReadTrack(waiting.TimeLog));
+    }
+
+    [Fact]
+    public async Task Ends_a_change_that_stops_a_read_waiting_for_an_earlier_change()
+    {
+        var (_, opened) = await OpenAsync();
+        var release = await opened.HoldForChangeAsync();
+        var waiting = opened.ReadTrack(opened.Set.TaskData.Tasks[0].TimeLogs[0]);
+
+        // The second change stops the read, which waits for the first: it must not wait for it in turn.
+        var holding = opened.HoldForChangeAsync();
+        Assert.Null(await waiting.Completion.WaitAsync(TimeSpan.FromSeconds(10), Token));
+        release();
+        (await holding)();
+    }
+
+    [Fact]
+    public async Task Says_why_a_track_cannot_be_read()
+    {
+        var (_, opened) = await OpenAsync();
+        var timeLog = opened.Set.TaskData.Tasks[0].TimeLogs[0];
+        timeLog.FileName = "TLG09999";
+
+        var read = await opened.ReadTrack(timeLog).Completion;
+
+        Assert.Null(read!.Track);
+        Assert.NotNull(read.Failure);
+    }
+
+    // A set with a task whose TimeLog logs a position 1 m further north in each record, with the given status.
+    private static async Task<TaskDataSet> WithTimeLogAsync(params (IsoPositionStatus Status, int Metres)[] records)
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Designator = "Made-up task" };
+        set.TaskData.Tasks.Add(task);
+        var header = new TimeLogHeader(
+            [],
+            new TimeLogPositionLayout { Latitude = TimeLogField.Logged, Longitude = TimeLogField.Logged, PositionStatus = TimeLogField.Logged });
+        await using (var log = set.CreateTimeLog(task, header))
+        {
+            var time = new DateTime(2027, 1, 1, 8, 0, 0, DateTimeKind.Unspecified);
+            foreach (var (status, metres) in records)
+            {
+                var entry = new TimeLogEntry { Time = time, Position = new GeoPosition(50 + (metres / 111_195.0), 10), PositionStatus = status };
+                await log.WriteAsync(entry, Token);
+                time = time.AddSeconds(1);
+            }
+
+            await log.CommitAsync(Token);
+        }
+
+        return set;
+    }
+
+    private static async Task<(TaskDataSession Session, OpenedTaskData Opened)> OpenAsync()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        return (session, session.Current!);
+    }
+}
