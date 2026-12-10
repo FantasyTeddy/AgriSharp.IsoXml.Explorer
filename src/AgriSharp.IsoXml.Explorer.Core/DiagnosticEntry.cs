@@ -22,8 +22,8 @@ public enum DiagnosticOrigin
 /// <param name="Diagnostic">The library's diagnostic.</param>
 /// <param name="Origin">Which operation reported it.</param>
 /// <param name="ReadAt">
-/// For a validation diagnostic that loading reported too: where loading found it. Validation gives no folder and no
-/// line, so the file and line are shown from here.
+/// For a validation diagnostic that loading reported too: where loading found it. Validation gives no line, so the
+/// line is shown from here.
 /// </param>
 public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Origin, DiagnosticLocation? ReadAt = null)
 {
@@ -45,7 +45,7 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
         {
             var location = Diagnostic.Location;
             var parts = new List<string>(3);
-            if ((ReadAt?.FilePath ?? location.FilePath) is { Length: > 0 } file)
+            if (location.FilePath is { Length: > 0 } file)
             {
                 parts.Add((ReadAt?.Line ?? location.Line) is { } line ? $"{file}, line {line}" : file);
             }

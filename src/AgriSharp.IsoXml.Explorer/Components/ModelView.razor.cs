@@ -94,7 +94,7 @@ public sealed partial class ModelView
         }
 
         // Show the element in its list too, if it is beyond what the list shows so far.
-        if (_groups.FirstOrDefault(g => g.Code == ModelTree.Code(target.Element)) is { } group
+        if (_groups.FirstOrDefault(g => g.Code == target.Element.ElementCode) is { } group
             && IndexOf(group, target.Element) is var index and >= 0
             && index >= Limit(group))
         {

@@ -71,6 +71,12 @@ public sealed class GridMap
     /// <summary>The most rows or columns the map draws: an image of one pixel per cell, which most devices draw up to this size.</summary>
     public const int LargestSide = 4096;
 
+    /// <summary>
+    /// The longest grid file the map reads: one 4-byte value for each cell of the largest grid it draws. A type 2 grid
+    /// may hold several values per cell, so its rows and columns alone do not bound what reading holds in memory.
+    /// </summary>
+    public const long LargestFile = 4L * LargestSide * LargestSide;
+
     /// <summary>The colours a zone can have of its own; further zones share <c>zone-other</c>.</summary>
     public const int ZoneColours = 8;
 
@@ -109,7 +115,9 @@ public sealed class GridMap
 
     /// <summary>Reads the cells of a grid.</summary>
     /// <exception cref="IsoXmlFormatException">The layout is incomplete, or the file is missing or too short.</exception>
-    /// <exception cref="NotSupportedException">The grid has no cells, or more rows or columns than the map draws.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The grid has no cells, more rows or columns than the map draws, or a file longer than it reads.
+    /// </exception>
     public static async Task<GridMap> ReadAsync(TaskDataSet set, IsoGrid grid, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -124,6 +132,13 @@ public sealed class GridMap
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
                 $"The grid has {grid.MaximumRow} rows and {grid.MaximumColumn} columns; the map draws at most {LargestSide} of each."));
+        }
+
+        // The length is unknown for a source that does not tell it before reading.
+        if (set.Files.Find(grid.FileName + ".BIN")?.Length > LargestFile)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The grid's file is larger than the {LargestFile / 1_048_576} MiB the map reads."));
         }
 
         var cells = await set.ReadGridCellsAsync(grid, cancellationToken).ConfigureAwait(false);

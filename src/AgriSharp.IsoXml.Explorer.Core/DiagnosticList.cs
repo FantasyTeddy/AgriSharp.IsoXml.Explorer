@@ -14,8 +14,8 @@ public static class DiagnosticList
     /// <remarks>
     /// The library's guide advises replacing the load diagnostics with the validation result. But validation does not
     /// repeat what only reading the files can find, such as preserved unknown content or a stray subfolder, and those
-    /// would disappear. A repeated problem has the same code, element path and element ID in both lists (only the
-    /// folder and the line differ), so it is matched on those; a problem without an element on its code and file name.
+    /// would disappear. A repeated problem has the same code, file, element path and element ID in both lists (only the
+    /// line differs), so it is matched on those.
     /// Each validation diagnostic matches at most one load diagnostic, so that two of a kind stay two.
     /// </remarks>
     public static IReadOnlyList<DiagnosticEntry> Create(IReadOnlyList<Diagnostic> loading, IReadOnlyList<Diagnostic>? validation)
@@ -103,16 +103,13 @@ public static class DiagnosticList
     private static string Plural(int count, string one, string many) =>
         string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
 
-    // The file is part of the key: elements of external files have the same paths in every file.
+    // The file is part of the key: elements of external files have the same paths in every file. Loading and
+    // validation name a file alike, with its folder in the zip file or folder.
     private static (string Code, string? File, string? Path, string? Id) Key(Diagnostic diagnostic)
     {
         var location = diagnostic.Location;
-        return (diagnostic.Code, FileName(location.FilePath), location.ElementPath, location.ElementId?.ToString());
+        return (diagnostic.Code, location.FilePath, location.ElementPath, location.ElementId?.ToString());
     }
-
-    // Loading names the file with its folder inside the archive, validation without; names match ignoring case.
-    private static string? FileName(string? path) =>
-        path is null ? null : path[(path.LastIndexOfAny(['/', '\\']) + 1)..].ToUpperInvariant();
 
     /// <summary>The entries by the main element they lead to (see <see cref="ElementTarget.Of"/>); others are left out.</summary>
     public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(IReadOnlyList<DiagnosticEntry> entries)

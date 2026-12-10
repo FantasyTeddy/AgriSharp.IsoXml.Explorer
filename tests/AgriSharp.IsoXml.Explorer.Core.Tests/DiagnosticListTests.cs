@@ -37,7 +37,7 @@ public class DiagnosticListTests
     public void Two_problems_of_a_kind_on_one_element_stay_two()
     {
         var load = new[] { Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML"), Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML") };
-        var validation = new[] { Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML") };
+        var validation = new[] { Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML") };
 
         var entries = DiagnosticList.Create(load, validation);
 
@@ -45,12 +45,15 @@ public class DiagnosticListTests
     }
 
     [Fact]
-    public void A_problem_with_a_file_is_matched_on_its_name_without_the_folder()
+    public void A_problem_with_a_file_is_matched_on_its_path()
     {
-        var load = new[] { Diagnostic("ISOX5016", null, "TASKDATA/ctr00001.xml") };
-        var validation = new[] { Diagnostic("ISOX5016", null, "CTR00001.XML") };
+        var load = new[] { Diagnostic("ISOX5016", null, "TASKDATA/CTR00001.XML"), Diagnostic("ISOX5016", null, "Other/CTR00001.XML") };
+        var validation = new[] { Diagnostic("ISOX5016", null, "TASKDATA/CTR00001.XML") };
 
-        Assert.Single(DiagnosticList.Create(load, validation));
+        var entries = DiagnosticList.Create(load, validation);
+
+        Assert.Equal([DiagnosticOrigin.Validation, DiagnosticOrigin.Loading], entries.Select(e => e.Origin));
+        Assert.Equal("Other/CTR00001.XML", entries[1].Diagnostic.Location.FilePath);
     }
 
     [Fact]
@@ -136,7 +139,7 @@ public class DiagnosticListTests
     public void Keeps_where_loading_found_a_problem_that_validation_repeats()
     {
         var load = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 9) };
-        var validation = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML", null) };
+        var validation = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", null) };
 
         var entry = Assert.Single(DiagnosticList.Create(load, validation));
 
@@ -152,7 +155,7 @@ public class DiagnosticListTests
             At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 9),
             At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 12),
         };
-        var validation = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML", null) };
+        var validation = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", null) };
 
         var entries = DiagnosticList.Create(load, validation);
 

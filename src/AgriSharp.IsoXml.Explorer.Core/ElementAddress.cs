@@ -68,20 +68,34 @@ public sealed partial record ElementAddress(string Main, string? Within)
     public static ElementAddress? Of(TaskDataSet set, ElementTarget target)
     {
         ArgumentNullException.ThrowIfNull(set);
+        return Of(set, target, FirstById(set));
+    }
+
+    /// <summary>
+    /// The address of an element the page shows, with the IDs of the set looked up beforehand, e.g. once for all the
+    /// partfields of a map.
+    /// </summary>
+    /// <param name="set">The set the element belongs to.</param>
+    /// <param name="target">The main element, and the path of an element below it, if one is meant.</param>
+    /// <param name="firstById">The main elements by ID, as <see cref="FirstById"/> gives them for the set as it is now.</param>
+    internal static ElementAddress? Of(TaskDataSet set, ElementTarget target, IReadOnlyDictionary<IsoId, IsoElement> firstById)
+    {
+        ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(firstById);
         var element = target.Element;
         if (element.Parent is not IsoTaskData || !ModelTree.Shows(element))
         {
             return null;
         }
 
-        // The ID, if it leads back to this element: of two with the same ID, Find returns the first.
-        if (element is IIsoIdentifiable { Id: { } id } && ReferenceEquals(set.TaskData.Find(id), element))
+        // The ID, if it leads back to this element: of two with the same ID, the first is found.
+        if (element is IIsoIdentifiable { Id: { } id } && firstById.TryGetValue(id, out var first) && ReferenceEquals(first, element))
         {
             return new ElementAddress(id.ToString(), target.Within);
         }
 
-        var code = ModelTree.Code(element);
+        var code = element.ElementCode;
         var index = IndexOf(MainElements(set, code), element);
         return index < 0 ? null : new ElementAddress(string.Create(CultureInfo.InvariantCulture, $"{code}[{index}]"), target.Within);
     }
@@ -103,10 +117,33 @@ public sealed partial record ElementAddress(string Main, string? Within)
         }
         else
         {
-            element = IsoId.TryParse(Main, out var id) ? set.TaskData.Find(id) : null;
+            element = IsoId.TryParse(Main, out var id) ? FirstById(set).GetValueOrDefault(id) : null;
         }
 
         return element is { Parent: IsoTaskData } && ModelTree.Shows(element) ? new ElementTarget(element, Within) : null;
+    }
+
+    /// <summary>
+    /// The main elements the page lists, by ID; of several with one ID the first. This gives the element Find gives,
+    /// as an ID carries its element's code and each kind sits in its own list, but without a walk of the whole set per
+    /// ID. Build it again after the set changes.
+    /// </summary>
+    internal static Dictionary<IsoId, IsoElement> FirstById(TaskDataSet set)
+    {
+        var root = set.TaskData;
+        var ids = new Dictionary<IsoId, IsoElement>();
+        foreach (var elements in (IReadOnlyList<IsoElement>[])[root.Customers, root.Farms, root.Partfields, root.Tasks, root.Devices, root.Products, root.Workers])
+        {
+            foreach (var element in elements)
+            {
+                if (element is IIsoIdentifiable { Id: { } id })
+                {
+                    ids.TryAdd(id, element);
+                }
+            }
+        }
+
+        return ids;
     }
 
     // The main elements of one kind the page lists (see ModelTree.Groups), without copying them.

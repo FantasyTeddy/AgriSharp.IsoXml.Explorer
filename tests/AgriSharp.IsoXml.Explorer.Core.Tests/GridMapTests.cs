@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using AgriSharp.IsoXml.Explorer.Examples;
 using AgriSharp.IsoXml.Model;
 
@@ -162,6 +163,32 @@ public class GridMapTests
 
         var refused = await Assert.ThrowsAsync<NotSupportedException>(() => GridMap.ReadAsync(set, grid, Token));
         Assert.Contains("4097 rows", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Refuses_a_grid_file_too_long_to_read_before_reading_it()
+    {
+        // The example zip with the first grid's file longer than the map reads; zeros take little room in the zip.
+        using var zip = new MemoryStream();
+        await zip.WriteAsync(await TestFiles.ZipAsync(), Token);
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = archive.Entries.Single(e => e.Name == "GRD00001.BIN");
+            var path = entry.FullName;
+            entry.Delete();
+            await using var content = await archive.CreateEntry(path).OpenAsync(Token);
+            var zeros = new byte[1 << 20];
+            for (var written = 0L; written <= GridMap.LargestFile; written += zeros.Length)
+            {
+                await content.WriteAsync(zeros, Token);
+            }
+        }
+
+        zip.Position = 0;
+        var opened = (await TaskDataOpener.OpenFileAsync("large.zip", zip.Length, zip, Token)).Opened!;
+
+        var refused = await Assert.ThrowsAsync<NotSupportedException>(() => GridMap.ReadAsync(opened.Set, Fertilizing(opened.Set).Grids[0], Token));
+        Assert.Equal("The grid's file is larger than the 64 MiB the map reads.", refused.Message);
     }
 
     [Fact]

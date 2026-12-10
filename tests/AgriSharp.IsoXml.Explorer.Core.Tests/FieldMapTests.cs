@@ -65,6 +65,32 @@ public class FieldMapTests
     }
 
     [Fact]
+    public async Task Places_a_hole_in_the_smallest_outer_ring_around_it()
+    {
+        // A small outer ring inside the large one, e.g. an island in a lake, with the hole inside both.
+        var set = await LoadAsync(
+            $"""<PFD A="PFD1" C="Field" D="1"><PLN A="1">{Ring(1, 47, 8, 0.01)}{Ring(1, 47.003, 8.003, 0.004)}{Ring(2, 47.004, 8.004, 0.002)}</PLN></PFD>""");
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        using var json = JsonDocument.Parse(map.GeoJson);
+        var field = Assert.Single(json.RootElement.GetProperty("features").EnumerateArray(), f => Kind(f) == "field");
+        Assert.Equal([1, 2], field.GetProperty("geometry").GetProperty("coordinates").EnumerateArray().Select(p => p.GetArrayLength()));
+    }
+
+    [Fact]
+    public async Task Has_no_area_for_a_ring_that_repeats_a_position()
+    {
+        var set = await LoadAsync(
+            """<PFD A="PFD1" C="Field" D="1"><PLN A="1"><LSG A="1"><PNT A="2" C="47" D="8"/><PNT A="2" C="47.01" D="8"/><PNT A="2" C="47" D="8"/></LSG></PLN></PFD>""");
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        Assert.Null(map.AreaOf(set.TaskData.Partfields[0]));
+        Assert.DoesNotContain("field", map.Kinds);
+    }
+
+    [Fact]
     public async Task Reports_a_partfield_whose_points_cannot_be_read_and_reads_the_others()
     {
         var set = await LoadAsync(

@@ -58,8 +58,8 @@ public sealed class FieldMap
 
     /// <summary>
     /// The area of a partfield's boundary in square metres, on the WGS 84 ellipsoid as the library computes it: its outer
-    /// rings less its holes. <see langword="null"/> if the partfield has no outer ring of three or more readable
-    /// positions, or it could not be read (see <see cref="CouldNotRead"/>).
+    /// rings less its holes. <see langword="null"/> if no outer ring of the partfield encloses an area, e.g. one with
+    /// fewer than three different readable positions, or it could not be read (see <see cref="CouldNotRead"/>).
     /// </summary>
     public double? AreaOf(IsoPartfield partfield) => _areas.TryGetValue(partfield, out var area) ? area : null;
 
@@ -82,6 +82,7 @@ public sealed class FieldMap
         var buffer = new ArrayBufferWriter<byte>();
         var bounds = new BoundsBuilder();
         var kinds = new HashSet<string>(StringComparer.Ordinal);
+        var firstById = ElementAddress.FirstById(set);
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
@@ -98,8 +99,8 @@ public sealed class FieldMap
                 }
 
                 var partfield = partfields[i];
-                // The address takes a search of the whole set: only for a partfield with something to draw.
-                var feature = new FeatureWriter(json, bounds, kinds, () => ElementAddress.Of(set, new ElementTarget(partfield, null))?.ToString(), ModelTree.Name(partfield));
+                // The address takes a search of the list for a partfield without a unique ID: only for one with something to draw.
+                var feature = new FeatureWriter(json, bounds, kinds, () => ElementAddress.Of(set, new ElementTarget(partfield, null), firstById)?.ToString(), ModelTree.Name(partfield));
                 try
                 {
                     await WritePartfieldAsync(set, partfield, feature, areas, cancellationToken).ConfigureAwait(false);
@@ -124,7 +125,7 @@ public sealed class FieldMap
         TaskDataSet set, IsoPartfield partfield, FeatureWriter feature, Dictionary<IsoPartfield, double> areas, CancellationToken cancellationToken)
     {
         var region = await set.ReadRegionAsync(partfield, cancellationToken).ConfigureAwait(false);
-        // A ring keeps only the points with a readable position; one of fewer than three has no area to show.
+        // A ring keeps only the points with a readable position; one of fewer than three different ones has no area.
         if (region.Exteriors.Any(IsArea))
         {
             areas[partfield] = GeoMeasure.Area(region);
@@ -159,7 +160,8 @@ public sealed class FieldMap
         }
     }
 
-    private static bool IsArea(PointList ring) => ring.Count >= 3;
+    // Counting the points is not enough: a ring may repeat a position.
+    private static bool IsArea(PointList ring) => GeoMeasure.Area(ring) > 0;
 
     // Writes the features of one partfield.
     private sealed class FeatureWriter(Utf8JsonWriter json, BoundsBuilder bounds, HashSet<string> kinds, Func<string?> addressOf, string title)
@@ -168,22 +170,30 @@ public sealed class FieldMap
         private bool _addressed;
 
         // A boundary: each outer ring with the holes that lie in it. A hole may belong to another polygon of the
-        // partfield than its outer ring, so holes are matched by where they lie. A hole outside every outer ring is
-        // shown as a line.
+        // partfield than its outer ring, so each hole goes to the smallest outer ring around its first position, e.g.
+        // an island in a hole. A hole outside every outer ring is shown as a line.
         public void Field(GeoRegion region)
         {
-            var holes = region.Interiors.Where(IsArea).ToList();
-            var placed = new HashSet<PointList>(ReferenceEqualityComparer.Instance);
+            var exteriors = region.Exteriors
+                .Select(ring => (Ring: ring, Area: GeoMeasure.Area(ring), Holes: new List<PointList>()))
+                .Where(e => e.Area > 0)
+                .ToList();
+            var outside = new List<PointList>();
+            foreach (var hole in region.Interiors.Where(IsArea))
+            {
+                var around = exteriors.Where(e => Contains(e.Ring, hole[0])).OrderBy(e => e.Area).Select(e => e.Holes).FirstOrDefault();
+                (around ?? outside).Add(hole);
+            }
+
             Start("field");
             json.WriteString("type", "MultiPolygon");
             json.WriteStartArray("coordinates");
-            foreach (var exterior in region.Exteriors.Where(IsArea))
+            foreach (var (exterior, _, holes) in exteriors)
             {
                 json.WriteStartArray();
                 Ring(exterior);
-                foreach (var hole in holes.Where(h => !placed.Contains(h) && Contains(exterior, h[0])))
+                foreach (var hole in holes)
                 {
-                    placed.Add(hole);
                     Ring(hole);
                 }
 
@@ -193,7 +203,7 @@ public sealed class FieldMap
             json.WriteEndArray();
             End();
 
-            foreach (var hole in holes.Where(h => !placed.Contains(h)))
+            foreach (var hole in outside)
             {
                 Line("area", hole);
             }

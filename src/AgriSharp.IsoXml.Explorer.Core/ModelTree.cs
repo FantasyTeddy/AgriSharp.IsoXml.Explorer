@@ -85,19 +85,6 @@ public static class ModelTree
     public static bool Shows(IsoElement element) =>
         element is IsoCustomer or IsoFarm or IsoPartfield or IsoTask or IsoDevice or IsoProduct or IsoWorker;
 
-    /// <summary>The element code of an element the tree shows, e.g. <c>TSK</c>.</summary>
-    public static string Code(IsoElement element) => element switch
-    {
-        IsoCustomer => "CTR",
-        IsoFarm => "FRM",
-        IsoPartfield => "PFD",
-        IsoTask => "TSK",
-        IsoDevice => "DVC",
-        IsoProduct => "PDT",
-        IsoWorker => "WKR",
-        _ => throw new ArgumentException("The model tree does not show this kind of element.", nameof(element)),
-    };
-
     /// <summary>The ID and the name, e.g. "TSK1 · Spring fertilizing".</summary>
     public static string Title(IsoElement element)
     {
@@ -271,7 +258,7 @@ public static class ModelTree
             .ToList();
         var unknownElements = element.GetUnknownElements().Select(e => e.ToString()).ToList();
         return new ModelDetails(
-            Code(element),
+            element.ElementCode,
             Title(element),
             set.GetExternalFile(element),
             fields.List,
