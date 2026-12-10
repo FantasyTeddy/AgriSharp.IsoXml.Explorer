@@ -24,6 +24,7 @@ public sealed partial class Home : IDisposable
     private const string Map = "map-heading";
     private const string Tasks = "tasks-heading";
     private const string Fields = "fields-heading";
+    private const string Devices = "devices-heading";
     private const string Diagnostics = "diagnostics-heading";
     private const string Details = "model-heading";
     private const string Conversion = "conversion-heading";

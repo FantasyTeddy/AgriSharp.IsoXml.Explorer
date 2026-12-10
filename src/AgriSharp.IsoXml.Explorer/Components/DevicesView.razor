@@ -1,0 +1,203 @@
+@using System.Globalization
+@using AgriSharp.IsoXml.Model
+@inherits PanelBase
+
+<section class="panel devices" aria-labelledby="devices-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="devices-heading" tabindex="-1">Devices</h2>
+            <p class="muted">
+                @(_cards.Count == 0 ? "The set has no devices." :
+                    "Each device with the tasks that use it and its elements: the process data each element can record, "
+                    + "with the unit the device shows them in, and its properties with their values in the device's units. "
+                    + "Values without a usable value presentation are shown raw. DDIs are shown by number.")
+            </p>
+        </div>
+    </div>
+
+    @if (_cards.Count > 0)
+    {
+        <ul class="device-cards" role="list">
+            @for (var i = 0; i < Math.Min(_limit, _cards.Count); i++)
+            {
+                var card = _cards[i];
+                var headingId = $"device-{i}";
+                var treeId = $"device-{i}-elements";
+                var open = _open.Contains(card.Device);
+                <li>
+                    <article class="task-card device-card" aria-labelledby="@headingId" aria-current="@(ReferenceEquals(card.Device, Selected) ? "true" : null)">
+                        <header class="task-card-header">
+                            <h3 id="@headingId">@card.Title</h3>
+                        </header>
+                        <dl class="task-facts device-facts">
+                            @Text("ID", card.Id)
+                            @Text("Serial number", card.SerialNumber)
+                            @Text("Software", card.SoftwareVersion)
+                            @Text("Client NAME", card.ClientName)
+                            <div class="task-fact">
+                                <dt>Used by</dt>
+                                @if (card.Tasks.Count == 0)
+                                {
+                                    <dd class="muted">No task</dd>
+                                }
+                                else
+                                {
+                                    <dd>
+                                        @foreach (var task in card.Tasks)
+                                        {
+                                            <span class="field-task"><button type="button" class="link-button" @onclick="() => Show(task.Target!)">@task.Text</button></span>
+                                        }
+                                    </dd>
+                                }
+                            </div>
+                        </dl>
+                        <footer class="task-card-footer">
+                            @* The name stays; aria-expanded says whether the elements are shown. *@
+                            <button type="button" class="link-button device-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@treeId"
+                                    @onclick="() => Toggle(card.Device)">
+                                @Elements(card.Elements)<span class="visually-hidden">@($" of {card.Title}")</span>
+                            </button>
+                            <button type="button" class="link-button" @onclick="() => Show(card.Device)">
+                                Details<span class="visually-hidden">@($" of {card.Title}")</span>
+                            </button>
+                        </footer>
+                        <div id="@treeId">
+                            @if (open)
+                            {
+                                @Tree(card)
+                            }
+                        </div>
+                    </article>
+                </li>
+            }
+        </ul>
+        <MoreButton Shown="Math.Min(_limit, _cards.Count)" Total="_cards.Count" What="devices" OnMore="() => _limit += MoreButton.PageSize" />
+    }
+</section>
+
+@code {
+    private OpenedTaskData? _shownSet;
+    private IReadOnlyList<DiagnosticEntry>? _treesFrom;
+    private IReadOnlyList<DeviceCard> _cards = [];
+    private int _limit = MoreButton.PageSize;
+
+    // The devices whose elements are shown, their trees, and how many elements of each are shown.
+    private readonly HashSet<IsoDevice> _open = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IsoDevice, DeviceTreeView> _trees = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IsoDevice, int> _lineLimits = new(ReferenceEqualityComparer.Instance);
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called with an element the user wants to see all values of.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    /// <summary>The chosen main element, which the list marks.</summary>
+    [Parameter]
+    public IsoElement? Selected { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_shownSet, Set))
+        {
+            _shownSet = Set;
+            _limit = MoreButton.PageSize;
+            _open.Clear();
+            _lineLimits.Clear();
+        }
+
+        // The diagnostics say which values are missing or cannot be read; validation replaces them.
+        if (!ReferenceEquals(_treesFrom, Set.Diagnostics))
+        {
+            _treesFrom = Set.Diagnostics;
+            _cards = DeviceOverview.Devices(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic));
+            _trees.Clear();
+        }
+
+        base.OnParametersSet();
+    }
+
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected];
+
+    private Task Show(IsoElement element) => OnShow.InvokeAsync(new ElementTarget(element, null));
+
+    private void Toggle(IsoDevice device)
+    {
+        if (!_open.Remove(device))
+        {
+            _open.Add(device);
+        }
+    }
+
+    private DeviceTreeView TreeOf(IsoDevice device)
+    {
+        if (!_trees.TryGetValue(device, out var tree))
+        {
+            tree = DeviceOverview.Tree(device, Set.Diagnostics.Select(d => d.Diagnostic));
+            _trees[device] = tree;
+        }
+
+        return tree;
+    }
+
+    private RenderFragment Tree(DeviceCard card) => __builder =>
+    {
+        var tree = TreeOf(card.Device);
+        var limit = _lineLimits.GetValueOrDefault(card.Device, MoreButton.PageSize);
+        if (tree.BrokenLinks.Count > 0)
+        {
+            <div class="device-broken">
+                <p>@Plural(tree.BrokenLinks.Count, "problem", "problems") with the object IDs within the device. The tree leaves out the links it cannot follow: an element whose parent cannot be found, or whose parents form a cycle, is shown at the top level.</p>
+                <ol class="diagnostic-list" role="list">
+                    @foreach (var entry in tree.BrokenLinks)
+                    {
+                        <DiagnosticItem Entry="entry" OnShow="OnShow" />
+                    }
+                </ol>
+            </div>
+        }
+
+        <ul class="device-tree" role="list" aria-label="@($"Elements of {card.Title}")">
+            @foreach (var line in tree.Lines.Take(limit))
+            {
+                <li class="device-element" style="--depth: @Math.Min(line.Depth, MaximumIndent).ToString(CultureInfo.InvariantCulture)">
+                    <p class="device-element-title">
+                        <strong>@line.Title</strong>
+                        <span class="muted">@line.Kind</span>
+                        @if (line.Parent is { } parent)
+                        {
+                            <span class="visually-hidden">@($", in {parent}")</span>
+                        }
+                    </p>
+                    @Values("Process data", line.ProcessData)
+                    @Values("Properties", line.Properties)
+                </li>
+            }
+        </ul>
+        <MoreButton Shown="Math.Min(limit, tree.Lines.Count)" Total="tree.Lines.Count" What="elements"
+                    OnMore="() => _lineLimits[card.Device] = limit + MoreButton.PageSize" />
+    };
+
+    // Deeper elements keep the indentation of this depth, so that a long chain stays readable on a narrow screen.
+    private const int MaximumIndent = 6;
+
+    private static RenderFragment Values(string label, IReadOnlyList<string> values) => values.Count == 0 ? _ => { } :
+        @<div class="device-values">
+            <span class="device-values-label">@label</span>
+            <ul role="list">
+                @foreach (var value in values)
+                {
+                    <li>@value</li>
+                }
+            </ul>
+        </div>;
+
+    private static string Elements(int count) => Plural(count, "element", "elements");
+
+    private static string Plural(int count, string one, string many) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
+
+    private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
+        @<div class="task-fact"><dt>@label</dt><dd>@value</dd></div>;
+}

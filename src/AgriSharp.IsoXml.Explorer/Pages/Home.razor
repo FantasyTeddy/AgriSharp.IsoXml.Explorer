@@ -67,6 +67,7 @@
         <a href="#map-heading" @onclick="() => GoToAsync(Map)" @onclick:preventDefault>Map</a>
         <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
         <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
+        <a href="#devices-heading" @onclick="() => GoToAsync(Devices)" @onclick:preventDefault>Devices</a>
         <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>Diagnostics</a>
         <a href="#model-heading" @onclick="() => GoToAsync(Details)" @onclick:preventDefault>Element details</a>
     </nav>
@@ -110,6 +111,7 @@ else
         <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" @ref="_mapView" />
         <TasksView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
+        <DevicesView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <DiagnosticsView Set="shown" OnShow="ShowElement" />
         <ModelView Set="shown" Target="Selection.In(shown)" OnSelect="SelectElement" @ref="_model" />
     </div>

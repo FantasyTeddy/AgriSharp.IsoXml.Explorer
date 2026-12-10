@@ -56,6 +56,23 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Shows_a_device_with_its_elements_and_chooses_it()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var devices = _page.Locator(".devices");
+
+        var toggle = devices.GetByRole(AriaRole.Button, new() { Name = "5 elements of Sprayer", Exact = true });
+        await toggle.ClickAsync();
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" }).GetByText("Rate: DDI 1 (hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
+
+        await devices.GetByRole(AriaRole.Button, new() { Name = "Details of Sprayer", Exact = true }).ClickAsync();
+        await Expect(_page.Locator(".model-details h3")).ToHaveTextAsync("DVC1 · Sprayer");
+        await Expect(devices.Locator(".device-card[aria-current='true'] h3")).ToHaveTextAsync("Sprayer");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Names_the_chosen_element_in_the_address_and_keeps_it_through_a_conversion()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();

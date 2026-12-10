@@ -1,0 +1,181 @@
+using System.Globalization;
+using AgriSharp.IsoXml.Devices;
+using AgriSharp.IsoXml.Diagnostics;
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core;
+
+/// <summary>A device as a reader would describe it, with the tasks that use it.</summary>
+/// <param name="Device">The device.</param>
+/// <param name="Title">Its name, or its ID if it has none.</param>
+/// <param name="Id">Its ID, if it has one.</param>
+/// <param name="SerialNumber">Its serial number, if stated.</param>
+/// <param name="SoftwareVersion">Its software version, if stated.</param>
+/// <param name="ClientName">
+/// Its client NAME as the file writes it, sixteen hexadecimal digits, or what the diagnostics say about it, e.g. "missing".
+/// </param>
+/// <param name="Tasks">The tasks that allocate or connect it.</param>
+/// <param name="Elements">How many device elements it has.</param>
+public sealed record DeviceCard(
+    IsoDevice Device,
+    string Title,
+    string? Id,
+    string? SerialNumber,
+    string? SoftwareVersion,
+    string ClientName,
+    IReadOnlyList<Named> Tasks,
+    int Elements);
+
+/// <summary>A device element as one line of its device's tree.</summary>
+/// <param name="Element">The element.</param>
+/// <param name="Depth">How deep it lies: 0 for a top-level element.</param>
+/// <param name="Title">Its name, or a stand-in if it has none.</param>
+/// <param name="Kind">Its type and number, e.g. "Section, number 3".</param>
+/// <param name="Parent">The title of its parent element, or <see langword="null"/> for a top-level element.</param>
+/// <param name="ProcessData">Its process data, one line each: name, DDI and the device's unit.</param>
+/// <param name="Properties">Its properties, one line each: name, DDI and value in the device's unit.</param>
+public sealed record DeviceElementLine(
+    IsoDeviceElement Element,
+    int Depth,
+    string Title,
+    string Kind,
+    string? Parent,
+    IReadOnlyList<string> ProcessData,
+    IReadOnlyList<string> Properties);
+
+/// <summary>The element tree of a device as lines to read, with the links the tree could not follow.</summary>
+/// <param name="Lines">The elements depth first: each followed by its children, in the device's order.</param>
+/// <param name="BrokenLinks">The links within the device that could not be followed.</param>
+public sealed record DeviceTreeView(IReadOnlyList<DeviceElementLine> Lines, IReadOnlyList<DiagnosticEntry> BrokenLinks);
+
+/// <summary>The devices of a set, described for reading rather than as elements.</summary>
+public static class DeviceOverview
+{
+    /// <summary>The devices, in the order of the set, each with the tasks that use it.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
+    /// default the model holds.
+    /// </param>
+    public static IReadOnlyList<DeviceCard> Devices(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var marks = ValueMarks.From(diagnostics);
+
+        // Once for all devices: a large set may have thousands of tasks.
+        var tasks = new Dictionary<IsoDevice, List<IsoTask>>(ReferenceEqualityComparer.Instance);
+        foreach (var task in set.TaskData.Tasks)
+        {
+            var used = new HashSet<IsoDevice>(ReferenceEqualityComparer.Instance);
+            used.UnionWith(task.DeviceAllocations.Select(a => a.Device?.Target)
+                .Concat(task.Connections.SelectMany(c => new[] { c.FirstDevice?.Target, c.SecondDevice?.Target }))
+                .OfType<IsoDevice>());
+            foreach (var device in used)
+            {
+                if (!tasks.TryGetValue(device, out var list))
+                {
+                    tasks[device] = list = [];
+                }
+
+                list.Add(task);
+            }
+        }
+
+        return
+        [
+            .. set.TaskData.Devices.Select(d => new DeviceCard(
+                d,
+                ModelTree.Name(d),
+                d.Id?.ToString(),
+                Stated(d.SerialNumber),
+                Stated(d.SoftwareVersion),
+                marks.Of(d, nameof(d.ClientName)) is { } mark ? ValueMarks.Describe(mark) : d.ClientName.ToString(),
+                tasks.TryGetValue(d, out var list) ? [.. list.Select(t => new Named(ModelTree.Name(t), t))] : [],
+                d.Elements.Count)),
+        ];
+    }
+
+    /// <summary>
+    /// The element tree of a device, built by the library: each element with its process data and properties. Build it
+    /// when it is shown; a device may have hundreds of elements.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
+    /// default the model holds.
+    /// </param>
+    public static DeviceTreeView Tree(IsoDevice device, IEnumerable<Diagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var marks = ValueMarks.From(diagnostics);
+        var tree = device.GetElementTree();
+        var lines = new List<DeviceElementLine>(tree.Elements.Count);
+
+        // Depth first without recursion: the parent object IDs of a file may chain thousands of elements.
+        var pending = new Stack<(DeviceElementNode Node, int Depth)>();
+        for (var i = tree.Roots.Count - 1; i >= 0; i--)
+        {
+            pending.Push((tree.Roots[i], 0));
+        }
+
+        while (pending.Count > 0)
+        {
+            var (node, depth) = pending.Pop();
+            lines.Add(Line(node, depth, marks));
+            for (var i = node.Children.Count - 1; i >= 0; i--)
+            {
+                pending.Push((node.Children[i], depth + 1));
+            }
+        }
+
+        return new DeviceTreeView(lines, [.. tree.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.DeviceTree))]);
+    }
+
+    private static DeviceElementLine Line(DeviceElementNode node, int depth, ValueMarks marks)
+    {
+        var element = node.Element;
+        var type = marks.Of(element, nameof(element.Type)) is { } typeMark
+            ? $"Type {ValueMarks.Describe(typeMark)}"
+            : ModelTree.EnumText(element.Type);
+        var number = marks.Of(element, nameof(element.Number)) is { } numberMark
+            ? $"number {ValueMarks.Describe(numberMark)}"
+            : string.Create(CultureInfo.InvariantCulture, $"number {element.Number}");
+        return new DeviceElementLine(
+            element,
+            depth,
+            ElementTitle(element),
+            $"{type}, {number}",
+            node.Parent is { } parent ? ElementTitle(parent.Element) : null,
+            [.. node.ProcessData.Select(d => ProcessData(d, marks))],
+            [.. node.Properties.Select(p => Property(p, marks))]);
+    }
+
+    private static string ElementTitle(IsoDeviceElement element) =>
+        Stated(element.Designator) ?? element.Id?.ToString() ?? "Element without a name";
+
+    // A process data has no value of its own; a TimeLog records its values. Its unit is the one the device shows them in.
+    private static string ProcessData(DeviceProcessDataNode node, ValueMarks marks)
+    {
+        var data = node.ProcessData;
+        var unit = Stated(node.ValuePresentation?.UnitDesignator) is { } designator ? $", in {designator}"
+            // A value presentation the device names but that cannot be found is listed with the broken links.
+            : data.ValuePresentationObjectId is not null && node.ValuePresentation is null ? ", its value presentation cannot be found"
+            : ", no unit stated";
+        return $"{Stated(data.Designator) ?? "Without a name"}: {Ddi(data, data.Ddi, marks)}{unit}";
+    }
+
+    private static string Property(DevicePropertyNode node, ValueMarks marks)
+    {
+        var property = node.Property;
+        var value = marks.Of(property, nameof(property.Value)) is { } mark
+            ? $"value {ValueMarks.Describe(mark)}"
+            : ValueText.Of(node.ValuePresentation, property.Value);
+        return $"{Stated(property.Designator) ?? "Without a name"}: {Ddi(property, property.Ddi, marks)} = {value}";
+    }
+
+    // A DDI that is missing or cannot be read holds 0, which is a DDI of its own.
+    private static string Ddi(IsoElement owner, IsoDdi ddi, ValueMarks marks) =>
+        marks.Of(owner, "Ddi") is { } mark ? $"DDI {ValueMarks.Describe(mark)}" : ValueText.Ddi(ddi);
+
+    private static string? Stated(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+}

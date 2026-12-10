@@ -1260,6 +1260,74 @@ tr[aria-current="true"] > th {
     content: ", ";
 }
 
+/* Devices: one full-width card per device; its elements as an indented list, shown on request. */
+.device-cards {
+    display: grid;
+    gap: var(--space-4);
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.device-facts {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}
+
+.device-toggle::before {
+    content: "\25B8\00A0";
+    content: "\25B8\00A0" / "";
+}
+
+.device-toggle[aria-expanded="true"]::before {
+    content: "\25BE\00A0";
+    content: "\25BE\00A0" / "";
+}
+
+.device-tree {
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+}
+
+.device-element {
+    margin-left: calc(var(--depth, 0) * var(--space-4));
+    padding: var(--space-2) 0 var(--space-2) var(--space-3);
+    border-left: 2px solid var(--border);
+}
+
+.device-element-title {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.device-element-title .muted {
+    margin-left: var(--space-2);
+}
+
+.device-values {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    column-gap: var(--space-3);
+    margin-top: var(--space-1);
+}
+
+.device-values-label {
+    color: var(--text-muted);
+}
+
+.device-values ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.device-broken {
+    margin-top: var(--space-3);
+}
+
 .model-references {
     margin: 0;
     padding-left: var(--space-4);

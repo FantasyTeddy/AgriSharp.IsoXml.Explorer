@@ -16,6 +16,9 @@ public enum DiagnosticOrigin
 
     /// <summary>Saving the set for a download.</summary>
     Saving,
+
+    /// <summary>Building a device's element tree, which follows the object IDs within the device.</summary>
+    DeviceTree,
 }
 
 /// <summary>A diagnostic as the app lists it.</summary>
@@ -50,7 +53,9 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
                 parts.Add((ReadAt?.Line ?? location.Line) is { } line ? $"{file}, line {line}" : file);
             }
 
-            if (location.ElementPath is { Length: > 0 } path)
+            // Building a device's tree has no set to ask where the device lies, so its path may not count as the set's
+            // file does (a device from an external file); the ID names the element.
+            if (Origin != DiagnosticOrigin.DeviceTree && location.ElementPath is { Length: > 0 } path)
             {
                 parts.Add(path == RootPath ? "root element" : path.StartsWith(RootPath + "/", StringComparison.Ordinal) ? path[(RootPath.Length + 1)..] : path);
             }

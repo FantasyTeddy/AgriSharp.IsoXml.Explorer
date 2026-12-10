@@ -1,0 +1,176 @@
+using System.Text;
+using AgriSharp.IsoXml.Diagnostics;
+using AgriSharp.IsoXml.Explorer.Examples;
+using AgriSharp.IsoXml.Model;
+using AgriSharp.IsoXml.Storage;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class DeviceOverviewTests
+{
+    private const string Root = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">";
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Describes_a_device_with_the_tasks_that_use_it()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var root = set.TaskData;
+
+        var card = Assert.Single(DeviceOverview.Devices(set));
+
+        Assert.Same(root.Devices[0], card.Device);
+        Assert.Equal("Sprayer", card.Title);
+        Assert.Equal("DVC1", card.Id);
+        Assert.Equal("EX-123", card.SerialNumber);
+        Assert.Equal("1.0", card.SoftwareVersion);
+        Assert.Equal("A00084000E2A9B12", card.ClientName);
+        Assert.Equal([new Named("Spring fertilizing", root.Tasks[0])], card.Tasks);
+        Assert.Equal(5, card.Elements);
+    }
+
+    [Fact]
+    public void Lists_a_task_once_that_allocates_and_connects_a_device()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var device = new IsoDevice { Id = new IsoId("DVC", 1), Designator = "Made-up device" };
+        set.TaskData.Devices.Add(device);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Designator = "Made-up task" };
+        task.DeviceAllocations.Add(new IsoDeviceAllocation { Device = device });
+        task.DeviceAllocations.Add(new IsoDeviceAllocation { Device = device });
+        task.Connections.Add(new IsoConnection { FirstDevice = device, SecondDevice = device });
+        set.TaskData.Tasks.Add(task);
+
+        Assert.Equal([new Named("Made-up task", task)], DeviceOverview.Devices(set)[0].Tasks);
+    }
+
+    [Fact]
+    public async Task Shows_the_elements_depth_first_with_their_process_data_and_units()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+
+        var tree = DeviceOverview.Tree(set.TaskData.Devices[0]);
+
+        Assert.Equal(
+            [
+                (0, "Sprayer", "Device, number 0", (string?)null),
+                (1, "Boom", "Function, number 1", "Sprayer"),
+                (2, "Section 1", "Section, number 2", "Boom"),
+                (2, "Section 2", "Section, number 3", "Boom"),
+                (1, "Tank", "Bin, number 4", "Sprayer"),
+            ],
+            tree.Lines.Select(l => (l.Depth, l.Title, l.Kind, l.Parent)));
+        Assert.Equal(["Total area: DDI 116 (hex 0074), in ha"], tree.Lines[0].ProcessData);
+        Assert.Equal(["Rate: DDI 1 (hex 0001), in l/ha"], tree.Lines[1].ProcessData);
+        Assert.Equal(["Section state: DDI 161 (hex 00A1), no unit stated"], tree.Lines[2].ProcessData);
+        Assert.Empty(tree.Lines[4].ProcessData);
+        Assert.Empty(tree.BrokenLinks);
+    }
+
+    [Fact]
+    public void Shows_a_property_in_the_device_units_and_raw_without_a_usable_presentation()
+    {
+        var device = Device();
+        device.Elements[0].ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = 21 });
+        device.Elements[0].ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = 22 });
+        device.Elements[0].ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = 23 });
+        device.Properties.Add(new IsoDeviceProperty { ObjectId = 21, Ddi = new IsoDdi(0xFF00), Value = 6125, Designator = "Shown", ValuePresentationObjectId = 30 });
+        device.Properties.Add(new IsoDeviceProperty { ObjectId = 22, Ddi = new IsoDdi(0xFF01), Value = 6125 });
+        device.Properties.Add(new IsoDeviceProperty { ObjectId = 23, Ddi = new IsoDdi(0xFF02), Value = 6125, Designator = "No scale", ValuePresentationObjectId = 31 });
+        device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 30, Offset = 0, Scale = 0.001, NumberOfDecimals = 2, UnitDesignator = "m" });
+        device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 31, Offset = 0, Scale = 0, NumberOfDecimals = 2, UnitDesignator = "m" });
+
+        // 6.125 m rounds its half to the even digit.
+        Assert.Equal(
+            [
+                "Shown: DDI 65280 (hex FF00) = 6.12 m",
+                "Without a name: DDI 65281 (hex FF01) = 6125",
+                "No scale: DDI 65282 (hex FF02) = 6125",
+            ],
+            DeviceOverview.Tree(device).Lines[0].Properties);
+    }
+
+    [Fact]
+    public void Lists_a_broken_link_and_shows_its_element_at_the_top_level()
+    {
+        var device = Device();
+        device.Elements.Add(new IsoDeviceElement { Id = new IsoId("DET", 2), ObjectId = 2, Type = IsoDeviceElementType.Section, Designator = "Lost", Number = 1, ParentObjectId = 99 });
+
+        var tree = DeviceOverview.Tree(device);
+
+        Assert.Equal([(0, "Main"), (0, "Lost")], tree.Lines.Select(l => (l.Depth, l.Title)));
+        var broken = Assert.Single(tree.BrokenLinks);
+        Assert.Equal(IsoXmlDiagnostics.UnresolvedObjectId, broken.Diagnostic.Descriptor);
+        Assert.Equal(DiagnosticOrigin.DeviceTree, broken.Origin);
+    }
+
+    [Fact]
+    public async Task Says_when_a_DDI_or_value_is_missing_or_cannot_be_read_instead_of_showing_the_default()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(Root
+            + "<DVC A=\"DVC1\" B=\"Made-up device\" D=\"A00084000E2A9B12\" F=\"31303030303030\" G=\"FF656E00000000\">"
+            + "<DET A=\"DET1\" B=\"1\" C=\"1\" D=\"Main\" E=\"0\" F=\"0\"><DOR A=\"10\"/><DOR A=\"20\"/></DET>"
+            + "<DPD A=\"10\" B=\"zz12\" C=\"1\" D=\"1\" E=\"Made-up data\"/>"
+            + "<DPT A=\"20\" C=\"six\" D=\"Made-up property\"/>"
+            + "</DVC></ISO11783_TaskData>"));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: Token);
+
+        var line = DeviceOverview.Tree(loaded.TaskDataSet.TaskData.Devices[0], loaded.Diagnostics).Lines[0];
+
+        Assert.Equal(["Made-up data: DDI cannot be read: 'zz12' as written, no unit stated"], line.ProcessData);
+        Assert.Equal(["Made-up property: DDI missing = value cannot be read: 'six' as written"], line.Properties);
+    }
+
+    [Fact]
+    public async Task Says_when_the_client_NAME_is_missing_instead_of_showing_the_default()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(Root
+            + "<DVC A=\"DVC1\" B=\"Made-up device\" F=\"31303030303030\" G=\"FF656E00000000\">"
+            + "<DET A=\"DET1\" B=\"1\" C=\"1\" D=\"Main\" E=\"0\" F=\"0\"/>"
+            + "</DVC></ISO11783_TaskData>"));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: Token);
+
+        Assert.Equal("missing", DeviceOverview.Devices(loaded.TaskDataSet, loaded.Diagnostics)[0].ClientName);
+    }
+
+    [Fact]
+    public void Says_when_a_named_value_presentation_cannot_be_found()
+    {
+        var device = Device();
+        device.Elements[0].ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = 10 });
+        device.ProcessData.Add(new IsoDeviceProcessData { ObjectId = 10, Ddi = new IsoDdi(0xFF00), Designator = "Made-up data", ValuePresentationObjectId = 99 });
+
+        var tree = DeviceOverview.Tree(device);
+
+        Assert.Equal(["Made-up data: DDI 65280 (hex FF00), its value presentation cannot be found"], tree.Lines[0].ProcessData);
+        Assert.Single(tree.BrokenLinks);
+        Assert.DoesNotContain("DVC", tree.BrokenLinks[0].LocationText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Shows_a_long_chain_of_elements_without_running_out_of_stack()
+    {
+        var device = Device();
+        for (ushort i = 2; i <= 20_000; i++)
+        {
+            device.Elements.Add(new IsoDeviceElement { ObjectId = i, Type = IsoDeviceElementType.Function, Number = i, ParentObjectId = (ushort)(i - 1) });
+        }
+
+        var lines = DeviceOverview.Tree(device).Lines;
+
+        Assert.Equal(20_000, lines.Count);
+        Assert.Equal(19_999, lines[^1].Depth);
+        Assert.Equal("Element without a name", lines[^1].Title);
+    }
+
+    // A device with one top-level element, object ID 1.
+    private static IsoDevice Device()
+    {
+        var device = new IsoDevice { Id = new IsoId("DVC", 1), Designator = "Made-up device" };
+        device.Elements.Add(new IsoDeviceElement { Id = new IsoId("DET", 1), ObjectId = 1, Type = IsoDeviceElementType.Device, Designator = "Main", Number = 0, ParentObjectId = 0 });
+        return device;
+    }
+}

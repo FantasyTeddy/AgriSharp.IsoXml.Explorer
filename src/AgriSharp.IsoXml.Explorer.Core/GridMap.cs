@@ -383,13 +383,27 @@ public static class ValueText
     public static string Of(IsoProcessDataVariable variable, long raw)
     {
         ArgumentNullException.ThrowIfNull(variable);
-        if (variable.ValuePresentation?.Target is { } presentation && presentation.GetDisplayValue(raw) is { } shown)
-        {
-            var number = shown.ToString("F" + presentation.NumberOfDecimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-            return string.IsNullOrWhiteSpace(presentation.UnitDesignator) ? number : $"{number} {presentation.UnitDesignator}";
-        }
+        return variable.ValuePresentation?.Target is { } presentation && presentation.GetDisplayValue(raw) is { } shown
+            ? Shown(shown, presentation.NumberOfDecimals, presentation.UnitDesignator)
+            : raw.ToString(CultureInfo.InvariantCulture);
+    }
 
-        return raw.ToString(CultureInfo.InvariantCulture);
+    /// <summary>
+    /// A value of a device object, e.g. a property: with its device value presentation (DVP) if it has a usable one,
+    /// e.g. "6.00 m", otherwise raw.
+    /// </summary>
+    public static string Of(IsoDeviceValuePresentation? presentation, long raw) =>
+        presentation?.GetDisplayValue(raw) is { } shown
+            ? Shown(shown, presentation.NumberOfDecimals, presentation.UnitDesignator)
+            : raw.ToString(CultureInfo.InvariantCulture);
+
+    // Rounded first, as the library advises: halves to the even digit on every .NET. Math.Round takes at most 15
+    // decimals; a file may state more than the schema's 7.
+    private static string Shown(double value, byte decimals, string? unit)
+    {
+        var number = Math.Round(value, Math.Min((int)decimals, 15))
+            .ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        return string.IsNullOrWhiteSpace(unit) ? number : $"{number} {unit}";
     }
 
     /// <summary>A variable's DDI with a value, e.g. "DDI 1 (hex 0001) = 20000".</summary>
