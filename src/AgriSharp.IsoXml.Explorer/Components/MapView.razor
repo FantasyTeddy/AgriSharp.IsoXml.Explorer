@@ -224,6 +224,12 @@
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
 
+    /// <summary>Called with the track read for the map once it is read, or none.</summary>
+    [Parameter]
+    public EventCallback<ShownTrack?> OnTrack { get; set; }
+
+    private TimeLogTrack? _announced;
+
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
     protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
 
@@ -260,8 +266,24 @@
         }
     }
 
-    // A large TimeLog takes a minute or more: the page shows how far it has come at each of the read's pauses.
-    private Task ReadTrackAsync() => _state.ReadTrackAsync(() => StateHasChanged());
+    // A large TimeLog takes a minute or more: the page shows how far it has come at each of the read's pauses. The
+    // track shown before is gone as the read starts.
+    private async Task ReadTrackAsync()
+    {
+        var reading = _state.ReadTrackAsync(() => StateHasChanged());
+        await AnnounceTrackAsync();
+        await reading;
+        await AnnounceTrackAsync();
+    }
+
+    private async Task AnnounceTrackAsync()
+    {
+        if (!ReferenceEquals(_announced, _state.Track))
+        {
+            _announced = _state.Track;
+            await OnTrack.InvokeAsync(_state.Track is { } track && _state.TrackChoice is { } choice ? new ShownTrack(Set, choice, track) : null);
+        }
+    }
 
     private async Task ChooseTrackAsync(ChangeEventArgs e)
     {

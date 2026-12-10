@@ -170,9 +170,16 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // Picking a track chooses its task on the page.
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
 
+        // Its values, charted below the map.
+        var values = _page.Locator(".timelog");
+        await Expect(values.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToHaveTextAsync(["Total area", "Rate"]);
+        await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
+        await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
+
         // "None", then the task again: its track comes back.
         await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
         await Expect(map).ToHaveAttributeAsync("data-track", "");
+        await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
         await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         await Expect(picker).ToHaveValueAsync("0");
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");

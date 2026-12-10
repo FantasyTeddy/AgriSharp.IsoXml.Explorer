@@ -44,6 +44,7 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog, string Title)
 /// <param name="Cut">Whether positions were left out at the end, as the track could not be thinned further.</param>
 /// <param name="Bounds">Where the track lies, or <see langword="null"/> if it has no line to draw.</param>
 /// <param name="Problems">What reading the TimeLog reported, one line each.</param>
+/// <param name="Series">The values the TimeLog logged over time, read in the same pass.</param>
 public sealed record TimeLogTrack(
     byte[] Coordinates,
     int[] Parts,
@@ -52,7 +53,8 @@ public sealed record TimeLogTrack(
     double Spacing,
     bool Cut,
     MapBounds? Bounds,
-    IReadOnlyList<string> Problems)
+    IReadOnlyList<string> Problems,
+    TimeLogSeries Series)
 {
     /// <summary>How many positions the map draws.</summary>
     public int Points => Coordinates.Length / 16;
@@ -108,7 +110,7 @@ public sealed record TimeLogTrack(
     }
 
     /// <summary>
-    /// Reads the track of a TimeLog. The loop pauses for the page whenever it has worked for <paramref name="workSlice"/>,
+    /// Reads the track of a TimeLog and its values over time. The loop pauses for the page whenever it has worked for <paramref name="workSlice"/>,
     /// as a binary file in memory never makes the reader wait, and reports how far it has come then.
     /// </summary>
     /// <param name="set">The set.</param>
@@ -126,10 +128,17 @@ public sealed record TimeLogTrack(
         var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
         await using (((IAsyncDisposable)reader).ConfigureAwait(false))
         {
+            var series = new SeriesCollector(reader.Header.ValueDefinitions);
             var worked = Stopwatch.StartNew();
             await foreach (var record in reader.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 records++;
+                var bucket = series.Record(record.Time);
+                foreach (var value in record.Values)
+                {
+                    series.Add(bucket, value.Definition.Index, value.Value);
+                }
+
                 if (record.Position is { } position)
                 {
                     if (Usable(position.Longitude, position.Latitude, record.PositionStatus))
@@ -166,10 +175,20 @@ public sealed record TimeLogTrack(
                 thinner.Cut,
                 BoundsOf(coordinates),
                 // After the loop, the reader's diagnostics sum up the problems in the records too.
-                [.. reader.Diagnostics.Select(d => d.Message)]);
+                [.. reader.Diagnostics.Select(d => d.Message)],
+                series.Finish(set));
         }
     }
 }
+
+/// <summary>
+/// The track read for the map, with the set and the choice it was read for; its values are charted even if the map
+/// cannot draw it.
+/// </summary>
+/// <param name="Set">The set or revision.</param>
+/// <param name="Choice">The TimeLog.</param>
+/// <param name="Track">Its track and values.</param>
+public sealed record ShownTrack(OpenedTaskData Set, TrackChoice Choice, TimeLogTrack Track);
 
 /// <summary>The track of a TimeLog as the map draws it, or why it cannot be read.</summary>
 /// <param name="Track">The track, or <see langword="null"/> if it cannot be read.</param>

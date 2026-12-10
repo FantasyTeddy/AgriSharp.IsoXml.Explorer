@@ -65,6 +65,10 @@
             <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>Conversion</a>
         }
         <a href="#map-heading" @onclick="() => GoToAsync(Map)" @onclick:preventDefault>Map</a>
+        @if (current.Tracks.Count > 0)
+        {
+            <a href="#timelog-heading" @onclick="() => GoToAsync(TimeLog)" @onclick:preventDefault>TimeLog values</a>
+        }
         <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
         <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
         <a href="#devices-heading" @onclick="() => GoToAsync(Devices)" @onclick:preventDefault>Devices</a>
@@ -108,7 +112,11 @@ else
     <div class="panels">
         <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
         <SummaryView Summary="shown.Summary" />
-        <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" @ref="_mapView" />
+        <MapView Set="shown" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" OnTrack="t => _track = t" @ref="_mapView" />
+        @if (shown.Tracks.Count > 0)
+        {
+            <TimeLogView Track="@(_track is { } track && ReferenceEquals(track.Set, shown) ? track : null)" />
+        }
         <TasksView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
         <DevicesView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />

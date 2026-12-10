@@ -1,0 +1,171 @@
+@using System.Globalization
+@inherits PanelBase
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="panel timelog" aria-labelledby="timelog-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="timelog-heading" tabindex="-1">TimeLog values</h2>
+            <p class="muted">
+                @if (Track is not { } shown)
+                {
+                    @:Choose a task with a TimeLog, or a track on the map, to see the values the TimeLog recorded.
+                }
+                else
+                {
+                    var series = shown.Track.Series;
+                    @:The values the TimeLog of @shown.Choice.Title recorded from @Time(series.Start) to @Time(series.End),
+                    @:in the device's units where the device states them. Each chart shows the least and the most value in
+                    @:each step of @Step(series.Step); a value stays as last recorded until a record holds another, and the
+                    @:line breaks where no record was made. Times are as the TimeLog writes them, which states no time zone.
+                    @:Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.
+                }
+            </p>
+        </div>
+    </div>
+
+    @if (Track is { } track)
+    {
+        var series = track.Track.Series;
+        @if (series.Values.Count == 0)
+        {
+            <p>@(track.Track.Records == 0 ? "The TimeLog has no records." : "No record holds a value.")</p>
+        }
+        else
+        {
+            <ul class="timelog-charts" role="list" @ref="_list">
+                @for (var i = 0; i < Math.Min(_limit, series.Values.Count); i++)
+                {
+                    var value = series.Values[i];
+                    var headingId = $"timelog-value-{i}";
+                    <li>
+                        <h3 id="@headingId" class="timelog-title">@value.Title</h3>
+                        <p class="muted timelog-detail">@value.Detail; @value.Range.</p>
+                        <div class="timelog-chart" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
+                    </li>
+                }
+            </ul>
+            <MoreButton Shown="Math.Min(_limit, series.Values.Count)" Total="series.Values.Count" What="values" OnMore="() => _limit += PageSize" />
+        }
+
+        @if (series.NotLogged > 0)
+        {
+            <p class="muted">
+                @(series.NotLogged == 1 ? "One further value the TimeLog lists is" : $"{series.NotLogged.ToString(CultureInfo.InvariantCulture)} further values the TimeLog lists are")
+                never recorded.
+            </p>
+        }
+    }
+
+    <div role="status">
+        @if (_failure is not null)
+        {
+            <div class="message message-warning">The charts could not be shown. @_failure</div>
+        }
+    </div>
+</section>
+
+@code {
+    // Charts are drawn in pages: each takes some time and memory.
+    private const int PageSize = 6;
+
+    private ElementReference _list;
+    private IJSObjectReference? _module;
+    private int _limit = PageSize;
+    private ShownTrack? _limitFor;
+    private (ShownTrack? Track, int Limit) _drawn;
+    private string? _failure;
+
+    /// <summary>The track read for the map, whose values are charted; <see langword="null"/> for none.</summary>
+    [Parameter]
+    public ShownTrack? Track { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_limitFor, Track))
+        {
+            _limitFor = Track;
+            _limit = PageSize;
+            _failure = null;
+        }
+
+        base.OnParametersSet();
+    }
+
+    protected override object?[] Shows() => [Track];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var shown = Track is { Track.Series.Values.Count: > 0 } ? Track : null;
+        if (ReferenceEquals(_drawn.Track, shown) && _drawn.Limit == _limit)
+        {
+            return;
+        }
+
+        _drawn = (shown, _limit);
+        try
+        {
+            if (shown is null)
+            {
+                if (_module is not null)
+                {
+                    await _module.InvokeVoidAsync("disposeAll");
+                }
+
+                return;
+            }
+
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/charts.js");
+            // Another track, or none, may have been chosen meanwhile: that render draws it.
+            if (!ReferenceEquals(_drawn.Track, shown) || _drawn.Limit != _limit)
+            {
+                return;
+            }
+
+            var series = shown.Track.Series;
+            await _module.InvokeVoidAsync(
+                "render",
+                _list,
+                (series.Start - DateTime.UnixEpoch).TotalMilliseconds,
+                series.Step.TotalMilliseconds,
+                series.Buckets,
+                series.Values.Take(_limit).Select(v => new { v.Values, v.Unit, v.Decimals }).ToList());
+        }
+        catch (JSException ex)
+        {
+            // E.g. the chart library could not be loaded. The message carries the script's stack after its first line.
+            _failure = ex.Message.Split('\n')[0];
+            StateHasChanged();
+        }
+    }
+
+    private static string Time(DateTime time) => time.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static string Step(TimeSpan step) => step.TotalSeconds switch
+    {
+        < 60 => string.Create(CultureInfo.InvariantCulture, $"{step.TotalSeconds:0.###} s"),
+        < 3600 => string.Create(CultureInfo.InvariantCulture, $"{step.TotalMinutes:0.##} min"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{step.TotalHours:0.##} h"),
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("disposeAll");
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+}

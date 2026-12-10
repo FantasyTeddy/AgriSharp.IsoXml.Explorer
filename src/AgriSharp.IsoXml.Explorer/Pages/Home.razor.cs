@@ -25,9 +25,13 @@ public sealed partial class Home : IDisposable
     private const string Tasks = "tasks-heading";
     private const string Fields = "fields-heading";
     private const string Devices = "devices-heading";
+    private const string TimeLog = "timelog-heading";
     private const string Diagnostics = "diagnostics-heading";
     private const string Details = "model-heading";
     private const string Conversion = "conversion-heading";
+
+    // The track read for the map, whose values the TimeLog panel charts.
+    private ShownTrack? _track;
 
     [Inject]
     private IJSRuntime JS { get; set; } = null!;
