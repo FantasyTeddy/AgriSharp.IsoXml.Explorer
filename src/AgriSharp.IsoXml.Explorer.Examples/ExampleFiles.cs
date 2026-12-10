@@ -19,7 +19,8 @@ public static class ExampleFiles
     public static async Task<byte[]> ExampleAsync(CancellationToken cancellationToken = default)
     {
         using var zip = new MemoryStream();
-        (await ExampleSet.Create().SaveZipAsync(zip, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
+        var set = await ExampleSet.CreateAsync(cancellationToken).ConfigureAwait(false);
+        (await set.SaveZipAsync(zip, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
         return zip.ToArray();
     }
 
@@ -29,7 +30,7 @@ public static class ExampleFiles
     /// </summary>
     public static async Task<byte[]> ExampleV3Async(CancellationToken cancellationToken = default)
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(cancellationToken).ConfigureAwait(false);
         (await set.ConvertAsync(IsoVersion.V3, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
         using var zip = new MemoryStream();
         (await set.SaveZipAsync(zip, cancellationToken: cancellationToken).ConfigureAwait(false)).ThrowIfErrors();
@@ -40,7 +41,8 @@ public static class ExampleFiles
     public static async Task<byte[]> ProblemsAsync(CancellationToken cancellationToken = default)
     {
         using var zip = new MemoryStream();
-        await ProblemsVariant.WriteAsync(ExampleSet.Create(), zip, cancellationToken).ConfigureAwait(false);
+        var set = await ExampleSet.CreateAsync(cancellationToken).ConfigureAwait(false);
+        await ProblemsVariant.WriteAsync(set, zip, cancellationToken).ConfigureAwait(false);
         return zip.ToArray();
     }
 }

@@ -45,7 +45,7 @@ public static class ProblemsVariant
     private const string PartfieldFile = "PFD00001.XML";
 
     /// <summary>Writes the variant of a set as a zip archive into a stream, which stays open.</summary>
-    /// <param name="set">The example set (see <see cref="ExampleSet.Create"/>).</param>
+    /// <param name="set">The example set (see <see cref="ExampleSet.CreateAsync"/>).</param>
     /// <param name="output">The stream to write to.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     public static async Task WriteAsync(TaskDataSet set, Stream output, CancellationToken cancellationToken = default)

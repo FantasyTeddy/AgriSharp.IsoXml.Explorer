@@ -37,7 +37,7 @@ public class TaskDataOpenerTests
     public async Task The_examples_convert_to_version_3_as_described()
     {
         // The plain example converts, with what it reports; the one with problems is refused for its template task.
-        var plain = Examples.ExampleSet.Create();
+        var plain = await Examples.ExampleSet.CreateAsync(Token);
         var converted = await plain.ConvertAsync(IsoVersion.V3, cancellationToken: Token);
         var problems = Assert.IsType<OpenedTaskData>((await TaskDataOpener.OpenExampleAsync(withProblems: true, Token)).Opened).Set;
         var refused = await problems.ConvertAsync(IsoVersion.V3, cancellationToken: Token);
@@ -68,14 +68,14 @@ public class TaskDataOpenerTests
     public async Task Files_of_a_zip_can_be_read_after_opening()
     {
         // The set reads a zip archive's other files on demand, from the copy of the browser's stream.
-        var set = Examples.ExampleSet.Create();
-        set.Files.Set("TLG00001.BIN", [1, 2, 3]);
+        var set = await Examples.ExampleSet.CreateAsync(Token);
+        set.Files.Set("TLG00099.BIN", [1, 2, 3]);
         using var saved = new MemoryStream();
         (await set.SaveZipAsync(saved, cancellationToken: Token)).ThrowIfErrors();
         var zip = saved.ToArray();
         var opened = (await TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new NonSeekableStream(zip), Token)).Opened!;
 
-        await using var file = await opened.Set.Files.OpenReadAsync("TLG00001.BIN", Token);
+        await using var file = await opened.Set.Files.OpenReadAsync("TLG00099.BIN", Token);
         using var content = new MemoryStream();
         await file.CopyToAsync(content, Token);
 

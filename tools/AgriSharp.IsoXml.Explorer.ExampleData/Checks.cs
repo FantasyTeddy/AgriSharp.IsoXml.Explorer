@@ -53,6 +53,37 @@ internal static class Checks
         return 1;
     }
 
+    /// <summary>
+    /// Reads every TimeLog of a written file and checks that there is one, with the expected number of records and
+    /// nothing the reader reports. Returns the number of failed checks.
+    /// </summary>
+    public static async Task<int> ExpectTimeLogAsync(string name, string path, int records)
+    {
+        var set = (await TaskDataSet.LoadAsync(path)).TaskDataSet;
+        var timeLogs = set.TaskData.Tasks.SelectMany(t => t.TimeLogs).ToList();
+        if (timeLogs.Count != 1)
+        {
+            Console.WriteLine($"  FAILED: {name} has {timeLogs.Count} TimeLogs, expected 1");
+            return 1;
+        }
+
+        await using var reader = await set.OpenTimeLogAsync(timeLogs[0]);
+        var read = 0;
+        await foreach (var record in reader)
+        {
+            read++;
+        }
+
+        Console.WriteLine($"{name}, {timeLogs[0].FileName}: {read} records, {reader.Diagnostics.Count} diagnostics");
+        if (read == records && reader.Diagnostics.Count == 0 && reader.UnreadBytes == 0)
+        {
+            return 0;
+        }
+
+        Console.WriteLine($"  FAILED: expected {records} records and nothing reported");
+        return 1;
+    }
+
     private static int Compare(string step, IEnumerable<string> reported, IReadOnlyList<(string Code, string Element)> expected)
     {
         var actualList = reported.Order(StringComparer.Ordinal).ToList();

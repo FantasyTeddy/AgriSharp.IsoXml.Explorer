@@ -1,11 +1,14 @@
+using AgriSharp.IsoXml.Geometry;
+using AgriSharp.IsoXml.Grids;
 using AgriSharp.IsoXml.Model;
+using AgriSharp.IsoXml.TimeLogs;
 
 namespace AgriSharp.IsoXml.Explorer.Examples;
 
 /// <summary>
 /// Builds the example task data set. Names, places and values are made up. Every element and attribute is defined by
 /// the ISO 11783-10 schemas of version 4.3 (task data and link list); the device and its DDIs are those of the
-/// library's device tree sample.
+/// library's device tree sample, with the units its other samples state (total area in m², rate in mm³/m²).
 /// </summary>
 public static class ExampleSet
 {
@@ -25,8 +28,11 @@ public static class ExampleSet
         ("ISOX7001", "XFC/PFD[0]/GGP[0]"), // the North field's guidance group, new in version 4
     ];
 
+    /// <summary>How many records the fertilizing task's TimeLog holds.</summary>
+    public const int TimeLogRecords = 2012;
+
     /// <summary>Builds the set, as version 4.3.</summary>
-    public static TaskDataSet Create()
+    public static async Task<TaskDataSet> CreateAsync(CancellationToken cancellationToken = default)
     {
         var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
         var root = set.TaskData;
@@ -145,11 +151,12 @@ public static class ExampleSet
         root.Devices.Add(sprayer);
 
         // Tasks in different states, with and without references.
+        // Done: its TimeLog records the work (see AddTimeLogAsync).
         var fertilizing = new IsoTask
         {
             Id = new IsoId("TSK", 1),
             Designator = "Spring fertilizing",
-            Status = IsoTaskStatus.Planned,
+            Status = IsoTaskStatus.Completed,
             Customer = miller,
             Farm = hillside,
             Partfield = north,
@@ -193,6 +200,7 @@ public static class ExampleSet
         root.Tasks.Add(spraying);
         root.Tasks.Add(topDressing);
         AddGrids(set, fertilizing, topDressing, nitrogen, tankMix);
+        await AddTimeLogAsync(set, fertilizing, cancellationToken).ConfigureAwait(false);
 
         // A link list (version 4) gives the first task an ID of another system, as a UUID (made up).
         var links = new IsoLinkGroup { Id = new IsoId("LGP", 1), Type = IsoLinkGroupType.Uuids, Designator = "Farm system IDs" };
@@ -224,16 +232,22 @@ public static class ExampleSet
     // Boundaries, a hole for an obstacle, a drainage line, a gate and a guidance line, given in metres east and north
     // of the origin. The fields keep 6 m from the tracks and 5 m from each other. No line string or point has an ID:
     // most exports give them none.
+    // The North field's boundary, a convex quadrilateral counter-clockwise, and its AB line parallel to the west edge:
+    // the TimeLog drives along them.
+    private static readonly (double East, double North)[] NorthField = [(38.3, 202), (392, 205), (396, 589), (100.2, 589)];
+    private static readonly (double East, double North) GuidanceA = (65.5, 222);
+    private static readonly (double East, double North) GuidanceB = (121, 569);
+
     private static void AddGeometry(IsoPartfield north, IsoPartfield south, IsoPartfield meadow)
     {
-        north.Polygons.Add(Boundary("North field", Ring(IsoLineStringType.PolygonExterior, (38.3, 202), (392, 205), (396, 589), (100.2, 589))));
+        north.Polygons.Add(Boundary("North field", Ring(IsoLineStringType.PolygonExterior, NorthField)));
         // On the west edge, from the track.
         north.Points.Add(Point(IsoPointType.Other, "Gate", 47.9, 262)); // field access (3) is new in version 4; "other" keeps the example convertible to version 3
 
         // An AB line parallel to the west edge, with its two reference points.
         var line = new IsoLineString { Type = IsoLineStringType.GuidancePattern };
-        line.Points.Add(Point(IsoPointType.GuidanceReferenceA, null, 65.5, 222));
-        line.Points.Add(Point(IsoPointType.GuidanceReferenceB, null, 121, 569));
+        line.Points.Add(Point(IsoPointType.GuidanceReferenceA, null, GuidanceA.East, GuidanceA.North));
+        line.Points.Add(Point(IsoPointType.GuidanceReferenceB, null, GuidanceB.East, GuidanceB.North));
         var pattern = new IsoGuidancePattern { Id = new IsoId("GPN", 1), Designator = "Tramlines 24 m", Type = IsoGuidancePatternType.AB };
         pattern.LineStrings.Add(line);
         var guidance = new IsoGuidanceGroup { Id = new IsoId("GGP", 1), Designator = "Spring 2027" };
@@ -343,7 +357,113 @@ public static class ExampleSet
         Longitude = Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 9),
     };
 
-    // A sprayer with a boom of two sections and a tank, as in the library's device tree sample.
+    // The fertilizing task as the sprayer's task controller logged it: passes 24 m apart along the North field's AB line
+    // at 2.5 m/s, one record a second, a 25 s turn between passes. Each record holds the position, the total area
+    // worked (DDI 0074, m²) and, when it changes, the rate of the zone of the task's grid under the position (DDI 0001,
+    // as the zones state it). The times are those of the task controller's clock (+01:00).
+    private const double PassSpacing = 24;
+    private const double Speed = 2.5;
+
+    private static async Task AddTimeLogAsync(TaskDataSet set, IsoTask task, CancellationToken cancellationToken)
+    {
+        var start = new DateTime(2027, 3, 16, 9, 0, 0, DateTimeKind.Unspecified);
+        var time = start;
+        var stop = start;
+        var totalArea = new TimeLogValueDefinition(IsoDdi.Parse("0074"), new IsoId("DET", 1));
+        var rate = new TimeLogValueDefinition(IsoDdi.Parse("0001"), new IsoId("DET", 2));
+        var header = new TimeLogHeader(
+            [totalArea, rate],
+            new TimeLogPositionLayout { Latitude = TimeLogField.Logged, Longitude = TimeLogField.Logged, PositionStatus = TimeLogField.Logged });
+        var zones = (ZoneGridCells)await set.ReadGridCellsAsync(task.Grids[0], cancellationToken).ConfigureAwait(false);
+        await using (var log = set.CreateTimeLog(task, header))
+        {
+            // Along the AB line from A, and across it to the east.
+            var ((aEast, aNorth), (bEast, bNorth)) = (GuidanceA, GuidanceB);
+            var length = Math.Sqrt(((bEast - aEast) * (bEast - aEast)) + ((bNorth - aNorth) * (bNorth - aNorth)));
+            var (alongEast, alongNorth) = ((bEast - aEast) / length, (bNorth - aNorth) / length);
+            var (acrossEast, acrossNorth) = (alongNorth, -alongEast);
+            var area = 0.0;
+            int? lastRate = null;
+            var entry = new TimeLogEntry { PositionStatus = IsoPositionStatus.RtkFixedInteger };
+            for (var pass = 0; pass < 14; pass++)
+            {
+                var steps = Enumerable.Range(-20, 220).Select(i => i * Speed);
+                foreach (var along in pass % 2 == 0 ? steps : steps.Reverse())
+                {
+                    var east = aEast + (along * alongEast) + (pass * PassSpacing * acrossEast);
+                    var north = aNorth + (along * alongNorth) + (pass * PassSpacing * acrossNorth);
+                    if (!InNorthField(east, north))
+                    {
+                        continue;
+                    }
+
+                    area += PassSpacing * Speed;
+                    // As the file holds it (1e-7 degrees), so that the rate is that of the cell the logged position lies in.
+                    var position = new GeoPosition(
+                        Math.Round(OriginLatitude + (north / MetresPerDegreeLatitude), 7),
+                        Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 7));
+                    entry.Time = time;
+                    entry.Position = position;
+                    entry.Values.Clear();
+                    entry.Values.Add(totalArea, (int)Math.Round(area));
+                    var zoneRate = RateAt(zones, task, position);
+                    if (zoneRate != lastRate)
+                    {
+                        entry.Values.Add(rate, zoneRate);
+                        lastRate = zoneRate;
+                    }
+
+                    await log.WriteAsync(entry, cancellationToken).ConfigureAwait(false);
+                    stop = time;
+                    time = time.AddSeconds(1);
+                }
+
+                time = time.AddSeconds(25);
+            }
+
+            await log.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var offset = TimeSpan.FromHours(1);
+        task.Times.Add(new IsoTime
+        {
+            Start = new DateTimeOffset(start, offset),
+            Stop = new DateTimeOffset(stop, offset),
+            Type = IsoTimeType.Effective,
+        });
+    }
+
+    // Whether a place lies in the North field: left of every edge of the counter-clockwise boundary.
+    private static bool InNorthField(double east, double north)
+    {
+        var corners = NorthField;
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+            if (((b.East - a.East) * (north - a.North)) - ((b.North - a.North) * (east - a.East)) < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The rate the zone of the grid cell under a position states, or that of the task's default zone outside the grid.
+    // Cells are counted from the grid's south-west corner (grids.md, "Where a grid lies").
+    private static int RateAt(ZoneGridCells zones, IsoTask task, GeoPosition position)
+    {
+        var grid = zones.Grid;
+        var row = (int)Math.Floor((position.Latitude - grid.MinimumNorthPosition) / grid.CellNorthSize);
+        var column = (int)Math.Floor((position.Longitude - grid.MinimumEastPosition) / grid.CellEastSize);
+        var zone = row >= 0 && row < zones.Rows && column >= 0 && column < zones.Columns
+            ? zones.GetZone(row, column)
+            : task.TreatmentZones.Single(z => z.Code == task.DefaultTreatmentZoneCode);
+        return zone!.ProcessDataVariables[0].Value;
+    }
+
+    // A sprayer with a boom of two sections and a tank, as in the library's device tree sample, plus a value
+    // presentation of the rate in l/ha.
     private static IsoDevice CreateSprayer()
     {
         var device = new IsoDevice
@@ -377,6 +497,7 @@ public static class ExampleSet
             Properties = IsoProcessDataProperties.Settable,
             TriggerMethods = IsoTriggerMethods.OnChange,
             Designator = "Rate",
+            ValuePresentationObjectId = 31,
         });
         device.ProcessData.Add(new IsoDeviceProcessData
         {
@@ -387,6 +508,8 @@ public static class ExampleSet
             Designator = "Section state",
         });
         device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 30, Offset = 0, Scale = 0.0001, NumberOfDecimals = 2, UnitDesignator = "ha" });
+        // The rate in mm³/m² (see the treatment zones) as l/ha: 100 mm³/m² are 1 l/ha.
+        device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 31, Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" });
         return device;
     }
 

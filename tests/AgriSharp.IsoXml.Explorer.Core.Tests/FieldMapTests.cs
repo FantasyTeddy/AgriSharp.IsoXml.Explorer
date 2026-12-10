@@ -19,7 +19,7 @@ public class FieldMapTests
     [Fact]
     public async Task Reads_the_example_partfields_with_their_areas_and_addresses()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var root = set.TaskData;
 
         var map = await FieldMap.ReadAsync(set, Token);

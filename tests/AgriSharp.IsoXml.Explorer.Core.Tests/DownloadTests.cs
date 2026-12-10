@@ -12,10 +12,10 @@ public class DownloadTests
         var summary = Summary(opened);
 
         Assert.Equal(
-            ["TASKDATA.XML TaskData Yes", "PFD00001.XML External Yes", "GRD00001.BIN Other Yes", "GRD00002.BIN Other Yes", "LINKLIST.XML LinkList Yes"],
+            ["TASKDATA.XML TaskData Yes", "PFD00001.XML External Yes", "GRD00001.BIN Other Yes", "GRD00002.BIN Other Yes", "TLG00001.XML Other Yes", "TLG00001.BIN Other Yes", "LINKLIST.XML LinkList Yes"],
             summary.Files.Select(f => $"{f.Name} {f.Kind} {f.ZipDownload}"));
         Assert.All(summary.Files, f => Assert.True(f.Size > 0));
-        Assert.Equal(3, summary.LeftOutOfXml);
+        Assert.Equal(5, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -29,8 +29,8 @@ public class DownloadTests
 
         var summary = Summary(session.Current!);
         Assert.Equal("No: removed by the conversion", summary.Files.Single(f => f.Kind == SetFileKind.LinkList).ZipDownload);
-        // The grids' files stay: version 3 has grids.
-        Assert.Equal(2, summary.LeftOutOfXml);
+        // The grids' and the TimeLog's files stay: version 3 has both.
+        Assert.Equal(4, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -38,15 +38,15 @@ public class DownloadTests
     {
         var files = await TestFiles.FolderAsync("Export");
         files.Add(TestFiles.Entry("Export/Backup/notes.txt", [1, 2]));
-        files.Add(TestFiles.Entry("Export/TLG00001.BIN", [1, 2, 3]));
+        files.Add(TestFiles.Entry("Export/TLG00099.BIN", [1, 2, 3]));
         var opened = (await TaskDataOpener.OpenFolderAsync(files, Token)).Opened!;
 
         var summary = Summary(opened);
 
         Assert.Equal("No: not part of the set", summary.Files.Single(f => f.Name == "Export/Backup/notes.txt").ZipDownload);
-        var log = summary.Files.Single(f => f.Name == "Export/TLG00001.BIN");
+        var log = summary.Files.Single(f => f.Name == "Export/TLG00099.BIN");
         Assert.Equal((SetFileKind.Other, 3L, "Yes"), (log.Kind, log.Size, log.ZipDownload));
-        Assert.Equal(4, summary.LeftOutOfXml);
+        Assert.Equal(6, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -66,10 +66,10 @@ public class DownloadTests
         using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(saved!.Content));
         Assert.Contains(archive.Entries, e => e.Name == "PFD00001.XML");
 
-        // Only TASKDATA.XML leaves it out, with its reference, as well as the link list and the grids' files.
+        // Only TASKDATA.XML leaves it out, with its reference, as well as the link list, the grids' and the TimeLog's files.
         var summary = Summary(session.Current!);
         var xml = await session.SaveAsync(DownloadFormat.Xml);
-        Assert.Equal(4, summary.LeftOutOfXml);
+        Assert.Equal(6, summary.LeftOutOfXml);
         Assert.DoesNotContain("PFD00001", System.Text.Encoding.UTF8.GetString(xml!.Content), StringComparison.Ordinal);
     }
 

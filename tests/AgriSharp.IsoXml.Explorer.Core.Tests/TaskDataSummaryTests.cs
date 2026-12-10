@@ -17,9 +17,9 @@ public class TaskDataSummaryTests
         Assert.Equal(
             ["TSK 4", "PFD 3", "FRM 2", "CTR 2", "DVC 1", "PDT 4", "WKR 2", "AFE 1", "CTP 1", "PGP 2"],
             summary.Elements.Select(e => $"{e.Code} {e.Count}"));
-        // The attached file announces the link list; the cells of each grid are in a binary file.
+        // The attached file announces the link list; the cells of each grid and the TimeLog's records are in binary files.
         Assert.Equal(
-            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList", "GRD00001.BIN Other", "GRD00002.BIN Other"],
+            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList", "GRD00001.BIN Other", "GRD00002.BIN Other", "TLG00001.XML Other", "TLG00001.BIN Other"],
             summary.Files.Select(f => $"{f.Name} {f.Kind}"));
     }
 

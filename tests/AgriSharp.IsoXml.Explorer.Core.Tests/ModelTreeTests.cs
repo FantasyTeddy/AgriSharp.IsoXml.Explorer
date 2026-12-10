@@ -5,9 +5,9 @@ namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 public class ModelTreeTests
 {
     [Fact]
-    public void Lists_the_main_elements_by_kind()
+    public async Task Lists_the_main_elements_by_kind()
     {
-        var groups = ModelTree.Groups(ExampleSet.Create());
+        var groups = ModelTree.Groups(await ExampleSet.CreateAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(["CTR", "FRM", "PFD", "TSK", "DVC", "PDT", "WKR"], groups.Select(g => g.Code));
         Assert.Equal([2, 2, 3, 4, 1, 4, 2], groups.Select(g => g.Elements.Count));
@@ -16,25 +16,26 @@ public class ModelTreeTests
     }
 
     [Fact]
-    public void Shows_values_references_and_child_counts()
+    public async Task Shows_values_references_and_child_counts()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
         var task = set.TaskData.Tasks[0];
 
         var details = ModelTree.Details(set, task);
 
         Assert.Equal("TSK", details.Code);
         Assert.Null(details.File);
-        Assert.Contains(new ModelField("Status", "Planned"), details.Fields);
+        Assert.Contains(new ModelField("Status", "Completed"), details.Fields);
         var customer = Assert.Single(details.Fields, f => f.Name == "Customer");
         Assert.Equal("CTR1", customer.Value);
         Assert.Same(set.TaskData.Customers[0], customer.Target);
         Assert.Equal(
             [
                 new("TreatmentZones", "TZN", 3),
-                new("Times", "TIM", 1),
+                new("Times", "TIM", 2),
                 new("WorkerAllocations", "WAN", 1),
                 new("DeviceAllocations", "DAN", 1),
+                new("TimeLogs", "TLG", 1),
                 new("Grids", "GRD", 1),
             ],
             details.Children);
@@ -42,9 +43,9 @@ public class ModelTreeTests
     }
 
     [Fact]
-    public void Names_the_external_file_and_leaves_out_values_that_are_not_set()
+    public async Task Names_the_external_file_and_leaves_out_values_that_are_not_set()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
 
         var details = ModelTree.Details(set, set.TaskData.Partfields[1]);
 
@@ -99,9 +100,9 @@ public class ModelTreeTests
     }
 
     [Fact]
-    public void Refuses_an_element_it_does_not_show()
+    public async Task Refuses_an_element_it_does_not_show()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
 
         Assert.False(ModelTree.Shows(set.TaskData.CropTypes[0]));
         Assert.Throws<ArgumentException>(() => ModelTree.Details(set, set.TaskData.CropTypes[0]));

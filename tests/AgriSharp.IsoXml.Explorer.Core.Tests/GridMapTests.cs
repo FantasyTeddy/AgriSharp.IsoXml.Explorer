@@ -9,9 +9,9 @@ public class GridMapTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void Offers_each_task_with_a_grid_with_the_area_its_layout_covers()
+    public async Task Offers_each_task_with_a_grid_with_the_area_its_layout_covers()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
 
         var choices = GridChoice.Of(set);
 
@@ -24,7 +24,7 @@ public class GridMapTests
     [Fact]
     public async Task Colours_zones_that_set_one_value_of_one_DDI_by_that_value()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
 
         var map = await GridMap.ReadAsync(set, Fertilizing(set).Grids[0], Token);
 
@@ -44,7 +44,7 @@ public class GridMapTests
     [Fact]
     public async Task Colours_values_in_five_equal_ranges_from_the_least_to_the_most()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var grid = set.TaskData.Tasks.Single(t => t.Designator == "Top dressing").Grids[0];
 
         var map = await GridMap.ReadAsync(set, grid, Token);
@@ -65,7 +65,7 @@ public class GridMapTests
     [InlineData(5, "ramp-1 ramp-2 ramp-3 ramp-4 ramp-5")]
     public async Task Gives_each_value_its_own_step_when_there_are_five_or_fewer(int distinct, string steps)
     {
-        var (set, grid) = WithValues(column => -500 + (column % distinct));
+        var (set, grid) = await WithValuesAsync(column => -500 + (column % distinct));
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
@@ -77,7 +77,7 @@ public class GridMapTests
     [Fact]
     public async Task Puts_six_values_in_five_ranges_with_the_most_in_the_last()
     {
-        var (set, grid) = WithValues(column => 10 + (column % 6 * 2));
+        var (set, grid) = await WithValuesAsync(column => 10 + (column % 6 * 2));
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
@@ -88,7 +88,7 @@ public class GridMapTests
     [Fact]
     public async Task Gives_the_value_0_a_colour_of_its_own_outside_the_ranges()
     {
-        var (set, grid) = WithValues(column => column < 2 ? 0 : 1_000 + (column * 100));
+        var (set, grid) = await WithValuesAsync(column => column < 2 ? 0 : 1_000 + (column * 100));
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
@@ -102,7 +102,7 @@ public class GridMapTests
     [Fact]
     public async Task Spreads_negative_and_positive_values_over_the_ranges_with_0_apart()
     {
-        var (set, grid) = WithValues(column => column - 5);
+        var (set, grid) = await WithValuesAsync(column => column - 5);
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
@@ -133,7 +133,7 @@ public class GridMapTests
     [Fact]
     public async Task Shows_only_the_value_0_when_every_cell_has_it()
     {
-        var (set, grid) = WithValues(_ => 0);
+        var (set, grid) = await WithValuesAsync(_ => 0);
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
@@ -143,7 +143,7 @@ public class GridMapTests
     [Fact]
     public async Task Gives_a_zone_of_value_0_the_colour_of_0()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
         task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0].Value = 0;
 
@@ -157,7 +157,7 @@ public class GridMapTests
     [Fact]
     public async Task Refuses_a_grid_too_large_to_draw_before_reading_it()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var grid = Fertilizing(set).Grids[0];
         grid.MaximumRow = GridMap.LargestSide + 1;
 
@@ -194,7 +194,7 @@ public class GridMapTests
     [Fact]
     public async Task Gives_zones_colours_of_their_own_when_they_set_different_DDIs()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
         task.TreatmentZones.Single(z => z.Code == 3).ProcessDataVariables[0].Ddi = IsoDdi.Parse("0006");
 
@@ -210,7 +210,7 @@ public class GridMapTests
     [Fact]
     public async Task Shares_one_colour_among_the_zones_past_the_eighth()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
         for (byte code = 4; code <= 10; code++)
         {
@@ -244,7 +244,7 @@ public class GridMapTests
     [Fact]
     public async Task Marks_cells_whose_zone_the_task_lacks_and_reports_them()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
         task.TreatmentZones.Remove(task.TreatmentZones.Single(z => z.Code == 3));
 
@@ -259,7 +259,7 @@ public class GridMapTests
     [Fact]
     public async Task Shows_values_with_their_value_presentation()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
         var presentation = new IsoValuePresentation { Id = IsoId.Parse("VPN1"), Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
         set.TaskData.ValuePresentations.Add(presentation);
@@ -309,9 +309,9 @@ public class GridMapTests
     }
 
     // The top dressing's grid with a value for each column, the same in every row.
-    private static (TaskDataSet Set, IsoGrid Grid) WithValues(Func<int, int> value)
+    private static async Task<(TaskDataSet Set, IsoGrid Grid)> WithValuesAsync(Func<int, int> value)
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(Token);
         var task = set.TaskData.Tasks.Single(t => t.Designator == "Top dressing");
         var cells = set.CreateValueGridCells(task, task.Grids[0]);
         for (var row = 0; row < cells.Rows; row++)

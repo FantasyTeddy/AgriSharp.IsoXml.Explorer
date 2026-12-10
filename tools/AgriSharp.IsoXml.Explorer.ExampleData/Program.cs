@@ -13,13 +13,14 @@ var folders = args.Where(a => a != "--large").ToList();
 var output = Path.GetFullPath(folders.Count > 0 ? folders[0] : Path.Combine("artifacts", "example-data"));
 Directory.CreateDirectory(output);
 
-var set = ExampleSet.Create();
+var set = await ExampleSet.CreateAsync();
 await RetryAsync(() => SaveAsync(set, Path.Combine(output, "example")));
 await RetryAsync(() => SaveAsync(set, Path.Combine(output, ExampleFiles.ExampleName)));
 
 var problems = 0;
 problems += await Checks.ExpectAsync("example", Path.Combine(output, "example"), []);
 problems += await Checks.ExpectAsync(ExampleFiles.ExampleName, Path.Combine(output, ExampleFiles.ExampleName), []);
+problems += await Checks.ExpectTimeLogAsync(ExampleFiles.ExampleName, Path.Combine(output, ExampleFiles.ExampleName), ExampleSet.TimeLogRecords);
 
 var problemsPath = Path.Combine(output, ExampleFiles.ProblemsName);
 var problemsZip = await ExampleFiles.ProblemsAsync();
@@ -28,11 +29,12 @@ problems += await Checks.ExpectAsync(ExampleFiles.ProblemsName, problemsPath, Pr
 
 // The example as version 3, converted by the library: the report lists the version 4 content removed, and the result
 // is a clean version 3 set.
-var converted = ExampleSet.Create();
+var converted = await ExampleSet.CreateAsync();
 problems += Checks.ExpectConversion("example -> version 3", (await converted.ConvertAsync(IsoVersion.V3)).Diagnostics, ExampleSet.ConversionToV3);
 var v3Path = Path.Combine(output, ExampleFiles.ExampleV3Name);
 await RetryAsync(() => SaveAsync(converted, v3Path));
 problems += await Checks.ExpectAsync(ExampleFiles.ExampleV3Name, v3Path, []);
+problems += await Checks.ExpectTimeLogAsync(ExampleFiles.ExampleV3Name, v3Path, ExampleSet.TimeLogRecords);
 
 // Converting the variant with problems is refused, for its template task alone.
 var problemsSet = (await TaskDataSet.LoadAsync(problemsPath)).TaskDataSet;

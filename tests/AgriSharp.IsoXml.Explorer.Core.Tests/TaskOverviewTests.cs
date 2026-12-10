@@ -8,21 +8,21 @@ namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 public class TaskOverviewTests
 {
     [Fact]
-    public void Describes_a_task_with_what_it_refers_to()
+    public async Task Describes_a_task_with_what_it_refers_to()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
         var root = set.TaskData;
 
         var card = TaskOverview.Tasks(set)[0];
 
         Assert.Equal("Spring fertilizing", card.Title);
         Assert.Equal("TSK1", card.Id);
-        Assert.Equal("Planned", card.Status);
+        Assert.Equal("Completed", card.Status);
         Assert.Equal(new Named("North field (12.5 ha)", root.Partfields[0]), card.Field);
         Assert.Equal(new Named("Hillside Farm", root.Farms[0]), card.Farm);
         Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
         Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
-        Assert.Null(card.Worked);
+        Assert.Equal("2027-03-16 09:00 UTC+01:00 to 2027-03-16 09:38 UTC+01:00", card.Worked);
         Assert.Equal(
             [
                 "Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 20000",
@@ -34,6 +34,7 @@ public class TaskOverviewTests
         Assert.Equal([new Named("Robin Taylor (responsible)", root.Workers[0])], card.Workers);
         Assert.Equal([new Named("Sprayer", root.Devices[0])], card.Devices);
         Assert.Equal(1, card.Grids);
+        Assert.Equal(1, card.TimeLogs);
     }
 
     [Fact]
@@ -269,9 +270,9 @@ public class TaskOverviewTests
     }
 
     [Fact]
-    public void Lists_the_fields_with_their_tasks()
+    public async Task Lists_the_fields_with_their_tasks()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
 
         var fields = TaskOverview.Fields(set);
 
@@ -283,9 +284,9 @@ public class TaskOverviewTests
     }
 
     [Fact]
-    public void Keeps_the_order_of_several_tasks_and_leaves_out_unresolved_ones()
+    public async Task Keeps_the_order_of_several_tasks_and_leaves_out_unresolved_ones()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
         var root = set.TaskData;
         var north = root.Partfields[0];
         var second = new IsoTask { Id = new IsoId("TSK", 5), Designator = "Second", Partfield = north };
@@ -300,9 +301,9 @@ public class TaskOverviewTests
     }
 
     [Fact]
-    public void Shows_what_refers_to_an_element()
+    public async Task Shows_what_refers_to_an_element()
     {
-        var set = ExampleSet.Create();
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
         var root = set.TaskData;
 
         var miller = ModelTree.Details(set, root.Customers[0]);
