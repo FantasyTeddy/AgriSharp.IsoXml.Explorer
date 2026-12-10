@@ -1,0 +1,216 @@
+using AgriSharp.IsoXml.Model;
+
+namespace AgriSharp.IsoXml.Explorer.Core.Tests;
+
+public class MapStateTests
+{
+    [Fact]
+    public async Task A_chosen_task_shows_its_grid_and_other_elements_leave_it()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, null);
+        await state.ReadGridAsync();
+        Assert.Null(state.GridChoice);
+        Assert.Equal(-1, state.GridIndex);
+
+        state.Show(opened, Task(opened, "Top dressing"));
+        Assert.True(state.GridPending);
+        await state.ReadGridAsync();
+        Assert.Equal(1, state.GridIndex);
+        Assert.NotNull(state.GridMap);
+        Assert.True(state.Changes().Reveal);
+
+        state.Show(opened, opened.Set.TaskData.Partfields[0]);
+        Assert.False(state.GridPending);
+        Assert.Equal(1, state.GridIndex);
+    }
+
+    [Fact]
+    public async Task Draws_a_grid_chosen_again_from_the_page_after_None()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        var task = Task(opened, "Spring fertilizing");
+        state.Show(opened, task);
+        await state.ReadGridAsync();
+        Drawn(state);
+
+        state.ChooseGrid(-1);
+        await state.ReadGridAsync();
+        Assert.True(state.Changes().Grid);
+        Drawn(state);
+
+        // The page still has the task chosen: choosing it again shows its grid again.
+        state.Follow(task);
+        await state.ReadGridAsync();
+        var changes = state.Changes();
+        Assert.True(changes.Grid);
+        Assert.NotNull(changes.GridMap);
+        Assert.True(changes.Reveal);
+    }
+
+    [Fact]
+    public async Task A_revision_keeps_the_grid_of_the_same_task_read_again()
+    {
+        var (session, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Top dressing"));
+        await state.ReadGridAsync();
+        Drawn(state);
+
+        await session.ConvertAsync(IsoVersion.V3);
+        var revision = session.Current!;
+        state.Show(revision, Task(revision, "Top dressing"));
+
+        Assert.True(state.GridPending);
+        Assert.Same(revision.Grids[1], state.GridChoice);
+        await state.ReadGridAsync();
+        var changes = state.Changes();
+        Assert.True(changes.Fields);
+        Assert.True(changes.Grid);
+        Assert.False(changes.Reveal);
+    }
+
+    [Fact]
+    public async Task Forgets_a_grid_read_that_ends_after_another_choice()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, null);
+        // Reads wait while the set is held, e.g. during a conversion.
+        var release = await opened.HoldForChangeAsync();
+        state.ChooseGrid(0);
+        var reading = state.ReadGridAsync();
+        state.ChooseGrid(1);
+        release();
+        await reading;
+
+        Assert.Same(opened.Grids[1], state.GridChoice);
+        Assert.Null(state.GridMap);
+        Assert.True(state.GridPending);
+    }
+
+    [Fact]
+    public async Task Brings_a_partfield_into_view_only_when_chosen_elsewhere()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        var partfields = opened.Set.TaskData.Partfields;
+        state.Show(opened, partfields[0]);
+
+        var first = state.Changes();
+        Assert.Equal(new MapChanges(opened, true, true, "PFD1", true, false, null, false), first);
+        state.FieldsSent(first);
+        Assert.Equal(new MapChanges(opened, false, false, "PFD1", true, false, null, false), state.Changes());
+
+        state.Clicked("PFD2");
+        state.Show(opened, partfields[1]);
+        var clicked = state.Changes();
+        Assert.Equal((true, "PFD2", false), (clicked.Mark, clicked.Address, clicked.BringIntoView));
+        state.FieldsSent(clicked);
+
+        // Chosen elsewhere again: brought into view.
+        state.Show(opened, partfields[0]);
+        Assert.True(state.Changes().BringIntoView);
+
+        // A new map is told everything again.
+        state.MapRemoved();
+        Assert.Equal((true, true), (state.Changes().Fields, state.Changes().Mark));
+    }
+
+    [Fact]
+    public async Task Tries_a_failed_map_again_for_another_revision()
+    {
+        var (session, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, null);
+        state.MapFailed("No WebGL.");
+
+        state.Show(opened, null);
+        Assert.Equal("No WebGL.", state.Failure);
+
+        await session.ConvertAsync(IsoVersion.V3);
+        state.Show(session.Current!, null);
+        Assert.Null(state.Failure);
+    }
+
+    [Fact]
+    public async Task Describes_a_clicked_cell_and_a_grid_the_map_cannot_draw()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        await state.ReadGridAsync();
+
+        Assert.False(state.Inspect(-1, 0));
+        Assert.False(state.Inspect(0, state.GridMap!.Columns));
+        Assert.True(state.Inspect(0, 0));
+        Assert.StartsWith("Row 1, column 1", state.Cell, StringComparison.Ordinal);
+
+        var changes = state.Changes();
+        state.SendingGrid(changes);
+        state.GridNotDrawn(changes, "Too large for this device.");
+        Assert.Null(state.GridMap);
+        Assert.Equal("Too large for this device.", state.GridFailure);
+    }
+
+    [Fact]
+    public async Task A_failure_to_draw_one_grid_leaves_a_grid_read_meanwhile()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, null);
+        state.ChooseGrid(0);
+        await state.ReadGridAsync();
+        var first = state.Changes();
+        state.SendingGrid(first);
+
+        // While the map was told the first grid, the second was chosen and read.
+        state.ChooseGrid(1);
+        await state.ReadGridAsync();
+        state.GridNotDrawn(first, "Too large for this device.");
+
+        Assert.NotNull(state.GridMap);
+        Assert.Null(state.GridFailure);
+        var second = state.Changes();
+        Assert.True(second.Grid);
+        Assert.True(second.Reveal);
+    }
+
+    [Fact]
+    public async Task Tells_the_map_a_revision_that_arrived_while_it_was_told_a_choice()
+    {
+        var (session, opened) = await OpenAsync();
+        var state = new MapState();
+        var partfields = opened.Set.TaskData.Partfields;
+        state.Show(opened, partfields[0]);
+        state.FieldsSent(state.Changes());
+        state.Show(opened, partfields[1]);
+        var changes = state.Changes();
+        Assert.False(changes.Fields);
+
+        await session.ConvertAsync(IsoVersion.V3);
+        state.Show(session.Current!, session.Current!.Set.TaskData.Partfields[1]);
+        state.FieldsSent(changes);
+
+        Assert.True(state.Changes().Fields);
+    }
+
+    private static async Task<(TaskDataSession Session, OpenedTaskData Opened)> OpenAsync()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        return (session, session.Current!);
+    }
+
+    private static IsoTask Task(OpenedTaskData opened, string name) => opened.Set.TaskData.Tasks.Single(t => t.Designator == name);
+
+    private static void Drawn(MapState state)
+    {
+        var changes = state.Changes();
+        state.FieldsSent(changes);
+        state.SendingGrid(changes);
+    }
+}

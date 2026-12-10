@@ -8,7 +8,7 @@
         <div>
             <h2 id="map-heading" tabindex="-1">Map</h2>
             <p class="muted">
-                @if (Extent is null)
+                @if (_state.Extent is null)
                 {
                     @:No partfield of the set has a boundary, line or point to show, and no task a grid with a complete layout.
                 }
@@ -21,13 +21,13 @@
                     @:The partfields' boundaries, lines and points. Click a partfield to choose it; the list of partfields
                     @:offers the same.
                 }
-                @if (Extent is not null && Set.Grids.Count > 0)
+                @if (_state.Extent is not null && Set.Grids.Count > 0)
                 {
                     @:Choosing a task shows its grid; click a cell to see what it holds.
                 }
             </p>
         </div>
-        @if (Extent is not null)
+        @if (_state.Extent is not null)
         {
             <div class="map-controls">
                 @if (Set.Grids.Count > 0)
@@ -48,7 +48,7 @@
         }
     </div>
 
-    @if (Extent is not null)
+    @if (_state.Extent is not null)
     {
         @* The map is drawn by js/map.js; the page renders its container once and leaves it alone. The script reads the
            colours of the legends' swatches. *@
@@ -62,7 +62,7 @@
             <li hidden="@(!Has("guidance"))"><span class="map-key map-key-dashed" data-key="guidance"></span> Guidance line</li>
             <li hidden="@(!Has("point"))"><span class="map-key map-key-point" data-key="point"></span> Point</li>
         </ul>
-        @if (_gridMap is { } shown && _gridChoice is { } choice)
+        @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
         {
             <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @shown.Caption.</p>
             <ul class="map-legend" role="list" aria-label="Legend of the grid">
@@ -75,7 +75,7 @@
         </div>
         @* Stays on the page, so that a partfield clicked on the map is announced. *@
         <div aria-live="polite">
-            @if (Chosen is { } chosen)
+            @if (_state.Chosen is { } chosen)
             {
                 var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
                 <p class="map-chosen">
@@ -83,9 +83,9 @@
                     @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
                 </p>
             }
-            @if (_cell is not null)
+            @if (_state.Cell is { } cell)
             {
-                <p class="map-cell">@_cell</p>
+                <p class="map-cell">@cell</p>
             }
         </div>
     }
@@ -114,13 +114,13 @@
     }
 
     <div role="status">
-    @if (_gridFailure is not null && _gridChoice is { } failed)
+    @if (_state.GridFailure is { } gridFailure && _state.GridChoice is { } failed)
     {
-        <div class="message message-warning">The grid of @failed.Title cannot be shown. @_gridFailure</div>
+        <div class="message message-warning">The grid of @failed.Title cannot be shown. @gridFailure</div>
     }
     </div>
 
-    @if (_gridMap is { Problems.Count: > 0 } problems)
+    @if (_state.GridMap is { Problems.Count: > 0 } problems)
     {
         <div class="message message-warning">
             Reading the grid found problems; the cells are shown as they are:
@@ -133,35 +133,20 @@
         </div>
     }
 
-    @if (_failure is not null)
+    @if (_state.Failure is { } mapFailure)
     {
-        <div role="alert" class="message message-error">The map could not be shown. @_failure</div>
+        <div role="alert" class="message message-error">The map could not be shown. @mapFailure</div>
     }
 </section>
 
 @code {
+    private readonly MapState _state = new();
     private ElementReference _container;
     private ElementReference _legend;
     private IJSObjectReference? _module;
     private IJSObjectReference? _map;
     private DotNetObjectReference<MapView>? _self;
-    private OpenedTaskData? _drawn;
-    private string? _marked;
     private string? _basemapFailure;
-    private string? _failure;
-    private OpenedTaskData? _failedFor;
-    private string? _clicked;
-
-    // The grid: the one chosen, its cells once read, the cells the map shows, and the last chosen element followed.
-    private GridChoice? _gridChoice;
-    private GridMap? _gridMap;
-    private GridMap? _gridDrawn;
-    private string? _gridFailure;
-    private bool _reveal;
-    private bool _gridPending;
-    private IsoElement? _followed;
-    private OpenedTaskData? _gridFor;
-    private string? _cell;
 
     // Blazor does not wait for one OnAfterRenderAsync before the next render: the map's updates run one after another,
     // so that a render while MapLibre is still loading does not create a second map.
@@ -178,55 +163,16 @@
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
 
-    private IsoPartfield? Chosen => Selected as IsoPartfield;
-
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _gridChoice, _gridMap];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, _state.GridChoice, _state.GridMap];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
-    // What the map shows at first: the partfields, or without them the grids.
-    private MapBounds? Extent => Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent));
-
-    private string GridValue
-    {
-        get
-        {
-            for (var i = 0; i < Set.Grids.Count; i++)
-            {
-                if (ReferenceEquals(Set.Grids[i], _gridChoice))
-                {
-                    return i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                }
-            }
-
-            return "";
-        }
-    }
+    private string GridValue => _state.GridIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
 
     protected override void OnParametersSet()
     {
-        // A map that could not be shown is tried again for another set or revision.
-        if (_failure is not null && !ReferenceEquals(_failedFor, Set))
-        {
-            _failure = null;
-        }
-
-        if (!ReferenceEquals(_gridFor, Set))
-        {
-            // Another set, or a revision of this one: the same task's grid, read again, if it still has one.
-            _gridFor = Set;
-            _gridChoice = _gridChoice is { } kept ? Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, kept.Task)) : null;
-            _gridPending = true;
-        }
-
-        if (!ReferenceEquals(_followed, Selected))
-        {
-            // E.g. after going back: what the address names now.
-            _followed = Selected;
-            Follow(Selected);
-        }
-
+        _state.Show(Set, Selected);
         base.OnParametersSet();
     }
 
@@ -234,57 +180,24 @@
     /// An element was chosen on the page, also one chosen already: a task shows its grid, e.g. again after "None" was
     /// picked; other elements leave the grid as it is. The grid is read when the page renders next.
     /// </summary>
-    public void Follow(IsoElement? element)
-    {
-        if (element is IsoTask task && Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) is { } choice && !ReferenceEquals(choice, _gridChoice))
-        {
-            _gridChoice = choice;
-            _gridPending = true;
-            _reveal = true;
-        }
-    }
+    public void Follow(IsoElement? element) => _state.Follow(element);
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_gridPending)
+        if (_state.GridPending)
         {
-            await ReadGridAsync();
+            await _state.ReadGridAsync();
         }
     }
 
     private async Task ChooseGridAsync(ChangeEventArgs e)
     {
-        _gridChoice = int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) && index >= 0 && index < Set.Grids.Count
-            ? Set.Grids[index]
-            : null;
-        _reveal = true;
-        await ReadGridAsync();
+        _state.ChooseGrid(int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1);
+        await _state.ReadGridAsync();
         // The grid's task becomes the page's choice, so that the address names it.
-        if (_gridChoice is { } chosen)
+        if (_state.GridChoice is { } chosen)
         {
             await OnSelect.InvokeAsync(new ElementTarget(chosen.Task, null));
-        }
-    }
-
-    private async Task ReadGridAsync()
-    {
-        _gridPending = false;
-        _gridMap = null;
-        _gridFailure = null;
-        _cell = null;
-        if (_gridChoice is not { } choice)
-        {
-            _reveal = false;
-            return;
-        }
-
-        var set = Set;
-        var read = await set.ReadGridAsync(choice.Grid);
-        // Another grid may have been chosen meanwhile.
-        if (ReferenceEquals(choice, _gridChoice) && ReferenceEquals(set, Set))
-        {
-            (_gridMap, _gridFailure) = (read.Map, read.Failure);
-            _reveal &= read.Map is not null;
         }
     }
 
@@ -299,74 +212,63 @@
 
     private async Task UpdateAsync()
     {
-        if (_failure is not null)
+        if (_state.Failure is not null)
         {
             return;
         }
 
-        if (Extent is not { } bounds)
+        if (_state.Extent is not { } bounds)
         {
             // Nothing to show: the container is gone, and with it the map.
             await RemoveMapAsync();
             return;
         }
 
+        var changes = _state.Changes();
         try
         {
-            var address = Chosen is { } chosen ? ElementAddress.Of(Set.Set, new ElementTarget(chosen, null))?.ToString() : null;
             if (_map is null)
             {
                 _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
                 _self ??= DotNetObjectReference.Create(this);
                 _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, Set.Fields.GeoJson, Bounds(bounds), _self);
-                _drawn = Set;
-                _marked = null;
-                _gridDrawn = null;
             }
-            else if (!ReferenceEquals(_drawn, Set))
+            else if (changes.Fields)
             {
                 // A new revision, e.g. after a conversion: its partfields, shown in full.
                 await _map.InvokeVoidAsync("setData", Set.Fields.GeoJson, Bounds(bounds));
-                _drawn = Set;
             }
 
-            if (address != _marked)
+            if (changes.Mark)
             {
                 // A partfield chosen elsewhere, e.g. in the list, is brought into view; one clicked on the map is there.
-                await _map.InvokeVoidAsync("select", address, _clicked != address);
-                _marked = address;
-                _clicked = null;
+                await _map.InvokeVoidAsync("select", changes.Address, changes.BringIntoView);
             }
         }
         catch (JSException ex)
         {
             // E.g. a browser without WebGL, or MapLibre could not be loaded.
-            _failure = ex.Message;
-            _failedFor = Set;
+            _state.MapFailed(ex.Message);
             StateHasChanged();
             return;
         }
 
-        if (_map is not null && !ReferenceEquals(_gridMap, _gridDrawn))
+        _state.FieldsSent(changes);
+        // Asked again: a grid may have been read while the map was told the partfields.
+        changes = _state.Changes();
+        if (changes.Grid)
         {
-            var grid = _gridMap;
-            _gridDrawn = grid;
+            _state.SendingGrid(changes);
+            var grid = changes.GridMap;
             try
             {
-                await _map.InvokeVoidAsync("setGrid", grid?.Colours, grid?.Rows ?? 0, grid?.Columns ?? 0, grid is null ? null : Bounds(grid.Bounds), _reveal && grid is not null);
+                await _map.InvokeVoidAsync("setGrid", grid?.Colours, grid?.Rows ?? 0, grid?.Columns ?? 0, grid is null ? null : Bounds(grid.Bounds), changes.Reveal);
             }
             catch (JSException ex)
             {
                 // E.g. a grid the device cannot draw. The message carries the script's stack after its first line.
-                _gridFailure = ex.Message.Split('\n')[0];
-                _gridMap = null;
+                _state.GridNotDrawn(changes, ex.Message.Split('\n')[0]);
                 StateHasChanged();
-            }
-
-            // Hiding the previous grid is not what was to be revealed.
-            if (grid is not null)
-            {
-                _reveal = false;
             }
         }
     }
@@ -377,7 +279,7 @@
     {
         if (ElementAddress.Parse(address)?.Find(Set.Set) is { } target)
         {
-            _clicked = address;
+            _state.Clicked(address);
             await OnSelect.InvokeAsync(target);
         }
     }
@@ -386,9 +288,8 @@
     [JSInvokable]
     public void Inspect(int row, int column)
     {
-        if (_gridMap is { } grid && row >= 0 && row < grid.Rows && column >= 0 && column < grid.Columns)
+        if (_state.Inspect(row, column))
         {
-            _cell = grid.Describe(row, column);
             StateHasChanged();
         }
     }
@@ -456,8 +357,6 @@
         }
 
         _map = null;
-        _drawn = null;
-        _marked = null;
-        _gridDrawn = null;
+        _state.MapRemoved();
     }
 }
