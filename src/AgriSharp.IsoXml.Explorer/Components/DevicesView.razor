@@ -10,7 +10,9 @@
                 @(_cards.Count == 0 ? "The set has no devices." :
                     "Each device with the tasks that use it and its elements: the process data each element can record, "
                     + "with the unit the device shows them in, and its properties with their values in the device's units. "
-                    + "Values without a usable value presentation are shown raw. DDIs are shown by number.")
+                    + (Names is null
+                        ? "Values without a usable value presentation are shown raw. DDIs are shown by number; load the DDI export to see their names."
+                        : "Values without a usable value presentation are scaled by the data dictionary, marked so, where it has the DDI, otherwise raw. DDIs it lists are shown by name."))
             </p>
         </div>
     </div>
@@ -206,8 +208,7 @@
 
     private static string Elements(int count) => Plural(count, "element", "elements");
 
-    private static string Plural(int count, string one, string many) =>
-        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
+    private static string Plural(int count, string one, string many) => Counts.Of(count, one, many);
 
     private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
         @<div class="task-fact"><dt>@label</dt><dd>@value</dd></div>;

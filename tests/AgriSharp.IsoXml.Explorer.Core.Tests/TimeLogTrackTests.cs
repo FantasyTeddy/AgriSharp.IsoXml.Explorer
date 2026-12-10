@@ -24,7 +24,7 @@ public class TimeLogTrackTests
         Assert.Equal(ExampleSet.TimeLogRecords, track.Points);
         Assert.Equal([0, 1977], track.Parts);
         Assert.Empty(track.Problems);
-        Assert.Equal("2,012 records; 2,012 positions drawn, thinned to one per 0.5 m or more, in 2 parts where the position was lost or jumped", track.Caption);
+        Assert.Equal("2,012 records; 2,012 positions drawn, thinned to one per 0.5 m or more, in 2 parts: it breaks where a record has no usable position or two in a row lie more than 100 m apart", track.Caption);
         var fields = (await FieldMap.ReadAsync(set, Token)).Bounds!;
         Assert.InRange(track.Bounds!.West, fields.West, fields.East);
         Assert.InRange(track.Bounds.North, fields.South, fields.North);
@@ -59,7 +59,7 @@ public class TimeLogTrackTests
         Assert.Equal(5, track.Records);
         Assert.Equal(4, track.Positions);
         Assert.Equal([0, 2], track.Parts);
-        Assert.Equal("5 records; 4 positions drawn, thinned to one per 0.5 m or more, in 2 parts where the position was lost or jumped", track.Caption);
+        Assert.Equal("5 records; 4 positions drawn, thinned to one per 0.5 m or more, in 2 parts: it breaks where a record has no usable position or two in a row lie more than 100 m apart", track.Caption);
     }
 
     [Fact]

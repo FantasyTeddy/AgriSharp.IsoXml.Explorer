@@ -74,9 +74,14 @@ public sealed class MapState
 
     /// <summary>
     /// What the map shows at first: the partfields, or without them the grids and the track read; <see langword="null"/>
-    /// for nothing.
+    /// for nothing. The last track read of the set still counts until another is read, also while it is read again for
+    /// a converted revision, so that the map stays.
     /// </summary>
-    public MapBounds? Extent => Set is null ? null : Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent).Append(Track?.Bounds));
+    public MapBounds? Extent => Set is null ? null : Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent)
+        .Append(Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, Set) ? last.Bounds : null)));
+
+    // Where the last track read of a set lies.
+    private (OpenedTaskData Set, MapBounds Bounds)? _lastTrack;
 
     /// <summary>The grid chosen, or <see langword="null"/> for none.</summary>
     public GridChoice? GridChoice { get; private set; }
@@ -144,9 +149,13 @@ public sealed class MapState
 
         if (!ReferenceEquals(_trackFor, set))
         {
+            var bounds = Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, _trackFor) ? last.Bounds : null);
             _trackFor = set;
             TrackChoice = TrackChoice is { } kept ? set.Tracks.FirstOrDefault(t => ReferenceEquals(t.TimeLog, kept.TimeLog)) : null;
             TrackPending = true;
+
+            // The same TimeLog in another revision lies where it did while it is read again.
+            _lastTrack = TrackChoice is not null && bounds is not null ? (set, bounds) : null;
         }
 
         if (!ReferenceEquals(_followed, selected))
@@ -247,6 +256,11 @@ public sealed class MapState
         {
             TrackProgress = null;
             (Track, TrackFailure) = (read?.Track, read?.Failure);
+            if (Track?.Bounds is { } bounds)
+            {
+                _lastTrack = (set, bounds);
+            }
+
             _revealTrack &= Track?.Bounds is not null;
         }
     }

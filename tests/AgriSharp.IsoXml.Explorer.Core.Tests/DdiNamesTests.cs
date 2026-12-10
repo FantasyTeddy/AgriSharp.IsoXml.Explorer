@@ -117,6 +117,18 @@ public class DdiNamesTests
     }
 
     [Fact]
+    public async Task Charts_a_PGN_value_by_its_PGN_whatever_DDI_it_also_states()
+    {
+        var names = await MadeUpAsync();
+        var definition = new AgriSharp.IsoXml.TimeLogs.TimeLogValueDefinition(new IsoDdi(1), new IsoId("DET", 9)) { Pgn = 1000, PgnStartBit = 0, PgnStopBit = 15 };
+        var logged = new LoggedValue(definition, null, null, null, null, [100, 300], 100, 300);
+
+        var shown = logged.Show(names);
+
+        Assert.Equal(("PGN 1000, bits 0 to 15", "of DET9, raw values", null, "from 100 to 300"), (shown.Title, shown.Detail, shown.Unit, shown.Range));
+    }
+
+    [Fact]
     public async Task Loads_an_export_and_keeps_it_for_the_next_visit()
     {
         var store = new MemoryStore();
@@ -208,7 +220,7 @@ public class DdiNamesTests
 
         await names.LoadAsync("moved.txt", null, () => throw new InvalidOperationException("The file is gone."));
 
-        Assert.Equal("moved.txt could not be read. The file is gone.", names.Failure);
+        Assert.Equal("moved.txt could not be read. Something went wrong: The file is gone.", names.Failure);
         Assert.False(names.Busy);
     }
 

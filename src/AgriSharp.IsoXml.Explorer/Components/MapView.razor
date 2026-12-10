@@ -14,7 +14,7 @@
                 }
                 else if (Set.Fields.Bounds is null)
                 {
-                    @:No partfield of the set has a boundary, line or point to show; the map shows the chosen grid and track.
+                    @($"No partfield of the set has a boundary, line or point to show; the map shows the chosen {(Set.Grids.Count > 0 && Set.Tracks.Count > 0 ? "grid and track" : Set.Grids.Count > 0 ? "grid" : "track")}.")
                 }
                 else
                 {

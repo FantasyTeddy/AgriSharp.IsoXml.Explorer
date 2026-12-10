@@ -64,7 +64,7 @@ public sealed record TimeLogTrack(
     {
         get
         {
-            var records = string.Create(CultureInfo.InvariantCulture, $"{Records:N0} {(Records == 1 ? "record" : "records")}");
+            var records = Counts.Of(Records, "record", "records");
             if (Points == 0)
             {
                 return Positions == 0 ? $"{records}, none with a position" : $"{records}; their positions make no line to draw";
@@ -73,7 +73,7 @@ public sealed record TimeLogTrack(
             var text = string.Create(CultureInfo.InvariantCulture, $"{records}; {Points:N0} positions drawn, thinned to one per {Spacing:0.###} m or more");
             if (Parts.Length > 1)
             {
-                text += string.Create(CultureInfo.InvariantCulture, $", in {Parts.Length:N0} parts where the position was lost or jumped");
+                text += string.Create(CultureInfo.InvariantCulture, $", in {Parts.Length:N0} parts: it breaks where a record has no usable position or two in a row lie more than {TrackThinner.DefaultBreakDistance:0} m apart");
             }
 
             return Cut ? text + "; the end is left out, as the track could not be thinned further" : text;

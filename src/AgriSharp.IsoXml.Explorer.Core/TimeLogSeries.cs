@@ -45,11 +45,12 @@ public sealed record LoggedValue(
 {
     /// <summary>
     /// The value as its chart shows it: in the device's unit where the device states it, else in the unit of the data
-    /// dictionary the user loaded, else raw; named by its process data, else by its DDI.
+    /// dictionary the user loaded, else raw; named by its process data, else by its DDI. A value of a PGN is named by
+    /// the PGN and shown raw.
     /// </summary>
     public ValueSeries Show(IDdiDictionary? names)
     {
-        var scale = Definition.Ddi is { } ddi ? ValueScale.Of(Presentation, ddi, names, Device) : ValueScale.Raw;
+        var scale = Definition.Pgn is null && Definition.Ddi is { } ddi ? ValueScale.Of(Presentation, ddi, names, Device) : ValueScale.Raw;
         var values = new double?[Raw.Length];
         for (var i = 0; i < Raw.Length; i++)
         {
@@ -65,11 +66,13 @@ public sealed record LoggedValue(
 
     private (string Title, string Detail) Describe(ValueScale scale, IDdiDictionary? names)
     {
-        if (Definition.Ddi is not { } ddi)
+        // A value read from a PGN is described by it, whatever DDI the header also states: the library reads both.
+        if (Definition.Pgn is not null || Definition.Ddi is not { } ddi)
         {
             // A value of a PGN, or one whose DDI the header states in a way that cannot be read.
             return Definition.Pgn is { } number
-                ? (string.Create(CultureInfo.InvariantCulture, $"PGN {number}, bits {Definition.PgnStartBit} to {Definition.PgnStopBit}"), "raw values")
+                ? (string.Create(CultureInfo.InvariantCulture, $"PGN {number}, bits {Definition.PgnStartBit} to {Definition.PgnStopBit}"),
+                    $"of {Definition.DeviceElementId?.ToString() ?? "no element"}, raw values")
                 : ("A value whose DDI cannot be read", $"of {Definition.DeviceElementId?.ToString() ?? "no element"}, raw values");
         }
 
@@ -275,7 +278,7 @@ internal sealed class SeriesCollector
         // following IO-Tool).
         DeviceElementTree? tree = null;
         DeviceElementNode? element = null;
-        if (definition.Ddi is not null && definition.DeviceElementId is { } id)
+        if (definition.Pgn is null && definition.Ddi is not null && definition.DeviceElementId is { } id)
         {
             foreach (var candidate in trees)
             {

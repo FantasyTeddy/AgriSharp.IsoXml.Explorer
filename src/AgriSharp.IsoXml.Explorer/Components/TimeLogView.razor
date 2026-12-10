@@ -47,7 +47,7 @@
                     </li>
                 }
             </ul>
-            <MoreButton Shown="Math.Min(_limit, values.Count)" Total="values.Count" What="values" OnMore="() => _limit += PageSize" />
+            <MoreButton Shown="Math.Min(_limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
         }
 
         @if (series.NotLogged > 0)

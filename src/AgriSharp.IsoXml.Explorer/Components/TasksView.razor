@@ -139,7 +139,7 @@
     }
 
     private static string Plural(int count, string one, string many) =>
-        string.Create(CultureInfo.InvariantCulture, $"{(count == 0 ? "No" : count.ToString(CultureInfo.InvariantCulture))} {(count == 1 ? one : many)}");
+        count == 0 ? $"No {many}" : Counts.Of(count, one, many);
 
     private RenderFragment Fact(string label, Named? value) => value is null ? _ => { } : Facts(label, [value]);
 

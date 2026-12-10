@@ -292,6 +292,62 @@ public class MapStateTests
         Assert.Null(state.TrackProgress);
     }
 
+    [Fact]
+    public async Task Keeps_the_map_in_place_between_tracks_of_a_set_without_boundaries_or_grids()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        foreach (var field in set.TaskData.Partfields)
+        {
+            field.Polygons.Clear();
+            field.LineStrings.Clear();
+            field.Points.Clear();
+            field.GuidanceGroups.Clear();
+        }
+
+        foreach (var task in set.TaskData.Tasks)
+        {
+            task.Grids.Clear();
+        }
+
+        using var zip = new MemoryStream();
+        await set.SaveZipAsync(zip, cancellationToken: TestContext.Current.CancellationToken);
+        var bytes = zip.ToArray();
+        var session = new TaskDataSession();
+        await session.OpenAsync("tracks.zip", () => TaskDataOpener.OpenFileAsync("tracks.zip", bytes.Length, new MemoryStream(bytes)));
+        var state = new MapState();
+        state.Show(session.Current!, null);
+        Assert.Null(state.Extent);
+
+        state.ChooseTrack(0);
+        await state.ReadTrackAsync(() => { });
+        var extent = state.Extent;
+        Assert.NotNull(extent);
+
+        // No track, or another being read: the map stays where it was rather than going away.
+        state.ChooseTrack(-1);
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal(extent, state.Extent);
+        state.ChooseTrack(0);
+        Assert.True(state.TrackPending);
+        Assert.Equal(extent, state.Extent);
+        await state.ReadTrackAsync(() => { });
+
+        // A converted revision reads the track again, in the same place.
+        await session.ConvertAsync(IsoVersion.V3);
+        state.Show(session.Current!, null);
+        Assert.True(state.TrackPending);
+        state.ChooseTrack(-1);
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal(extent, state.Extent);
+
+        // Another set does not lie where this one's track did.
+        var other = new TaskDataSession();
+        await other.OpenAsync("tracks.zip", () => TaskDataOpener.OpenFileAsync("tracks.zip", bytes.Length, new MemoryStream(bytes)));
+        state.Show(other.Current!, null);
+        await state.ReadTrackAsync(() => { });
+        Assert.Null(state.Extent);
+    }
+
     private static async Task<(TaskDataSession Session, OpenedTaskData Opened)> OpenAsync()
     {
         var session = new TaskDataSession();

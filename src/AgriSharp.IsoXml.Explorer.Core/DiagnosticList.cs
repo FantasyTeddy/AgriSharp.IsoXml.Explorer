@@ -1,4 +1,3 @@
-using System.Globalization;
 using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
@@ -100,8 +99,7 @@ public static class DiagnosticList
         };
     }
 
-    private static string Plural(int count, string one, string many) =>
-        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
+    private static string Plural(int count, string one, string many) => Counts.Of(count, one, many);
 
     // The file is part of the key: elements of external files have the same paths in every file. Loading and
     // validation name a file alike, with its folder in the zip file or folder.

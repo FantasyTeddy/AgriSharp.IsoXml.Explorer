@@ -32,11 +32,18 @@ public sealed class TrackThinner
     // The last position added that was not kept: it ends the part if no other follows.
     private (double Longitude, double Latitude)? _end;
 
+    // The defaults [assumption, chosen for the map, not from the standard]: 250,000 positions is 4 MB to send to the
+    // map and draws without delay; 0.5 m is finer than a map shows at any field-sized zoom; 100 m is more than a machine
+    // at work covers between two records logged a second or so apart, so a longer gap is a pause or a lost position.
+
+    /// <summary>The distance in metres between two positions in a row above which the track breaks, by default.</summary>
+    public const double DefaultBreakDistance = 100;
+
     /// <summary>Creates a thinner.</summary>
     /// <param name="capacity">How many positions to keep at most, at least 2.</param>
     /// <param name="spacing">The distance in metres a kept position lies at least from the one before, to start with.</param>
     /// <param name="breakDistance">The distance in metres between two positions in a row above which the track breaks.</param>
-    public TrackThinner(int capacity = 250_000, double spacing = 0.5, double breakDistance = 100)
+    public TrackThinner(int capacity = 250_000, double spacing = 0.5, double breakDistance = DefaultBreakDistance)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 2);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(spacing);

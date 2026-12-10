@@ -134,11 +134,28 @@ public sealed class DdiNames(IExportStore store)
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // E.g. the file was moved after it was chosen; the browser reports that in its own way.
-                Failure = $"{fileName} could not be read. {ex.Message}";
+                Failure = $"{fileName} could not be read. {ErrorText.For(ex)}";
                 return;
             }
 
-            var (dictionary, warnings) = await ParseAsync(content).ConfigureAwait(true);
+            DdiDictionary dictionary;
+            IReadOnlyList<Diagnostic> warnings;
+            try
+            {
+                (dictionary, warnings) = await ParseAsync(content).ConfigureAwait(true);
+            }
+            catch (IsoXmlFormatException ex)
+            {
+                Failure = $"{fileName} is not an isobus.net export of the data dictionary. {ex.Message}";
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // E.g. running out of memory while reading it.
+                Failure = $"{fileName} could not be read. {ErrorText.For(ex)}";
+                return;
+            }
+
             (Dictionary, FileName, Warnings) = (dictionary, fileName, warnings);
             try
             {
@@ -160,10 +177,6 @@ public sealed class DdiNames(IExportStore store)
                     Failure += " An export kept before may come back on the next visit; forget it to remove it.";
                 }
             }
-        }
-        catch (IsoXmlFormatException ex)
-        {
-            Failure = $"{fileName} is not an isobus.net export of the data dictionary. {ex.Message}";
         }
         finally
         {

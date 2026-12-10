@@ -42,8 +42,8 @@ else
         @:A DDI is the number that says what a value is. The names and units of DDIs are in the ISO 11783-11 data
         @:dictionary; load its export from
         <a href="https://www.isobus.net/isobus/" target="_blank" rel="noopener">isobus.net</a>
-        @:("Data Dictionary: Complete list of entities with details - TXT") to see them here. It is read and kept in this
-        @:browser only, and you can forget it at any time.
+        @:("Data Dictionary: Complete list of entities with details - TXT") to see them here. It is read in this browser
+        @:only, and kept there for your next visit until you forget it.
     };
 
     private RenderFragment Body => __builder =>
@@ -142,8 +142,7 @@ else
     private static string Line(AgriSharp.IsoXml.Diagnostics.Diagnostic warning) =>
         warning.Location.Line is { } line ? string.Create(CultureInfo.InvariantCulture, $"(line {line})") : "";
 
-    private static string Count(int count, string one, string many) =>
-        string.Create(CultureInfo.InvariantCulture, $"{count:N0} {(count == 1 ? one : many)}");
+    private static string Count(int count, string one, string many) => Counts.Of(count, one, many);
 
     public async ValueTask DisposeAsync()
     {
