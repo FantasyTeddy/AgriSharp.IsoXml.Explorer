@@ -17,7 +17,7 @@
                 @if (current.Changes.Count > 0)
                 {
                     <br />
-                    <a href="#changes-heading" @onclick="() => GoToAsync(Changes)" @onclick:preventDefault>@ChangesView.Count(current.Changes.Count) in this tab<span class="visually-hidden"> (go to the changes)</span></a>
+                    <a href="#changes-heading" @onclick="() => GoToAsync(Changes)" @onclick:preventDefault>@Counts.Changes(current.Changes.Count) in this tab<span class="visually-hidden"> (go to the changes)</span></a>
                 }
             </p>
         </div>

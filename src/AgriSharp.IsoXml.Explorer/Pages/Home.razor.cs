@@ -190,7 +190,8 @@ public sealed partial class Home : IDisposable
     }
 
     // Reads the opened file or folder again. The button leaves with the conversion or the changes: continue from the
-    // set's heading.
+    // set's heading. It does not ask first, unlike opening another set: dropping them is what it is for, and its hint
+    // says so.
     private async Task BackAsync()
     {
         // Like the other buttons, it waits for what is running; reading the original then would be refused anyway.

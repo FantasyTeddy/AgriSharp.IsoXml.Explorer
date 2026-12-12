@@ -269,8 +269,32 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring spraying", Exact = true })).ToBeVisibleAsync();
         await Expect(_page.Locator(".set-header a[href='#changes-heading']")).ToHaveTextAsync("1 change in this tab (go to the changes)");
         var changes = _page.Locator(".changes");
-        await Expect(changes.Locator(".change p")).ToHaveTextAsync("Task Spring spraying: name “Spring fertilizing” → “Spring spraying”");
+        await Expect(changes.Locator(".change p")).ToHaveTextAsync("Task Spring spraying: name “Spring fertilizing” → to “Spring spraying”");
         await Expect(details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true })).ToBeFocusedAsync();
+
+        // While no download holds the change, opening another file asks first; declining keeps the set.
+        var asked = new TaskCompletionSource<string>();
+        void Decline(object? sender, IDialog dialog)
+        {
+            asked.TrySetResult(dialog.Message);
+            _ = dialog.DismissAsync();
+        }
+
+        _page.Dialog += Decline;
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "other.xml", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes("<other/>") });
+        Assert.Equal("Open other.xml and drop the 1 change made in this tab? No download holds it yet.", await asked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        _page.Dialog -= Decline;
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".set-header a[href='#changes-heading']")).ToHaveTextAsync("1 change in this tab (go to the changes)");
+
+        // A download with changes is named apart from the file opened.
+        var download = await _page.RunAndWaitForDownloadAsync(async () =>
+        {
+            await _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync();
+            await _page.GetByRole(AriaRole.Button, new() { Name = "As a zip file" }).ClickAsync();
+        });
+        Assert.Equal("example-edited.zip", download.SuggestedFilename);
 
         // A name longer than the schema allows is taken, and validation says so next to it.
         await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();

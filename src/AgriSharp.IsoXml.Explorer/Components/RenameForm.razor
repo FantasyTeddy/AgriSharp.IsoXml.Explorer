@@ -2,9 +2,9 @@
 @inject TaskDataSession Session
 @implements IDisposable
 
-@* The names of the chosen element, as text fields. Saving changes each name that differs, one after the other; each
-   change is checked by validating the set. *@
-<form class="rename" @onsubmit="SaveAsync">
+@* The names of the chosen element, as text fields. Saving changes every name that differs, or none if one is refused;
+   the change is checked by validating the set. Escape cancels. *@
+<form class="rename" @onsubmit="SaveAsync" @onkeydown="OnKeyDownAsync">
     <fieldset>
         <legend>Rename @ModelTree.Name(Element)</legend>
         @for (var i = 0; i < _fields.Count; i++)
@@ -104,7 +104,7 @@
         }
     }
 
-    // Why a name was not taken, then what validation reports about the name the set holds.
+    // Why a name was not taken; or, while the field holds the name the set holds, what validation reports about it.
     private List<string> Problems(int index)
     {
         var problems = new List<string>(2);
@@ -112,8 +112,11 @@
         {
             problems.Add(refused);
         }
+        else if (_typed[index] == _shown[index])
+        {
+            problems.AddRange(Diagnostics.Where(d => _fields[index].IsAbout(d.Diagnostic)).Select(d => d.Diagnostic.Message));
+        }
 
-        problems.AddRange(Diagnostics.Where(d => _fields[index].IsAbout(d.Diagnostic)).Select(d => d.Diagnostic.Message));
         return problems;
     }
 
@@ -127,13 +130,14 @@
         // Only the names the user changed: one as read, e.g. with a space at its end, stays as it is. A busy session
         // says so in the field.
         _saving = true;
-        var refused = false;
+        var changed = Enumerable.Range(0, _fields.Count).Where(i => _typed[i] != (_fields[i].Value ?? "")).ToList();
+        Array.Clear(_refused);
         try
         {
-            for (var i = 0; i < _fields.Count; i++)
+            var problems = await Session.RenameAsync([.. changed.Select(i => (_fields[i], (string?)_typed[i]))]);
+            for (var k = 0; k < changed.Count; k++)
             {
-                _refused[i] = _typed[i] == (_fields[i].Value ?? "") ? null : await Session.RenameAsync(_fields[i], _typed[i]);
-                refused |= _refused[i] is not null;
+                _refused[changed[k]] = problems[k];
             }
         }
         finally
@@ -141,9 +145,9 @@
             _saving = false;
         }
 
-        // A name that was not taken stays in its field, with the reason; a name the set took but validation reports,
-        // e.g. as too long, is shown in the element's values.
-        if (refused)
+        // The names stay in their fields, with the reason a name was not taken; a name the set took but validation
+        // reports, e.g. as too long, is shown in the element's values.
+        if (_refused.Any(r => r is not null))
         {
             await _inputs[Array.FindIndex(_refused, r => r is not null)].FocusAsync();
         }
@@ -160,4 +164,6 @@
     }
 
     private Task CancelAsync() => OnDone.InvokeAsync();
+
+    private Task OnKeyDownAsync(KeyboardEventArgs e) => e.Key == "Escape" && !_saving ? CancelAsync() : Task.CompletedTask;
 }

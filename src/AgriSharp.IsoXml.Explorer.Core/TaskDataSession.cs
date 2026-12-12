@@ -13,6 +13,9 @@ public sealed class TaskDataSession
     /// <summary>Raised whenever the state changes.</summary>
     public event Action? Changed;
 
+    // The set last saved for a download, until the browser refuses it.
+    private OpenedTaskData? _saved;
+
     /// <summary>The open set, if any.</summary>
     public OpenedTaskData? Current { get; private set; }
 
@@ -156,24 +159,62 @@ public sealed class TaskDataSession
     public async Task<string?> RenameAsync(NameField field, string? typed, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(field);
-        var (value, problem) = NameEdits.Clean(field, typed);
-        if (problem is not null)
+        return (await RenameAsync([(field, typed)], timeProvider).ConfigureAwait(false))[0];
+    }
+
+    /// <summary>
+    /// Changes several names at once, e.g. a customer's last and first name: all of them or, if one is refused, none.
+    /// The set is validated once afterwards. Does nothing while busy.
+    /// </summary>
+    /// <param name="names">The names, from <see cref="NameEdits.Of"/> for elements of the open set, as the user typed them.</param>
+    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
+    /// <returns>
+    /// For each name, why it was not changed, as a sentence for the user; all <see langword="null"/> if they were
+    /// changed. Why none could be changed, e.g. a busy session, is given for the first name only.
+    /// </returns>
+    public async Task<IReadOnlyList<string?>> RenameAsync(IReadOnlyList<(NameField Field, string? Typed)> names, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var problems = new string?[names.Count];
+        var values = new string?[names.Count];
+        for (var i = 0; i < names.Count; i++)
         {
-            return problem;
+            ArgumentNullException.ThrowIfNull(names[i].Field);
+            (values[i], problems[i]) = NameEdits.Clean(names[i].Field, names[i].Typed);
         }
 
-        if (Current is not { } current || !current.Contains(field.Element))
+        if (problems.Any(p => p is not null) || names.Count == 0)
         {
-            return "The element is no longer part of the open set; choose it again.";
+            return problems;
+        }
+
+        if (Current is not { } current || !names.All(n => current.Contains(n.Field.Element)))
+        {
+            problems[0] = "The element is no longer part of the open set; choose it again.";
+            return problems;
         }
 
         if (Busy)
         {
-            return "The open set is busy; change the name again when it has finished.";
+            problems[0] = "The open set is busy; change the name again when it has finished.";
+            return problems;
         }
 
-        await EditAsync(current, field, () => current.Rename(field, value), timeProvider).ConfigureAwait(false);
-        return null;
+        await EditAsync(
+            current,
+            names.Any(n => n.Field.Element is IsoPartfield),
+            () =>
+            {
+                var changed = false;
+                for (var i = 0; i < names.Count; i++)
+                {
+                    changed |= current.Rename(names[i].Field, values[i]);
+                }
+
+                return changed;
+            },
+            timeProvider).ConfigureAwait(false);
+        return problems;
     }
 
     /// <summary>
@@ -187,28 +228,31 @@ public sealed class TaskDataSession
         ArgumentNullException.ThrowIfNull(change);
         return Current is not { } current || Busy
             ? Task.CompletedTask
-            : EditAsync(current, change.Field, () => current.Undo(change), timeProvider);
+            : EditAsync(current, change.Field.Element is IsoPartfield, () => current.Undo(change), timeProvider);
     }
 
-    private async Task EditAsync(OpenedTaskData current, NameField field, Func<bool> edit, TimeProvider? timeProvider)
+    // Makes an edit and, if it changed anything, validates the set again; the map names the partfields, so a changed
+    // partfield name has them read again.
+    private async Task EditAsync(OpenedTaskData current, bool partfields, Func<bool> edit, TimeProvider? timeProvider)
     {
         if (!edit())
         {
             return;
         }
 
-        // A file saved before no longer holds the set.
+        // A file saved before, and a preview worked out before, no longer describe the set.
         Activity = SessionActivity.Editing;
         LastSave = null;
         SaveFailure = null;
         ValidationFailure = null;
+        Preview = null;
+        ConversionFailure = null;
         Changed?.Invoke();
         try
         {
             // Validation runs without a break on a single-threaded host: let the page show the change first.
             await Task.Delay(1).ConfigureAwait(false);
-            // The map names the partfields: read them again.
-            if (field.Element is IsoPartfield)
+            if (partfields)
             {
                 await current.ReadFieldsAsync().ConfigureAwait(false);
             }
@@ -371,6 +415,8 @@ public sealed class TaskDataSession
             await Task.Delay(1).ConfigureAwait(false);
             var saved = await TaskDataDownload.SaveAsync(current, format).ConfigureAwait(false);
             LastSave = (saved.FileName, saved.Report);
+            current.SetDownloaded(true);
+            _saved = current;
             return saved;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -393,6 +439,9 @@ public sealed class TaskDataSession
     /// <param name="reason">Why, as the browser reported it.</param>
     public void DownloadFailed(string reason)
     {
+        // The set saved, which may no longer be open.
+        _saved?.SetDownloaded(false);
+        _saved = null;
         LastSave = null;
         SaveFailure = "The browser did not take the download. " + reason;
         Changed?.Invoke();

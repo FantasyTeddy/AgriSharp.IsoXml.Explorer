@@ -1,5 +1,6 @@
 using System.Globalization;
 using AgriSharp.IsoXml.Explorer.Core;
+using AgriSharp.IsoXml.Explorer.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
@@ -20,6 +21,9 @@ public sealed partial class FileOpener : IAsyncDisposable
 
     [Inject]
     private IJSRuntime JS { get; set; } = null!;
+
+    [Inject]
+    private UnsavedChanges Unsaved { get; set; } = null!;
 
     /// <summary>Whether to show the large drop zone of the start page rather than two buttons.</summary>
     [Parameter]
@@ -50,6 +54,11 @@ public sealed partial class FileOpener : IAsyncDisposable
 
         var file = e.File;
         await ClearAsync(_fileInput);
+        if (!Session.Busy && !await Unsaved.MayOpenAsync(file.Name))
+        {
+            return;
+        }
+
         await Session.OpenAsync(file.Name, async () =>
         {
             // The library enforces its own size limits, so the browser stream may be as long as the file.
@@ -80,7 +89,13 @@ public sealed partial class FileOpener : IAsyncDisposable
         var folderFiles = files
             .Select((file, i) => new FolderFile(paths[i], file.Size, () => file.OpenReadStream(maxAllowedSize: file.Size)))
             .ToList();
-        await Session.OpenAsync(TaskDataOpener.FolderName(folderFiles), () => TaskDataOpener.OpenFolderAsync(folderFiles));
+        var name = TaskDataOpener.FolderName(folderFiles);
+        if (!Session.Busy && !await Unsaved.MayOpenAsync(name))
+        {
+            return;
+        }
+
+        await Session.OpenAsync(name, () => TaskDataOpener.OpenFolderAsync(folderFiles));
     }
 
     // The app's small script for file inputs, or null if the browser could not load it.

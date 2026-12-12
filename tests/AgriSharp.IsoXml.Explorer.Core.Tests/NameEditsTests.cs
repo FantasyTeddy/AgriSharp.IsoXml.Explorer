@@ -155,6 +155,126 @@ public class NameEditsTests
     }
 
     [Fact]
+    public async Task Renamed_names_survive_a_conversion_a_download_and_reopening()
+    {
+        var session = await OpenAsync();
+        await session.RenameAsync(Name(session, s => s.TaskData.Partfields[0]), "North field");
+        await session.RenameAsync(Name(session, s => s.TaskData.Tasks[0]), "Spraying");
+        await session.ConvertAsync(IsoVersion.V3);
+
+        var saved = await session.SaveAsync(DownloadFormat.Zip);
+
+        Assert.Equal("made-up-v3-edited.zip", saved!.FileName);
+        var reopened = (await TaskDataOpener.OpenFileAsync(saved.FileName, saved.Content.Length, new MemoryStream(saved.Content), Token)).Opened!;
+        Assert.Equal(IsoVersion.V3, reopened.Set.TaskData.VersionMajor);
+        Assert.Equal("North field", reopened.Set.TaskData.Partfields[0].Designator);
+        Assert.Equal("Spraying", reopened.Set.TaskData.Tasks[0].Designator);
+    }
+
+    [Fact]
+    public async Task A_renamed_partfield_of_an_external_file_survives_an_xml_download()
+    {
+        var session = await OpenAsync();
+        await session.RenameAsync(Name(session, s => s.TaskData.Partfields[0]), "North field");
+
+        var saved = await session.SaveAsync(DownloadFormat.Xml);
+
+        Assert.Equal("TASKDATA.XML", saved!.FileName);
+        var reopened = (await TaskDataOpener.OpenFileAsync(saved.FileName, saved.Content.Length, new MemoryStream(saved.Content), Token)).Opened!;
+        var partfield = reopened.Set.TaskData.Partfields[0];
+        Assert.Equal("North field", partfield.Designator);
+        Assert.Equal("field", partfield.GetUnknownAttributes()[XName.Get("PMadeUp")]);
+    }
+
+    [Fact]
+    public async Task Names_saved_together_are_changed_all_or_none()
+    {
+        var session = await OpenAsync();
+        var last = Name(session, s => s.TaskData.Customers[0], "Last name");
+        var first = Name(session, s => s.TaskData.Customers[0], "First name");
+
+        var refused = await session.RenameAsync([(last, "Smith"), (first, "An\vna")]);
+
+        Assert.Null(refused[0]);
+        Assert.Contains("cannot hold", refused[1], StringComparison.Ordinal);
+        Assert.Empty(session.Current!.Changes);
+        Assert.Equal("Made-up customer", session.Current.Set.TaskData.Customers[0].LastName);
+
+        var validatedBefore = session.Current.ValidatedAt;
+        var edits = session.Current.EditCount;
+        Assert.All(await session.RenameAsync([(last, "Smith"), (first, "Anna")]), Assert.Null);
+
+        Assert.Equal(2, session.Current.Changes.Count);
+        Assert.Equal(edits + 2, session.Current.EditCount);
+        Assert.NotEqual(validatedBefore, session.Current.ValidatedAt);
+    }
+
+    [Fact]
+    public async Task Names_saved_together_are_all_refused_while_busy_or_for_a_set_no_longer_open()
+    {
+        var session = await OpenAsync();
+        var last = Name(session, s => s.TaskData.Customers[0], "Last name");
+        var first = Name(session, s => s.TaskData.Customers[0], "First name");
+        var validating = session.ValidateAsync();
+
+        var refused = await session.RenameAsync([(last, "Smith"), (first, "Anna")]);
+        await validating;
+
+        Assert.Contains("busy", refused[0], StringComparison.Ordinal);
+        Assert.Null(refused[1]);
+        Assert.Empty(session.Current!.Changes);
+
+        var current = session.Current;
+        await session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current));
+        refused = await session.RenameAsync([(last, "Smith"), (first, "Anna")]);
+        Assert.Contains("no longer part", refused[0], StringComparison.Ordinal);
+        Assert.Empty(session.Current!.Changes);
+    }
+
+    [Fact]
+    public async Task Says_which_changes_no_download_holds_and_names_a_download_with_changes()
+    {
+        var session = await OpenAsync();
+        Assert.False(session.Current!.HasChangesNotDownloaded);
+        Assert.Equal("made-up.zip", TaskDataDownload.FileName(session.Current, DownloadFormat.Zip));
+
+        await session.RenameAsync(Name(session, s => s.TaskData.Tasks[0]), "Spraying");
+        Assert.True(session.Current.HasChangesNotDownloaded);
+        Assert.Equal("made-up-edited.zip", TaskDataDownload.FileName(session.Current, DownloadFormat.Zip));
+
+        await session.SaveAsync(DownloadFormat.Zip);
+        Assert.False(session.Current.HasChangesNotDownloaded);
+
+        session.DownloadFailed("Refused.");
+        Assert.True(session.Current.HasChangesNotDownloaded);
+
+        // A refused download after one the browser took: that one still holds the change.
+        await session.SaveAsync(DownloadFormat.Zip);
+        await session.SaveAsync(DownloadFormat.Xml);
+        session.DownloadFailed("Refused.");
+        Assert.False(session.Current.HasChangesNotDownloaded);
+        await session.RenameAsync(Name(session, s => s.TaskData.Tasks[0]), "Spraying again");
+        Assert.True(session.Current.HasChangesNotDownloaded);
+
+        await session.SaveAsync(DownloadFormat.Xml);
+        await session.UndoAsync(session.Current.Changes[0]);
+        Assert.False(session.Current.HasChangesNotDownloaded);
+    }
+
+    [Fact]
+    public async Task A_change_closes_a_conversion_preview()
+    {
+        var session = await OpenAsync();
+        await session.PreviewConversionAsync(IsoVersion.V3);
+        Assert.NotNull(session.Preview);
+
+        await session.RenameAsync(Name(session, s => s.TaskData.Tasks[0]), "Spraying");
+
+        Assert.Null(session.Preview);
+        Assert.False(session.ShowsConversion);
+    }
+
+    [Fact]
     public async Task A_missing_required_name_can_be_set_but_only_going_back_makes_it_missing_again()
     {
         var session = await OpenAsync(Root + "<CTR A=\"CTR1\"/></ISO11783_TaskData>");

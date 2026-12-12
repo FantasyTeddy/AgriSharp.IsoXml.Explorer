@@ -18,4 +18,9 @@ builder.Services.AddSingleton<ElementSelection>();
 builder.Services.AddSingleton<IExportStore, BrowserExportStore>();
 builder.Services.AddSingleton<DdiNames>();
 
-await builder.Build().RunAsync();
+// Asks before changes that no download holds are lost; it follows the session from the start.
+builder.Services.AddSingleton<UnsavedChanges>();
+
+var host = builder.Build();
+host.Services.GetRequiredService<UnsavedChanges>();
+await host.RunAsync();

@@ -50,7 +50,7 @@
                 <li class="change">
                     <p>
                         <strong>@ModelTree.Kind(element) @ModelTree.Name(element)</strong>:
-                        @change.Field.Label.ToLowerInvariant() @Was(change) → @Now(change)
+                        @change.Field.Label.ToLowerInvariant() @Was(change) <span aria-hidden="true">→</span><span class="visually-hidden"> to </span> @Now(change)
                     </p>
                     <div class="change-actions">
                         <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(element, null))">
@@ -110,7 +110,7 @@
         var editing = Session.Activity == SessionActivity.Editing;
         if (_editing && !editing)
         {
-            _checked = Set.Changes.Count == 0 ? "Checked; no changes are left." : $"Checked; {Count(Set.Changes.Count)} in this tab.";
+            _checked = Set.Changes.Count == 0 ? "Checked; no changes are left." : $"Checked; {Counts.Changes(Set.Changes.Count)} in this tab.";
         }
 
         _editing = editing;
@@ -118,9 +118,6 @@
     }
 
     protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Session.Activity];
-
-    /// <summary>How many names were changed, e.g. "3 changes".</summary>
-    public static string Count(int changes) => Counts.Of(changes, "change", "changes");
 
     private static string Was(NameChange change) =>
         change.WasMissing ? "missing" : change.Before is { } before ? $"“{before}”" : "none";

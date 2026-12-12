@@ -41,7 +41,7 @@
     {
         <p id="back-hint" class="hint">
             The conversion changed the set in this tab only; the file or folder you opened is unchanged. Going back reads
-            it again.
+            it again@(Set.Changes.Count > 0 ? $", without the {Counts.Changes(Set.Changes.Count)}" : "").
         </p>
     }
 
@@ -141,7 +141,7 @@
     // Only a preview or conversion replaces what the panel shows; validating or saving meanwhile leaves it in place.
     private bool Working => Session.Activity is SessionActivity.Previewing or SessionActivity.Converting;
 
-    protected override object?[] Shows() => [Set, Session.Preview, Session.ConversionFailure, Session.Activity];
+    protected override object?[] Shows() => [Set, Session.Preview, Session.ConversionFailure, Session.Activity, Set.Changes.Count];
 
     /// <summary>
     /// A sentence on what a conversion did or would do, e.g. "Converted from version 4.3 to 3.3: 7 warnings."

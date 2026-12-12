@@ -54,7 +54,7 @@ public sealed class NameField
     }
 
     /// <summary>Whether two fields are the same name of the same element.</summary>
-    public bool IsSameAs(NameField other) =>
+    internal bool IsSameAs(NameField other) =>
         other is not null && ReferenceEquals(Element, other.Element) && Property == other.Property;
 }
 
@@ -102,7 +102,7 @@ public static class NameEdits
     /// A name as the user typed it, as the set will hold it: without spaces around it; an empty optional name is
     /// removed. Returns why it cannot be used instead, e.g. an empty required name.
     /// </summary>
-    public static (string? Value, string? Problem) Clean(NameField field, string? typed)
+    internal static (string? Value, string? Problem) Clean(NameField field, string? typed)
     {
         ArgumentNullException.ThrowIfNull(field);
         var value = typed?.Trim();

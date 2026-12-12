@@ -23,8 +23,8 @@ public static class TaskDataDownload
 {
     /// <summary>
     /// The name to download a set as: for a zip file, the opened name (a folder's with <c>.zip</c>), marked with the
-    /// version after a conversion, e.g. <c>example-v3.zip</c>; for the XML, <c>TASKDATA.XML</c>, the name the standard
-    /// gives it.
+    /// version after a conversion and with <c>-edited</c> if names were changed, e.g. <c>example-v3.zip</c> or
+    /// <c>example-v3-edited.zip</c>; for the XML, <c>TASKDATA.XML</c>, the name the standard gives it.
     /// </summary>
     public static string FileName(OpenedTaskData opened, DownloadFormat format)
     {
@@ -44,9 +44,13 @@ public static class TaskDataDownload
             }
         }
 
-        return opened.Conversion is { } conversion
-            ? string.Create(CultureInfo.InvariantCulture, $"{name}-v{(int)conversion.To}.zip")
-            : name + ".zip";
+        if (opened.Conversion is { } conversion)
+        {
+            name = string.Create(CultureInfo.InvariantCulture, $"{name}-v{(int)conversion.To}");
+        }
+
+        // Set apart from the file opened, which the browser might otherwise save over or beside it as "(1)".
+        return name + (opened.Changes.Count > 0 ? "-edited.zip" : ".zip");
     }
 
     /// <summary>Saves the set into memory as the format asks.</summary>

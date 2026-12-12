@@ -24,6 +24,8 @@ public sealed class OpenedTaskData
     private readonly Dictionary<IsoTimeLog, TrackReading> _trackReads = new(ReferenceEqualityComparer.Instance);
     private TrackReading? _trackRunning;
     private readonly List<NameChange> _changes = [];
+    private int _downloadedAt = -1;
+    private int _downloadedBefore = -1;
 
     // How long reading a track works before it pauses for the page: short enough that the page stays responsive,
     // long enough that the pauses (a browser waits at least a few milliseconds) cost little.
@@ -76,6 +78,12 @@ public sealed class OpenedTaskData
 
     /// <summary>How many times the names were changed or changes undone: what shows names must show them again when it grows.</summary>
     public int EditCount { get; private set; }
+
+    /// <summary>
+    /// Whether there are changes that no download holds yet: none was saved since the last change. Closing the tab or
+    /// opening another set would lose them.
+    /// </summary>
+    public bool HasChangesNotDownloaded => _changes.Count > 0 && _downloadedAt != EditCount;
 
     /// <summary>The diagnostics of the last validation, or <see langword="null"/> if the set was not validated.</summary>
     public IReadOnlyList<Diagnostic>? ValidationDiagnostics { get; private set; }
@@ -290,6 +298,23 @@ public sealed class OpenedTaskData
     {
         var listed = _changes.Find(c => c.Field.IsSameAs(change.Field));
         return listed is { CanUndo: true } && Rename(listed.Field, listed.Before);
+    }
+
+    /// <summary>
+    /// Records that the set as it is now was saved for a download, or that the browser did not take that download: an
+    /// earlier one it took still holds the changes it held.
+    /// </summary>
+    internal void SetDownloaded(bool downloaded)
+    {
+        if (downloaded)
+        {
+            _downloadedBefore = _downloadedAt;
+            _downloadedAt = EditCount;
+        }
+        else
+        {
+            _downloadedAt = _downloadedBefore;
+        }
     }
 
     /// <summary>Whether an element is part of this set, e.g. not of a set opened before.</summary>

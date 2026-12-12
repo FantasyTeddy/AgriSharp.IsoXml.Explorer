@@ -17,3 +17,22 @@ export async function download(fileName, content) {
     // Some browsers start the download after click() returns: release the file a moment later.
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+// Whether the browser asks before the tab is closed or reloaded: while there are changes that no download holds yet.
+let keep = false;
+addEventListener("beforeunload", event => {
+    if (keep) {
+        event.preventDefault();
+        // Older browsers ask only with a return value; none shows the text.
+        event.returnValue = "";
+    }
+});
+
+export function keepOnLeaving(value) {
+    keep = value;
+}
+
+// Asks the user to confirm with the browser's own dialog, which every browser makes accessible.
+export function ask(question) {
+    return confirm(question);
+}
