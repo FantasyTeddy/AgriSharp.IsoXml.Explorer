@@ -253,6 +253,39 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 
+    [Fact]
+    public async Task Renames_a_task_lists_the_change_and_undoes_it()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
+        var details = _page.Locator(".model-details");
+
+        await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
+        var name = details.GetByRole(AriaRole.Textbox, new() { Name = "Name (optional)" });
+        await Expect(name).ToBeFocusedAsync();
+        await name.FillAsync("Spring spraying");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+
+        await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring spraying", Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".set-header a[href='#changes-heading']")).ToHaveTextAsync("1 change in this tab (go to the changes)");
+        var changes = _page.Locator(".changes");
+        await Expect(changes.Locator(".change p")).ToHaveTextAsync("Task Spring spraying: name “Spring fertilizing” → “Spring spraying”");
+        await Expect(details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true })).ToBeFocusedAsync();
+
+        // A name longer than the schema allows is taken, and validation says so next to it.
+        await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
+        await name.FillAsync(new string('x', 40));
+        await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await Expect(details.Locator(".field-problems")).ToContainTextAsync("has 40 characters");
+
+        await changes.GetByRole(AriaRole.Button, new() { Name = "Undo the change of the name of " + new string('x', 40), Exact = true }).ClickAsync();
+        await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
+        await Expect(changes).ToHaveCountAsync(0);
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeFocusedAsync();
+        await Expect(details.Locator(".field-problems")).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
     // The set's report under its name, which links to the diagnostics.
     private ILocator Report() => _page.Locator(".set-header a[href='#diagnostics-heading']");
 

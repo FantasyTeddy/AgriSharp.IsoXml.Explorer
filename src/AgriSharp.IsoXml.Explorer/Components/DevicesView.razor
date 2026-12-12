@@ -80,6 +80,7 @@
 @code {
     private OpenedTaskData? _shownSet;
     private IReadOnlyList<DiagnosticEntry>? _treesFrom;
+    private int _cardsEdits;
     private IDdiDictionary? _treesNamedBy;
     private IReadOnlyList<DeviceCard> _cards = [];
     private int _limit = MoreButton.PageSize;
@@ -115,9 +116,10 @@
         }
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
-        if (!ReferenceEquals(_treesFrom, Set.Diagnostics))
+        // The cards name the tasks: a changed name is shown too, also when the validation after it failed.
+        if (!ReferenceEquals(_treesFrom, Set.Diagnostics) || _cardsEdits != Set.EditCount)
         {
-            _treesFrom = Set.Diagnostics;
+            (_treesFrom, _cardsEdits) = (Set.Diagnostics, Set.EditCount);
             _cards = DeviceOverview.Devices(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic));
             _trees.Clear();
         }
@@ -131,7 +133,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, Names];
 
     private Task Show(IsoElement element) => OnShow.InvokeAsync(new ElementTarget(element, null));
 

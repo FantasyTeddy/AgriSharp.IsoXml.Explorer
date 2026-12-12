@@ -13,6 +13,10 @@
     @if (_open)
     {
         <div id="download-choices" class="download-choices">
+            @if (Set.Changes.Count > 0)
+            {
+                <p class="download-note">With the @ChangesView.Count(Set.Changes.Count) made in this tab.</p>
+            }
             <button type="button" class="download-choice" @onclick="() => DownloadAsync(DownloadFormat.Zip)"
                     aria-disabled="@(Session.Busy ? "true" : "false")">
                 As a zip file

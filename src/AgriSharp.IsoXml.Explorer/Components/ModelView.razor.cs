@@ -16,6 +16,13 @@ public sealed partial class ModelView
     private bool _focusDetails;
     private readonly Dictionary<string, int> _limits = [];
 
+    // The chosen element's names that can be changed, and whether they are being changed.
+    private IReadOnlyList<NameField> _names = [];
+    private bool _renaming;
+    private bool _focusRename;
+    private ElementReference _renameButton;
+    private int _detailsEdits;
+
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
 
@@ -42,19 +49,22 @@ public sealed partial class ModelView
             _groups = ModelTree.Groups(Set.Set);
             _shownTarget = null;
             _details = null;
+            _names = [];
+            _renaming = false;
             _limits.Clear();
         }
 
-        if (Target != _shownTarget || (Target is { } target && !ReferenceEquals(_detailsFrom, Set.Diagnostics)))
+        if (Target != _shownTarget || (Target is not null && (!ReferenceEquals(_detailsFrom, Set.Diagnostics) || _detailsEdits != Set.EditCount)))
         {
-            // Another element, or validation changed which of its values are marked as missing or unreadable.
+            // Another element, or validation changed which of its values are marked as missing or unreadable, or a name
+            // was changed.
             Show(Target);
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Target];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Target];
 
     private static int IndexOf(ModelGroup group, object element)
     {
@@ -82,16 +92,29 @@ public sealed partial class ModelView
             // Focusing also scrolls the values into view.
             await _detailsHeading.FocusAsync();
         }
+        else if (_focusRename)
+        {
+            _focusRename = false;
+            await _renameButton.FocusAsync();
+        }
     }
 
     private void Show(ElementTarget? target)
     {
+        if (target?.Element != _shownTarget?.Element)
+        {
+            _renaming = false;
+        }
+
         _shownTarget = target;
         if (target is null)
         {
             _details = null;
+            _names = [];
             return;
         }
+
+        _names = NameEdits.Of(target.Element);
 
         // Show the element in its list too, if it is beyond what the list shows so far.
         if (_groups.FirstOrDefault(g => g.Code == target.Element.ElementCode) is { } group
@@ -114,9 +137,23 @@ public sealed partial class ModelView
         }
     }
 
+    // The form leaves: continue from the button that opened it.
+    private void RenameDone()
+    {
+        _renaming = false;
+        _focusRename = true;
+    }
+
+    // What validation reports about a name the user can change, e.g. that it is too long.
+    private List<string>? NameProblems(string property) =>
+        _names.FirstOrDefault(n => n.Property == property) is { } name
+            ? [.. Set.Diagnostics.Where(d => name.IsAbout(d.Diagnostic)).Select(d => d.Diagnostic.Message)]
+            : null;
+
     private ModelDetails Details(IsoElement element)
     {
         _detailsFrom = Set.Diagnostics;
+        _detailsEdits = Set.EditCount;
         return ModelTree.Details(Set.Set, element, Set.Diagnostics.Select(d => d.Diagnostic));
     }
 }

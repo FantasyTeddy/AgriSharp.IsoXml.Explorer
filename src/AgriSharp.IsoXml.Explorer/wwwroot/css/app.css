@@ -1482,3 +1482,110 @@ tr[aria-current="true"] > th {
 .map .maplibregl-ctrl-scale {
     border-color: var(--text);
 }
+
+/* --- Renaming and changes --- */
+
+.download-note {
+    margin: 0;
+    padding: var(--space-2) var(--space-3) var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.rename {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-sunken);
+}
+
+.rename fieldset {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.rename legend {
+    padding: 0;
+    margin-bottom: var(--space-1);
+    font-weight: 600;
+}
+
+.rename-field {
+    display: grid;
+    gap: var(--space-1);
+    max-width: 28rem;
+}
+
+.rename-field label {
+    font-size: var(--text-sm);
+    font-weight: 550;
+}
+
+.text-input {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+.text-input[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+.field-problems {
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--error);
+    font-size: var(--text-sm);
+}
+
+.change-list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.change {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+}
+
+/* The text takes the room it needs; the actions follow on its right, or below it, always at its end. */
+.change p {
+    flex: 1 1 24rem;
+    margin: 0;
+}
+
+.change-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+}
+
+.change-actions .hint {
+    margin: 0;
+}
+
+.link-button[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: progress;
+}

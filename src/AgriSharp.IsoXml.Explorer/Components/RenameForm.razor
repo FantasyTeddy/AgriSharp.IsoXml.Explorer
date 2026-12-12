@@ -1,0 +1,163 @@
+@using AgriSharp.IsoXml.Model
+@inject TaskDataSession Session
+@implements IDisposable
+
+@* The names of the chosen element, as text fields. Saving changes each name that differs, one after the other; each
+   change is checked by validating the set. *@
+<form class="rename" @onsubmit="SaveAsync">
+    <fieldset>
+        <legend>Rename @ModelTree.Name(Element)</legend>
+        @for (var i = 0; i < _fields.Count; i++)
+        {
+            var index = i;
+            var field = _fields[index];
+            var inputId = $"{_id}-{index}";
+            var problemId = $"{inputId}-problem";
+            var problems = Problems(index);
+            <div class="rename-field">
+                <label for="@inputId">@field.Label@(field.Required ? "" : " (optional)")</label>
+                <input id="@inputId" type="text" class="text-input" autocomplete="off" spellcheck="false"
+                       value="@_typed[index]" @oninput="e => Type(index, e)"
+                       aria-invalid="@(problems.Count > 0 ? "true" : null)" aria-describedby="@(problems.Count > 0 ? problemId : null)"
+                       @ref="_inputs[index]" />
+                @if (problems.Count > 0)
+                {
+                    <ul id="@problemId" class="field-problems" role="list">
+                        @foreach (var problem in problems)
+                        {
+                            <li>@problem</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+    </fieldset>
+    <div class="button-row">
+        <button type="submit" class="button button-primary" aria-disabled="@(Session.Busy || _saving ? "true" : "false")">Save</button>
+        <button type="button" class="button" @onclick="CancelAsync">Cancel</button>
+    </div>
+</form>
+
+@code {
+    private static int _forms;
+    private readonly string _id = $"rename-{Interlocked.Increment(ref _forms)}";
+    private IReadOnlyList<NameField> _fields = [];
+    private string[] _shown = [];
+    private string[] _typed = [];
+    private bool _saving;
+    private string?[] _refused = [];
+    private ElementReference[] _inputs = [];
+    private bool _focus = true;
+
+    /// <summary>The element whose names are changed: one that has names to change (<see cref="NameEdits.Of"/>).</summary>
+    [Parameter, EditorRequired]
+    public IsoElement Element { get; set; } = null!;
+
+    /// <summary>The diagnostics shown for the set: those about a name are shown under its field.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DiagnosticEntry> Diagnostics { get; set; } = [];
+
+    /// <summary>Called when the form is done: saved without a refusal, or cancelled.</summary>
+    [Parameter]
+    public EventCallback OnDone { get; set; }
+
+    // The form shows whether the session is busy, which its parent does not render for.
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    protected override void OnParametersSet()
+    {
+        if (_fields.Count == 0 || !ReferenceEquals(_fields[0].Element, Element))
+        {
+            _fields = NameEdits.Of(Element);
+            _shown = [.. _fields.Select(f => f.Value ?? "")];
+            _typed = [.. _shown];
+            _refused = new string?[_fields.Count];
+            _inputs = new ElementReference[_fields.Count];
+            _focus = true;
+            return;
+        }
+
+        // A name changed elsewhere meanwhile, e.g. undone in the list of changes: a field the user has not touched
+        // shows it.
+        for (var i = 0; i < _fields.Count; i++)
+        {
+            var now = _fields[i].Value ?? "";
+            if (now != _shown[i] && _typed[i] == _shown[i])
+            {
+                _typed[i] = now;
+            }
+
+            _shown[i] = now;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus && _inputs.Length > 0)
+        {
+            _focus = false;
+            await _inputs[0].FocusAsync();
+        }
+    }
+
+    // Why a name was not taken, then what validation reports about the name the set holds.
+    private List<string> Problems(int index)
+    {
+        var problems = new List<string>(2);
+        if (_refused[index] is { } refused)
+        {
+            problems.Add(refused);
+        }
+
+        problems.AddRange(Diagnostics.Where(d => _fields[index].IsAbout(d.Diagnostic)).Select(d => d.Diagnostic.Message));
+        return problems;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+        {
+            return;
+        }
+
+        // Only the names the user changed: one as read, e.g. with a space at its end, stays as it is. A busy session
+        // says so in the field.
+        _saving = true;
+        var refused = false;
+        try
+        {
+            for (var i = 0; i < _fields.Count; i++)
+            {
+                _refused[i] = _typed[i] == (_fields[i].Value ?? "") ? null : await Session.RenameAsync(_fields[i], _typed[i]);
+                refused |= _refused[i] is not null;
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+
+        // A name that was not taken stays in its field, with the reason; a name the set took but validation reports,
+        // e.g. as too long, is shown in the element's values.
+        if (refused)
+        {
+            await _inputs[Array.FindIndex(_refused, r => r is not null)].FocusAsync();
+        }
+        else
+        {
+            await OnDone.InvokeAsync();
+        }
+    }
+
+    private void Type(int index, ChangeEventArgs e)
+    {
+        _typed[index] = e.Value as string ?? "";
+        _refused[index] = null;
+    }
+
+    private Task CancelAsync() => OnDone.InvokeAsync();
+}

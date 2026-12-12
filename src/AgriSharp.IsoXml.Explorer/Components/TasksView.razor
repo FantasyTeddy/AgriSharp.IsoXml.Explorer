@@ -73,6 +73,7 @@
     public IDdiDictionary? Names { get; set; }
 
     private IDdiDictionary? _cardsNamedBy;
+    private int _cardsEdits;
 
     protected override void OnParametersSet()
     {
@@ -83,16 +84,17 @@
         }
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
-        if (!ReferenceEquals(_cardsFrom, Set.Diagnostics) || !ReferenceEquals(_cardsNamedBy, Names))
+        // A changed name is shown too, also when the validation after it failed.
+        if (!ReferenceEquals(_cardsFrom, Set.Diagnostics) || !ReferenceEquals(_cardsNamedBy, Names) || _cardsEdits != Set.EditCount)
         {
-            (_cardsFrom, _cardsNamedBy) = (Set.Diagnostics, Names);
+            (_cardsFrom, _cardsNamedBy, _cardsEdits) = (Set.Diagnostics, Names, Set.EditCount);
             _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Names)];
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Selected, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Selected, Names];
 
     private string Intro() => _cards.Count == 0
         ? "The set has no tasks."

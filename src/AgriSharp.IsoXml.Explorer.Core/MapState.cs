@@ -22,6 +22,10 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="Track">Whether the track the map shows changed.</param>
 /// <param name="TimeLogTrack">The track to show, or <see langword="null"/> for none.</param>
 /// <param name="RevealTrack">Whether to bring the track into view: it was just chosen.</param>
+/// <param name="KeepView">
+/// Whether the map keeps its view when it is told the partfields: they were read again for the set it shows, e.g.
+/// after a partfield was renamed.
+/// </param>
 public sealed record MapChanges(
     OpenedTaskData? Set,
     bool Fields,
@@ -34,7 +38,8 @@ public sealed record MapChanges(
     bool Reveal,
     bool Track,
     TimeLogTrack? TimeLogTrack,
-    bool RevealTrack);
+    bool RevealTrack,
+    bool KeepView = false);
 
 /// <summary>
 /// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, the grid and
@@ -335,7 +340,8 @@ public sealed class MapState
             Reveal: _reveal && GridMap is not null,
             Track: !ReferenceEquals(Track, _trackDrawn),
             TimeLogTrack: Track,
-            RevealTrack: _revealTrack && Track is not null);
+            RevealTrack: _revealTrack && Track is not null,
+            KeepView: ReferenceEquals(_drawn, Set));
     }
 
     /// <summary>The map was told the partfields and the chosen one, as <paramref name="changes"/> said.</summary>

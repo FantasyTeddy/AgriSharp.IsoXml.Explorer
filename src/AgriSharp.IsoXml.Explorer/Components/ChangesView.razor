@@ -1,0 +1,149 @@
+@inherits PanelBase
+@inject TaskDataSession Session
+
+@* Announced when a change is checked and when the check ends; the diagnostics panel announces what validation found.
+   It stays on the page without the panel, as many screen readers do not announce a live region that appears with its
+   content. *@
+<p role="status" class="visually-hidden">
+    @if (Session.Activity == SessionActivity.Editing)
+    {
+        @:Checking the set after the change …
+    }
+    else
+    {
+        @_checked
+    }
+</p>
+
+@if (Set.Changes.Count == 0 && Session.Activity != SessionActivity.Editing)
+{
+    return;
+}
+
+<section class="panel changes" aria-labelledby="changes-heading">
+    <div class="panel-header">
+        <div>
+            <h2 id="changes-heading" tabindex="-1" @ref="_heading">Changes</h2>
+            <p class="muted">
+                The names you changed in this tab. The file or folder you opened is unchanged; a download contains the
+                changes.
+            </p>
+        </div>
+        <button type="button" class="button" @onclick="OnBack" aria-describedby="changes-back-hint"
+                aria-disabled="@(Session.Busy ? "true" : "false")">Back to the original</button>
+    </div>
+    <p id="changes-back-hint" class="hint">
+        Going back reads the file or folder again@(Set.Conversion is null ? "" : ", as it was before the conversion"), without the changes.
+    </p>
+
+    @if (Session.Activity == SessionActivity.Editing)
+    {
+        <p class="reading" aria-hidden="true"><span class="spinner"></span> Checking the set after the change …</p>
+    }
+
+    @if (Set.Changes.Count > 0)
+    {
+        <ol class="change-list" role="list">
+            @foreach (var change in Set.Changes.Take(_limit))
+            {
+                var element = change.Field.Element;
+                <li class="change">
+                    <p>
+                        <strong>@ModelTree.Kind(element) @ModelTree.Name(element)</strong>:
+                        @change.Field.Label.ToLowerInvariant() @Was(change) → @Now(change)
+                    </p>
+                    <div class="change-actions">
+                        <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(element, null))">
+                            Details<span class="visually-hidden">@($" of {ModelTree.Name(element)}")</span>
+                        </button>
+                        @if (change.CanUndo)
+                        {
+                            <button type="button" class="link-button" aria-disabled="@(Session.Busy ? "true" : "false")"
+                                    @onclick="() => UndoAsync(change)">
+                                Undo<span class="visually-hidden">@($" the change of the {change.Field.Label.ToLowerInvariant()} of {ModelTree.Name(element)}")</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="hint">The file had no @change.Field.Label.ToLowerInvariant(): only going back to the original makes it missing again.</span>
+                        }
+                    </div>
+                </li>
+            }
+        </ol>
+        <MoreButton Shown="Math.Min(_limit, Set.Changes.Count)" Total="Set.Changes.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
+    }
+</section>
+
+@code {
+    private OpenedTaskData? _shownSet;
+    private ElementReference _heading;
+    private bool _editing;
+    private string? _checked;
+    private int _limit = MoreButton.PageSize;
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called with the element a change is about, when the user asks to see it.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    /// <summary>Called when the user asks for the set as it was opened.</summary>
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    /// <summary>Called when the last change was undone, which takes the panel with it.</summary>
+    [Parameter]
+    public EventCallback OnEmpty { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_shownSet, Set))
+        {
+            _shownSet = Set;
+            _limit = MoreButton.PageSize;
+            _checked = null;
+        }
+
+        // Said once, when the check after a change ends.
+        var editing = Session.Activity == SessionActivity.Editing;
+        if (_editing && !editing)
+        {
+            _checked = Set.Changes.Count == 0 ? "Checked; no changes are left." : $"Checked; {Count(Set.Changes.Count)} in this tab.";
+        }
+
+        _editing = editing;
+        base.OnParametersSet();
+    }
+
+    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Session.Activity];
+
+    /// <summary>How many names were changed, e.g. "3 changes".</summary>
+    public static string Count(int changes) => Counts.Of(changes, "change", "changes");
+
+    private static string Was(NameChange change) =>
+        change.WasMissing ? "missing" : change.Before is { } before ? $"“{before}”" : "none";
+
+    private static string Now(NameChange change) => change.After is { } after ? $"“{after}”" : "removed";
+
+    // The change leaves the list with its button: continue from the panel's heading, or after the page's heading if the
+    // panel leaves too.
+    private async Task UndoAsync(NameChange change)
+    {
+        if (Session.Busy)
+        {
+            return;
+        }
+
+        await Session.UndoAsync(change);
+        if (Set.Changes.Count > 0)
+        {
+            await _heading.FocusAsync();
+        }
+        else
+        {
+            await OnEmpty.InvokeAsync();
+        }
+    }
+}

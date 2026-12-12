@@ -29,6 +29,7 @@ public sealed partial class Home : IDisposable
     private const string Diagnostics = "diagnostics-heading";
     private const string Details = "model-heading";
     private const string Conversion = "conversion-heading";
+    private const string Changes = "changes-heading";
     private const string DdiHeading = "ddi-heading";
 
     // The track read for the map, whose values the TimeLog panel charts.
@@ -188,7 +189,8 @@ public sealed partial class Home : IDisposable
         }
     }
 
-    // Reads the opened file or folder again. The button leaves with the conversion: continue from the set's heading.
+    // Reads the opened file or folder again. The button leaves with the conversion or the changes: continue from the
+    // set's heading.
     private async Task BackAsync()
     {
         // Like the other buttons, it waits for what is running; reading the original then would be refused anyway.

@@ -53,6 +53,21 @@
                     <span class="model-code">@details.Code</span>
                     in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")
                 </p>
+                @if (_names.Count > 0)
+                {
+                    @if (_renaming)
+                    {
+                        <RenameForm Element="Target!.Element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
+                    }
+                    else
+                    {
+                        <div class="button-row">
+                            <button type="button" class="button" @ref="_renameButton" @onclick="() => _renaming = true"
+                                    aria-describedby="rename-hint">Rename</button>
+                        </div>
+                        <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
+                    }
+                }
                 @if (Target is { Within: { } within, WithinText: { } withinText })
                 {
                     <p class="message message-info">
@@ -93,6 +108,15 @@
                             else
                             {
                                 @field.Value
+                            }
+                            @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
+                            {
+                                <ul class="field-problems" role="list">
+                                    @foreach (var problem in nameProblems)
+                                    {
+                                        <li>@problem</li>
+                                    }
+                                </ul>
                             }
                         </dd>
                     }

@@ -72,6 +72,7 @@
 @code {
     private OpenedTaskData? _shownSet;
     private IReadOnlyList<DiagnosticEntry>? _rowsFrom;
+    private int _rowsEdits;
     private IReadOnlyList<FieldRow> _rows = [];
     private bool _hasFields;
     private bool _hasBoundaries;
@@ -97,9 +98,10 @@
         }
 
         // The diagnostics say which areas are missing or cannot be read; validation replaces them.
-        if (!ReferenceEquals(_rowsFrom, Set.Diagnostics))
+        // A changed name is shown too, also when the validation after it failed.
+        if (!ReferenceEquals(_rowsFrom, Set.Diagnostics) || _rowsEdits != Set.EditCount)
         {
-            _rowsFrom = Set.Diagnostics;
+            (_rowsFrom, _rowsEdits) = (Set.Diagnostics, Set.EditCount);
             _rows = TaskOverview.Fields(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
             _hasFields = _rows.Any(r => r.Field is not null);
             _hasBoundaries = _rows.Any(r => r.BoundaryArea is not null);
@@ -108,7 +110,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected];
 
     private RenderFragment Link(Named? value) => value switch
     {

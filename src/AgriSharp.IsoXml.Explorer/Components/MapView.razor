@@ -237,7 +237,7 @@
     private TimeLogTrack? _announced;
 
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Selected, Names, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
@@ -351,8 +351,9 @@
             }
             else if (changes.Fields)
             {
-                // A new revision, e.g. after a conversion: its partfields, shown in full.
-                await _map.InvokeVoidAsync("setData", Set.Fields.GeoJson, Bounds(bounds));
+                // A new revision, e.g. after a conversion: its partfields, shown in full. The same set's partfields read
+                // again after a rename: the view stays.
+                await _map.InvokeVoidAsync("setData", Set.Fields.GeoJson, changes.KeepView ? null : Bounds(bounds));
             }
 
             if (changes.Mark)

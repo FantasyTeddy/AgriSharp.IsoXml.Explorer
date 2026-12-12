@@ -107,7 +107,8 @@ public static class ModelTree
     /// <summary>How the page names an element that has no name and no ID, e.g. "Task without a name".</summary>
     public static string Unnamed(string kind) => $"{kind} without a name";
 
-    private static string Kind(IsoElement element) => element switch
+    /// <summary>What kind of element it is, as the page calls it, e.g. "Partfield"; "Element" for kinds the tree does not show.</summary>
+    public static string Kind(IsoElement element) => element switch
     {
         IsoCustomer => "Customer",
         IsoFarm => "Farm",

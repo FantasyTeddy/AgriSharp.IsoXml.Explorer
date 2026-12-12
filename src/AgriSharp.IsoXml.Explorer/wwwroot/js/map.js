@@ -328,11 +328,14 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     };
 
     return {
-        // A new revision of the set: its partfields, shown in full.
+        // The partfields: of a new revision, shown in full (`newBounds`); of the same set read again, e.g. after a
+        // rename, with the view kept (`newBounds` null).
         setData(json, newBounds) {
             data = JSON.parse(json);
             map.getSource('fields')?.setData(data);
-            map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 });
+            if (newBounds) {
+                map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 });
+            }
         },
         // Marks the chosen partfield, or none. If `reveal`, also moves the map to it when it is not fully in view.
         select(address, reveal) {

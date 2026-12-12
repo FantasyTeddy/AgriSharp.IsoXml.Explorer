@@ -88,6 +88,10 @@
     [Parameter]
     public IDdiDictionary? Names { get; set; }
 
+    /// <summary>How often the set's names were changed: the panel names the TimeLog's task as it is named now.</summary>
+    [Parameter]
+    public int EditCount { get; set; }
+
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_limitFor, Track))
@@ -106,7 +110,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Track, Names];
+    protected override object?[] Shows() => [Track, Names, EditCount];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
