@@ -78,6 +78,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async Task Names_DDIs_from_a_loaded_export_kept_until_it_is_forgotten()
     {
         var export = new FilePayload { Name = "export.txt", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(MadeUpExport.Text) };
+        // The page has rendered the notice.
+        await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("No DDI export loaded");
         await _page.Locator(".ddi-notice input[type=file]").SetInputFilesAsync(export);
         await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("Names from export.txt: 4 DDIs, version 2099010101, kept in this browser.");
 

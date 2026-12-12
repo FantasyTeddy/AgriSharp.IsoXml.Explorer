@@ -224,6 +224,40 @@ public class DdiNamesTests
         Assert.False(names.Busy);
     }
 
+    [Fact]
+    public async Task Loads_a_file_chosen_while_the_kept_export_is_looked_up()
+    {
+        var store = new MemoryStore { Reading = new TaskCompletionSource() };
+        await store.WriteAsync(new StoredExport("kept.txt", Encoding.UTF8.GetBytes(MadeUpExport.Text)));
+        var names = new DdiNames(store);
+        var restoring = names.RestoreAsync();
+        Assert.True(names.Busy);
+
+        var loading = names.LoadAsync("export.txt", null, Open(MadeUpExport.Text));
+        store.Reading.SetResult();
+        await restoring;
+        await loading;
+
+        // The file chosen follows the kept one, and takes its place.
+        Assert.Equal(("export.txt", 4, true, null), (names.FileName, names.Dictionary!.Entries.Count, names.Kept, names.Failure));
+        Assert.Equal("export.txt", store.Stored!.FileName);
+    }
+
+    [Fact]
+    public async Task Loads_a_file_after_the_kept_export_failed_unexpectedly()
+    {
+        var store = new MemoryStore { Reading = new TaskCompletionSource() };
+        var names = new DdiNames(store);
+        var restoring = names.RestoreAsync();
+        var loading = names.LoadAsync("export.txt", null, Open(MadeUpExport.Text));
+        store.Reading.SetException(new InvalidOperationException("Made-up failure."));
+        await restoring;
+        await loading;
+
+        Assert.Equal(("export.txt", null), (names.FileName, names.Failure));
+        await names.RestoreAsync();
+    }
+
     private static Func<Stream> Open(string text) => () => new MemoryStream(Encoding.UTF8.GetBytes(text));
 
     private sealed class MemoryStore : IExportStore
@@ -234,7 +268,18 @@ public class DdiNamesTests
 
         public bool DeletesWhenBroken { get; set; }
 
-        public Task<StoredExport?> ReadAsync() => Broken ? throw new ExportStoreException("Switched off.") : Task.FromResult(Stored);
+        // Holds a read back until it is set, as a slow browser storage would.
+        public TaskCompletionSource? Reading { get; init; }
+
+        public async Task<StoredExport?> ReadAsync()
+        {
+            if (Reading is not null)
+            {
+                await Reading.Task;
+            }
+
+            return Broken ? throw new ExportStoreException("Switched off.") : Stored;
+        }
 
         public Task WriteAsync(StoredExport stored)
         {

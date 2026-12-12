@@ -39,6 +39,7 @@ public sealed class DdiNames(IExportStore store)
     public const long LargestExport = 16 * 1_048_576;
 
     private bool _restored;
+    private Task _restoring = Task.CompletedTask;
 
     /// <summary>Raised when the dictionary, its state or a failure changes.</summary>
     public event Action? Changed;
@@ -65,14 +66,19 @@ public sealed class DdiNames(IExportStore store)
     public string? Failure { get; private set; }
 
     /// <summary>Reads the export kept in this browser, if any; only once.</summary>
-    public async Task RestoreAsync()
+    public Task RestoreAsync()
     {
-        if (_restored)
+        if (!_restored)
         {
-            return;
+            _restored = true;
+            _restoring = RestoreKeptAsync();
         }
 
-        _restored = true;
+        return _restoring;
+    }
+
+    private async Task RestoreKeptAsync()
+    {
         Set(busy: true);
         try
         {
@@ -92,6 +98,11 @@ public sealed class DdiNames(IExportStore store)
             Kept = true;
             Failure = $"The DDI export kept in this browser could not be read. {ex.Message}";
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // E.g. running out of memory while reading it. A load waits for the lookup: it must not fail with it.
+            Failure = $"The DDI export kept in this browser could not be read. {ErrorText.For(ex)}";
+        }
         finally
         {
             Set(busy: false);
@@ -105,6 +116,12 @@ public sealed class DdiNames(IExportStore store)
     public async Task LoadAsync(string fileName, long? length, Func<Stream> open)
     {
         ArgumentNullException.ThrowIfNull(open);
+
+        // A file chosen while the kept export is looked up, e.g. at once after the page opened, follows it. The lookup
+        // was started by this object on the same (the page's) context.
+#pragma warning disable VSTHRD003
+        await _restoring.ConfigureAwait(true);
+#pragma warning restore VSTHRD003
         if (Busy)
         {
             return;
