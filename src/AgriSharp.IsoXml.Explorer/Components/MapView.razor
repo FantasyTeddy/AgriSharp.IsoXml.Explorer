@@ -1,3 +1,4 @@
+@using AgriSharp.IsoXml.Geometry
 @using AgriSharp.IsoXml.Model
 @inherits PanelBase
 @implements IAsyncDisposable
@@ -416,11 +417,11 @@
         }
     }
 
-    /// <summary>A cell of the grid was clicked on the map.</summary>
+    /// <summary>The map was clicked at a position while a grid is shown.</summary>
     [JSInvokable]
-    public void Inspect(int row, int column)
+    public void Inspect(double latitude, double longitude)
     {
-        if (_state.Inspect(row, column))
+        if (_state.Inspect(new GeoPosition(latitude, longitude)))
         {
             StateHasChanged();
         }

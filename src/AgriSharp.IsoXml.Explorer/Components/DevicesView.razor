@@ -147,7 +147,7 @@
     {
         if (!_trees.TryGetValue(device, out var tree))
         {
-            tree = DeviceOverview.Tree(device, Set.Diagnostics.Select(d => d.Diagnostic), Names);
+            tree = DeviceOverview.Tree(device, Set.Diagnostics, Names);
             _trees[device] = tree;
         }
 
@@ -168,6 +168,12 @@
                         <DiagnosticItem Entry="entry" OnShow="OnShow" />
                     }
                 </ol>
+            </div>
+        }
+        else if (tree.Unfollowed > 0)
+        {
+            <div class="device-broken">
+                <p>@Plural(tree.Unfollowed, "link", "links") within the device cannot be followed; validating the set lists them. The tree leaves them out: an element whose parent cannot be found, or whose parents form a cycle, is shown at the top level.</p>
             </div>
         }
 

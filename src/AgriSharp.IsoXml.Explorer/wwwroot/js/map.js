@@ -135,7 +135,7 @@ function bboxOf(geometry) {
 const kinds = ['field', 'area', 'line', 'guidance', 'point'];
 
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
-// a partfield is clicked, Inspect(row, column) when a cell of the grid is clicked, and BasemapFailed() when the
+// a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, and BasemapFailed() when the
 // background cannot be loaded. `container.dataset.drawn` is 'true'
 // once the partfields are drawn on the current background, and `container.dataset.selected` names the marked
 // partfield, `container.dataset.grid` the rows and columns of the grid shown ('' for none), `container.dataset.track`
@@ -280,14 +280,10 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     // A click chooses the partfield under it: a point or line near the click first, then the area it lies in. On a
     // cell of the grid, it also shows what the cell holds.
     map.on('click', (event) => {
+        // The page asks the library which cell the position lies in, so that a click on a cell edge picks the cell the
+        // library would.
         if (grid) {
-            const [west, south, east, north] = grid.bounds;
-            const { lng, lat } = event.lngLat;
-            if (lng >= west && lng < east && lat >= south && lat < north) {
-                const row = Math.min(grid.rows - 1, Math.floor((lat - south) / (north - south) * grid.rows));
-                const column = Math.min(grid.columns - 1, Math.floor((lng - west) / (east - west) * grid.columns));
-                tell('Inspect', row, column);
-            }
+            tell('Inspect', event.lngLat.lat, event.lngLat.lng);
         }
 
         const near = [[event.point.x - 4, event.point.y - 4], [event.point.x + 4, event.point.y + 4]];

@@ -1,4 +1,5 @@
 using AgriSharp.IsoXml.DataDictionary;
+using AgriSharp.IsoXml.Geometry;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
@@ -297,15 +298,15 @@ public sealed class MapState
         }
     }
 
-    /// <summary>A cell of the grid was clicked; returns whether there is something new to show.</summary>
-    public bool Inspect(int row, int column)
+    /// <summary>The map was clicked at a position; returns whether a cell of the grid shown lies there.</summary>
+    public bool Inspect(GeoPosition position)
     {
-        if (GridMap is not { } grid || row < 0 || row >= grid.Rows || column < 0 || column >= grid.Columns)
+        if (GridMap?.CellAt(position) is not { } cell)
         {
             return false;
         }
 
-        ClickedCell = (row, column);
+        ClickedCell = cell;
         return true;
     }
 

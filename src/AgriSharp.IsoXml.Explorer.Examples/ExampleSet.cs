@@ -450,13 +450,9 @@ public static class ExampleSet
     }
 
     // The rate the zone of the grid cell under a position states, or that of the task's default zone outside the grid.
-    // Cells are counted from the grid's south-west corner (grids.md, "Where a grid lies").
     private static int RateAt(ZoneGridCells zones, IsoTask task, GeoPosition position)
     {
-        var grid = zones.Grid;
-        var row = (int)Math.Floor((position.Latitude - grid.MinimumNorthPosition) / grid.CellNorthSize);
-        var column = (int)Math.Floor((position.Longitude - grid.MinimumEastPosition) / grid.CellEastSize);
-        var zone = row >= 0 && row < zones.Rows && column >= 0 && column < zones.Columns
+        var zone = zones.TryGetCell(position, out var row, out var column)
             ? zones.GetZone(row, column)
             : task.TreatmentZones.Single(z => z.Code == task.DefaultTreatmentZoneCode);
         return zone!.ProcessDataVariables[0].Value;

@@ -92,17 +92,21 @@ public class DeviceOverviewTests
     }
 
     [Fact]
-    public void Lists_a_broken_link_and_shows_its_element_at_the_top_level()
+    public async Task Lists_a_broken_link_and_shows_its_element_at_the_top_level()
     {
         var device = Device();
         device.Elements.Add(new IsoDeviceElement { Id = new IsoId("DET", 2), ObjectId = 2, Type = IsoDeviceElementType.Section, Designator = "Lost", Number = 1, ParentObjectId = 99 });
+        var other = Device();
+        other.Id = new IsoId("DVC", 2);
+        other.Elements[0].Id = new IsoId("DET", 3);
+        other.Elements[0].ParentObjectId = 98;
 
-        var tree = DeviceOverview.Tree(device);
+        var tree = DeviceOverview.Tree(device, await ValidateAsync(device, other));
 
         Assert.Equal([(0, "Main"), (0, "Lost")], tree.Lines.Select(l => (l.Depth, l.Title)));
         var broken = Assert.Single(tree.BrokenLinks);
         Assert.Equal(IsoXmlDiagnostics.UnresolvedObjectId, broken.Diagnostic.Descriptor);
-        Assert.Equal(DiagnosticOrigin.DeviceTree, broken.Origin);
+        Assert.Same(device.Elements[1], broken.Diagnostic.Element);
     }
 
     [Fact]
@@ -117,7 +121,7 @@ public class DeviceOverviewTests
             + "</DVC></ISO11783_TaskData>"));
         var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: Token);
 
-        var line = DeviceOverview.Tree(loaded.TaskDataSet.TaskData.Devices[0], loaded.Diagnostics).Lines[0];
+        var line = DeviceOverview.Tree(loaded.TaskDataSet.TaskData.Devices[0], [.. loaded.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Loading))]).Lines[0];
 
         Assert.Equal(["Made-up data: DDI cannot be read: 'zz12' as written, no unit stated"], line.ProcessData);
         Assert.Equal(["Made-up property: DDI missing = value cannot be read: 'six' as written"], line.Properties);
@@ -137,17 +141,40 @@ public class DeviceOverviewTests
     }
 
     [Fact]
-    public void Says_when_a_named_value_presentation_cannot_be_found()
+    public async Task Lists_a_broken_link_loading_reports_and_counts_one_not_yet_validated()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(Root
+            + "<DVC A=\"DVC1\" B=\"Made-up device\" D=\"A00084000E2A9B12\" F=\"31303030303030\" G=\"FF656E00000000\">"
+            + "<DET A=\"DET1\" B=\"1\" C=\"1\" D=\"Main\" E=\"0\" F=\"0\"/>"
+            + "<DET A=\"DET2\" B=\"2\" C=\"3\" D=\"Lost\" E=\"1\" F=\"99\"/>"
+            + "</DVC></ISO11783_TaskData>"));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: Token);
+        var device = loaded.TaskDataSet.TaskData.Devices[0];
+
+        var tree = DeviceOverview.Tree(device, [.. loaded.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Loading))]);
+        var broken = Assert.Single(tree.BrokenLinks);
+        Assert.Equal(IsoXmlDiagnostics.UnresolvedObjectId, broken.Diagnostic.Descriptor);
+        Assert.Equal(1, tree.Unfollowed);
+
+        // As a converted revision before its validation: nothing listed, still counted.
+        var unvalidated = DeviceOverview.Tree(device, []);
+        Assert.Empty(unvalidated.BrokenLinks);
+        Assert.Equal(1, unvalidated.Unfollowed);
+    }
+
+    [Fact]
+    public async Task Says_when_a_named_value_presentation_cannot_be_found()
     {
         var device = Device();
         device.Elements[0].ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = 10 });
         device.ProcessData.Add(new IsoDeviceProcessData { ObjectId = 10, Ddi = new IsoDdi(0xFF00), Designator = "Made-up data", ValuePresentationObjectId = 99 });
 
-        var tree = DeviceOverview.Tree(device);
+        var tree = DeviceOverview.Tree(device, await ValidateAsync(device));
 
         Assert.Equal(["Made-up data: DDI 65280 (hex FF00), its value presentation cannot be found"], tree.Lines[0].ProcessData);
-        Assert.Single(tree.BrokenLinks);
-        Assert.DoesNotContain("DVC", tree.BrokenLinks[0].LocationText, StringComparison.Ordinal);
+        var broken = Assert.Single(tree.BrokenLinks);
+        Assert.Contains("DVC[0]/DPD[0]", broken.LocationText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,6 +191,19 @@ public class DeviceOverviewTests
         Assert.Equal(20_000, lines.Count);
         Assert.Equal(19_999, lines[^1].Depth);
         Assert.Equal("Element without a name", lines[^1].Title);
+    }
+
+    // What validating a set of the devices reports, as the app lists it.
+    private static async Task<IReadOnlyList<DiagnosticEntry>> ValidateAsync(params IsoDevice[] devices)
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        foreach (var device in devices)
+        {
+            set.TaskData.Devices.Add(device);
+        }
+
+        var result = await set.ValidateAsync(cancellationToken: Token);
+        return [.. result.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Validation))];
     }
 
     // A device with one top-level element, object ID 1.

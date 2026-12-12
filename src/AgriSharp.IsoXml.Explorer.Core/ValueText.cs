@@ -49,9 +49,7 @@ public sealed class ValueScale
     public static ValueScale Of(IsoProcessDataVariable variable, IDdiDictionary? names)
     {
         ArgumentNullException.ThrowIfNull(variable);
-        return variable.ValuePresentation?.Target is { } presentation && presentation.GetDisplayValue(0) is not null
-            ? new ValueScale(ValueSource.Device, raw => presentation.GetDisplayValue(raw), presentation.NumberOfDecimals, presentation.UnitDesignator)
-            : OfDictionary(variable.Ddi, names, null);
+        return OfPresentation(variable.ValuePresentation?.Target) ?? OfDictionary(variable.Ddi, names, null);
     }
 
     /// <summary>
@@ -59,9 +57,14 @@ public sealed class ValueScale
     /// else the dictionary's for <paramref name="ddi"/>.
     /// </summary>
     public static ValueScale Of(IsoDeviceValuePresentation? presentation, IsoDdi? ddi, IDdiDictionary? names, IsoDevice? device = null) =>
+        OfPresentation(presentation) ?? (ddi is { } known ? OfDictionary(known, names, device) : Raw);
+
+    // A presentation the file gives, if it can present a value: one whose offset or scale is missing or unusable (e.g.
+    // a scale that is not positive) presents none.
+    private static ValueScale? OfPresentation(IIsoValuePresentation? presentation) =>
         presentation?.GetDisplayValue(0) is not null
             ? new ValueScale(ValueSource.Device, presentation.GetDisplayValue, presentation.NumberOfDecimals, presentation.UnitDesignator)
-            : ddi is { } known ? OfDictionary(known, names, device) : Raw;
+            : null;
 
     // The dictionary scales a raw value by the DDI's resolution, the same for every device. Shown with as many
     // decimals as the resolution has, e.g. 2 for 0.01.

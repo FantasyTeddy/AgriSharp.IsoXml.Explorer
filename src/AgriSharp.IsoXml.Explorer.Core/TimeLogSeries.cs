@@ -194,14 +194,13 @@ internal sealed class SeriesCollector
             return TimeLogSeries.Empty;
         }
 
-        var trees = set.TaskData.Devices.Select(d => d.GetElementTree()).ToList();
         var values = new List<LoggedValue>();
         var notLogged = 0;
         for (var d = 0; d < _definitions.Count; d++)
         {
             if (_has[d] is { } has)
             {
-                values.Add(Series(_definitions[d], trees, has, _least[d]!, _most[d]!, _last[d]!));
+                values.Add(Series(_definitions[d], set.TaskData, has, _least[d]!, _most[d]!, _last[d]!));
             }
             else
             {
@@ -252,7 +251,7 @@ internal sealed class SeriesCollector
         _used = (_used + 1) / 2;
     }
 
-    private LoggedValue Series(TimeLogValueDefinition definition, List<DeviceElementTree> trees, bool[] has, int[] least, int[] most, int[] last)
+    private LoggedValue Series(TimeLogValueDefinition definition, IsoTaskData taskData, bool[] has, int[] least, int[] most, int[] last)
     {
         var raw = new double?[_used * 2];
         double? carried = null;
@@ -273,25 +272,9 @@ internal sealed class SeriesCollector
             }
         }
 
-        // The element the value names is found in the tree of the device that has it; the value's process data with
-        // that DDI gives its name and value presentation. Without process data, a property with the DDI (isoxml-go,
-        // following IO-Tool).
-        DeviceElementTree? tree = null;
-        DeviceElementNode? element = null;
-        if (definition.Pgn is null && definition.Ddi is not null && definition.DeviceElementId is { } id)
-        {
-            foreach (var candidate in trees)
-            {
-                if (candidate.FindElement(id) is { } found)
-                {
-                    (tree, element) = (candidate, found);
-                    break;
-                }
-            }
-        }
-
-        var data = definition.Ddi is { } ddi ? element?.FindProcessData(ddi) : null;
-        var presentation = data?.ValuePresentation ?? (data is null && definition.Ddi is { } propertyDdi ? element?.FindProperty(propertyDdi)?.ValuePresentation : null);
-        return new LoggedValue(definition, tree?.Device, element, data, presentation, raw, lowest!.Value, highest!.Value);
+        // The element the value names, and its process data with the value's DDI (else a property with it), which give
+        // its name and value presentation. None for a value of a PGN.
+        var source = taskData.FindLoggedSource(definition);
+        return new LoggedValue(definition, source?.Tree.Device, source?.Element, source?.ProcessData, source?.ValuePresentation, raw, lowest!.Value, highest!.Value);
     }
 }

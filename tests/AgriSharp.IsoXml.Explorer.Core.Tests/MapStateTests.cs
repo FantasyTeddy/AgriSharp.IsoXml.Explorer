@@ -1,4 +1,5 @@
 using AgriSharp.IsoXml.Explorer.Examples;
+using AgriSharp.IsoXml.Geometry;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
@@ -144,10 +145,16 @@ public class MapStateTests
         state.Show(opened, Task(opened, "Spring fertilizing"));
         await state.ReadGridAsync();
 
-        Assert.False(state.Inspect(-1, 0));
-        Assert.False(state.Inspect(0, state.GridMap!.Columns));
-        Assert.True(state.Inspect(0, 0));
+        // A cell holds its south and west edge; the grid's east edge belongs to its last column.
+        var bounds = state.GridMap!.Bounds;
+        Assert.False(state.Inspect(new GeoPosition(bounds.South - 0.0001, bounds.West)));
+        Assert.False(state.Inspect(new GeoPosition(bounds.North + 0.0001, bounds.West)));
+        Assert.False(state.Inspect(new GeoPosition(bounds.South, bounds.East + 0.0001)));
+        Assert.Null(state.ClickedCell);
+        Assert.True(state.Inspect(new GeoPosition(bounds.South, bounds.West)));
         Assert.StartsWith("Row 1, column 1", state.CellText(null), StringComparison.Ordinal);
+        Assert.True(state.Inspect(new GeoPosition(bounds.South, bounds.East)));
+        Assert.Equal((0, state.GridMap.Columns - 1), state.ClickedCell);
 
         var changes = state.Changes();
         state.SendingGrid(changes);

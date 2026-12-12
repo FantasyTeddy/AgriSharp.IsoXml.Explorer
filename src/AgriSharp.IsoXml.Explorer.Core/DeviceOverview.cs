@@ -46,8 +46,12 @@ public sealed record DeviceElementLine(
 
 /// <summary>The element tree of a device as lines to read, with the links the tree could not follow.</summary>
 /// <param name="Lines">The elements depth first: each followed by its children, in the device's order.</param>
-/// <param name="BrokenLinks">The links within the device that could not be followed.</param>
-public sealed record DeviceTreeView(IReadOnlyList<DeviceElementLine> Lines, IReadOnlyList<DiagnosticEntry> BrokenLinks);
+/// <param name="BrokenLinks">The diagnostics shown for the links within the device that cannot be followed.</param>
+/// <param name="Unfollowed">
+/// How many links within the device the tree cannot follow, listed or not: a converted revision lists them only once it
+/// is validated.
+/// </param>
+public sealed record DeviceTreeView(IReadOnlyList<DeviceElementLine> Lines, IReadOnlyList<DiagnosticEntry> BrokenLinks, int Unfollowed);
 
 /// <summary>The devices of a set, described for reading rather than as elements.</summary>
 public static class DeviceOverview
@@ -103,13 +107,15 @@ public static class DeviceOverview
     /// <param name="device">The device.</param>
     /// <param name="diagnostics">
     /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
-    /// default the model holds.
+    /// default the model holds, and the links within the device they report as broken are listed with the tree. Without
+    /// them, no link is listed.
     /// </param>
     /// <param name="names">The data dictionary the user loaded, if any: DDI names, and units where the device states none.</param>
-    public static DeviceTreeView Tree(IsoDevice device, IEnumerable<Diagnostic>? diagnostics = null, IDdiDictionary? names = null)
+    public static DeviceTreeView Tree(IsoDevice device, IReadOnlyList<DiagnosticEntry>? diagnostics = null, IDdiDictionary? names = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        var marks = new Context(ValueMarks.From(diagnostics), names, device);
+        diagnostics ??= [];
+        var marks = new Context(ValueMarks.From(diagnostics.Select(d => d.Diagnostic)), names, device);
         var tree = device.GetElementTree();
         var lines = new List<DeviceElementLine>(tree.Elements.Count);
 
@@ -130,7 +136,32 @@ public static class DeviceOverview
             }
         }
 
-        return new DeviceTreeView(lines, [.. tree.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.DeviceTree))]);
+        // Loading and validation report the links the tree cannot follow, located in the device's file.
+        return new DeviceTreeView(
+            lines,
+            [.. diagnostics.Where(d => BrokenLinks.Contains(d.Diagnostic.Descriptor) && Within(d.Diagnostic.Element, device))],
+            tree.Diagnostics.Count);
+    }
+
+    private static readonly HashSet<DiagnosticDescriptor> BrokenLinks =
+    [
+        IsoXmlDiagnostics.UnresolvedObjectId,
+        IsoXmlDiagnostics.ObjectTypeMismatch,
+        IsoXmlDiagnostics.DuplicateObjectId,
+        IsoXmlDiagnostics.DeviceElementCycle,
+    ];
+
+    private static bool Within(IsoElement? element, IsoDevice device)
+    {
+        for (var current = element; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, device))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // What every line of a tree is described with.

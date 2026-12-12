@@ -1,5 +1,6 @@
 using System.Globalization;
 using AgriSharp.IsoXml.DataDictionary;
+using AgriSharp.IsoXml.Geometry;
 using AgriSharp.IsoXml.Grids;
 using AgriSharp.IsoXml.Model;
 
@@ -171,6 +172,10 @@ public sealed class GridMap
             _ => throw new NotSupportedException($"Grids of type {grid.Type} are not supported."),
         };
     }
+
+    /// <summary>The cell a position lies in, as the library places it, or <see langword="null"/> outside the grid.</summary>
+    public (int Row, int Column)? CellAt(GeoPosition position) =>
+        _cells.TryGetCell(position, out var row, out var column) ? (row, column) : null;
 
     /// <summary>What a cell holds, e.g. "Row 3, column 5: Zone 2 Low, DDI 1 (hex 0001) = 15000".</summary>
     /// <param name="row">The row, from 0 in the south.</param>
