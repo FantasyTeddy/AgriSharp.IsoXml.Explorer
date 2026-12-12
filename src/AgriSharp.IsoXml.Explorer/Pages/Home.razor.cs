@@ -2,35 +2,41 @@ using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 namespace AgriSharp.IsoXml.Explorer.Pages;
 
 public sealed partial class Home : IDisposable
 {
+    private static readonly WorkspaceView[] Views = Enum.GetValues<WorkspaceView>();
+
     private ElementReference _setHeading;
+    private readonly ElementReference[] _tabs = new ElementReference[Views.Length];
     private ModelView? _model;
     private MapView? _mapView;
+    private SettingsDialog? _settings;
+    private HelpDialog? _help;
     private IJSObjectReference? _page;
 
-    // The element the address bar names. Blazor does not report a change of only the fragment back to
-    // NavigationManager.Uri, so the page keeps track of what it wrote itself.
-    private ElementAddress? _inAddressBar;
+    // The view the user chose, or none for the one the set opens on.
+    private WorkspaceView? _view;
+
+    // What to focus once the view chosen is shown: a tab, after the arrow keys, or a heading in the view.
+    private ElementReference? _focusTab;
+    private string? _focusHeading;
+
+    // What the address bar names. Blazor does not report a change of only the fragment back to NavigationManager.Uri,
+    // so the page keeps track of what it wrote itself.
+    private PageAddress _inAddressBar = new(null, null);
     private bool _replaceAddress;
 
     // The files of the set shown: the same for its revisions, new for each file or folder opened.
     private SourceListing? _shownSource;
 
-    private const string Map = "map-heading";
-    private const string Tasks = "tasks-heading";
-    private const string Fields = "fields-heading";
-    private const string Devices = "devices-heading";
-    private const string TimeLog = "timelog-heading";
     private const string Diagnostics = "diagnostics-heading";
-    private const string Details = "model-heading";
     private const string Conversion = "conversion-heading";
     private const string Changes = "changes-heading";
-    private const string DdiHeading = "ddi-heading";
 
     // The track read for the map, whose values the TimeLog panel charts.
     private ShownTrack? _track;
@@ -87,6 +93,85 @@ public sealed partial class Home : IDisposable
             _wasOpen = true;
             await _setHeading.FocusAsync();
         }
+
+        if (_focusTab is { } tab)
+        {
+            _focusTab = null;
+            await tab.FocusAsync();
+        }
+        else if (_focusHeading is { } heading)
+        {
+            _focusHeading = null;
+            await FocusAsync(heading);
+        }
+    }
+
+    private WorkspaceView ShownView(OpenedTaskData set) => _view ?? PageAddress.OpensOn(set);
+
+    private static string Label(WorkspaceView view) => view.ToString();
+
+    // The number of problems, in the colour of the worst, and of the changes; none where there are none.
+    private static (string Text, string Class)? Badge(OpenedTaskData set, WorkspaceView view)
+    {
+        if (view == WorkspaceView.Problems && set.Diagnostics.Count > 0)
+        {
+            var (errors, warnings, _) = DiagnosticList.Count(set.Diagnostics);
+            return (Number(set.Diagnostics.Count), errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral");
+        }
+
+        var changes = set.Changes.Count + (set.Conversion is null ? 0 : 1);
+        return view == WorkspaceView.Changes && changes > 0 ? (Number(changes), "badge-neutral") : null;
+    }
+
+    private static string Number(int count) => count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string StatusIcon(OpenedTaskData set) => DiagnosticList.Count(set.Diagnostics) switch
+    {
+        { Errors: > 0 } => "error",
+        { Warnings: > 0 } => "warning",
+        _ => "check",
+    };
+
+    private void ChooseView(WorkspaceView view)
+    {
+        _view = view;
+        WriteAddress(replace: true);
+    }
+
+    // Left and right move to the previous and next tab, Home and End to the first and last, and show its view.
+    private void OnTabKey(KeyboardEventArgs e)
+    {
+        if (Session.Current is not { } current)
+        {
+            return;
+        }
+
+        var index = (int)ShownView(current);
+        int? next = e.Key switch
+        {
+            "ArrowRight" => (index + 1) % Views.Length,
+            "ArrowLeft" => (index + Views.Length - 1) % Views.Length,
+            "Home" => 0,
+            "End" => Views.Length - 1,
+            _ => null,
+        };
+        if (next is { } chosen)
+        {
+            ChooseView(Views[chosen]);
+            _focusTab = _tabs[chosen];
+        }
+    }
+
+    // The address bar names the view and the element chosen. A new element adds a step to go back to; another view
+    // replaces the step, so that going through the tabs with the arrow keys does not fill the history.
+    private void WriteAddress(bool replace)
+    {
+        var address = new PageAddress(_view, Selection.Address);
+        if (address != _inAddressBar)
+        {
+            _inAddressBar = address;
+            Navigation.NavigateTo(address.ApplyTo(Navigation.Uri), new NavigationOptions { ReplaceHistoryEntry = replace });
+        }
     }
 
     private static string Report(OpenedTaskData set) =>
@@ -108,35 +193,29 @@ public sealed partial class Home : IDisposable
         }
     }
 
-    // The address bar names the chosen element, so that back and forward step through choices. A choice made by going
-    // back or forward is already there.
+    // Back and forward step through the choices. A choice made by going back or forward is already in the address.
     private void OnSelectionChanged()
     {
-        if (Selection.Address != _inAddressBar)
-        {
-            _inAddressBar = Selection.Address;
-            Navigation.NavigateTo(
-                ElementAddress.WithFragment(Navigation.Uri, _inAddressBar),
-                new NavigationOptions { ReplaceHistoryEntry = _replaceAddress });
-        }
-
+        WriteAddress(_replaceAddress);
         _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => FollowAddress(e.Location);
 
-    // Chooses what the address names, e.g. after going back. A name written differently, e.g. with %2F for /, is
+    // Shows what the address names, e.g. after going back. An address written differently, e.g. with %2F for /, is
     // written again as the page writes it, in place of the step rather than as a new one.
     private void FollowAddress(string uri)
     {
-        _inAddressBar = ElementAddress.FromUri(uri);
-        if (_inAddressBar is not null && ElementAddress.WithFragment(uri, _inAddressBar) is var written && written != uri)
+        _inAddressBar = PageAddress.FromUri(uri);
+        if (_inAddressBar != new PageAddress(null, null) && _inAddressBar.ApplyTo(uri) is var written && written != uri)
         {
             Navigation.NavigateTo(written, new NavigationOptions { ReplaceHistoryEntry = true });
         }
 
-        Selection.Select(_inAddressBar);
+        _view = _inAddressBar.View;
+        Selection.Select(_inAddressBar.Select);
         ForgetMissing();
+        _ = InvokeAsync(StateHasChanged);
     }
 
     // A set without the chosen element, e.g. after a conversion removed it or another file was opened: choose none,
@@ -173,7 +252,7 @@ public sealed partial class Home : IDisposable
         _ => null,
     };
 
-    // Shows what converting would change, in the Conversion panel, and continues there.
+    // Shows what converting would change, under Changes, and continues there.
     private async Task PreviewAsync(IsoVersion version)
     {
         // Like the other buttons, it waits for what is running.
@@ -185,7 +264,7 @@ public sealed partial class Home : IDisposable
         await Session.PreviewConversionAsync(version);
         if (Session.ShowsConversion)
         {
-            await GoToAsync(Conversion);
+            GoTo(WorkspaceView.Changes, Conversion);
         }
     }
 
@@ -211,17 +290,24 @@ public sealed partial class Home : IDisposable
             Examples.ExampleFiles.Name(withProblems),
             () => TaskDataOpener.OpenExampleAsync(withProblems));
 
-    // Moves the focus to a panel's heading, as following a link to it would.
-    private async Task GoToAsync(string headingId)
+    // Shows a view and moves the focus to a heading in it, once it is shown.
+    private void GoTo(WorkspaceView view, string headingId)
+    {
+        ChooseView(view);
+        _focusHeading = headingId;
+        StateHasChanged();
+    }
+
+    private async Task FocusAsync(string id)
     {
         try
         {
             _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
-            await _page.InvokeVoidAsync("focus", headingId);
+            await _page.InvokeVoidAsync("focus", id);
         }
         catch (JSException)
         {
-            // Without the script the link does nothing; the panels are still there to scroll to.
+            // Without the script the focus stays where it is; the view is shown all the same.
         }
     }
 
@@ -236,7 +322,10 @@ public sealed partial class Home : IDisposable
         {
             if (_shownSource is not null && !ReferenceEquals(_shownSource, current.Source))
             {
+                // It opens on the view that suits it best.
+                _view = null;
                 Forget();
+                WriteAddress(replace: true);
             }
 
             _shownSource = current.Source;

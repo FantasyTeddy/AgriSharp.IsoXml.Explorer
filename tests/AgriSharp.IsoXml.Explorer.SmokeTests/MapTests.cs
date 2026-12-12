@@ -53,7 +53,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     public async Task Says_where_the_background_comes_from_and_loads_it_only_for_the_map()
     {
         await Expect(_page.Locator(".basemap-notice")).ToContainTextAsync("loads its background from OpenFreeMap");
-        await Expect(_page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" })).Not.ToBeCheckedAsync();
+        await Expect(_page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToBeCheckedAsync();
         Assert.Empty(_basemapRequests);
 
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
@@ -72,7 +72,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var map = _page.Locator(".map");
         await Expect(_page.Locator(".map-panel .message-warning")).ToContainTextAsync("could not be loaded from OpenFreeMap");
 
-        await _page.Locator(".map-panel").GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.Locator(".map-panel").GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
 
         await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
@@ -81,19 +81,41 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         Assert.Equal(requests, _basemapRequests.Count);
         // Kept for the next visit.
         await _page.ReloadAsync();
-        await Expect(_page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" })).ToBeCheckedAsync();
+        await Expect(_page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Switching_off_in_the_settings_drops_the_background_and_the_map_follows()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".map-panel .message-warning")).ToContainTextAsync("could not be loaded from OpenFreeMap");
+
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Settings" }).ClickAsync();
+        var settings = _page.GetByRole(AriaRole.Dialog, new() { Name = "Settings" });
+        await Expect(settings).ToContainTextAsync("receives your IP address");
+        await settings.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.Keyboard.PressAsync("Escape");
+
+        await Expect(settings).Not.ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Settings" })).ToBeFocusedAsync();
+        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
+        await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
+        var requests = _basemapRequests.Count;
+        await ChooseNorthFieldOnTheMapAsync();
+        Assert.Equal(requests, _basemapRequests.Count);
         await NoErrorsAsync();
     }
 
     [Fact]
     public async Task Loads_nothing_from_OpenFreeMap_when_switched_off_on_the_start_page()
     {
-        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
 
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
 
         await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
-        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" })).ToBeCheckedAsync();
+        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
         await ChooseNorthFieldOnTheMapAsync();
         Assert.Empty(_basemapRequests);
         await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
@@ -101,9 +123,24 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Shows_the_partfields_when_the_map_was_made_in_a_hidden_view()
+    {
+        await _page.GotoAsync(site.Address + "#view=tasks");
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".tasks")).ToBeVisibleAsync();
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
+
+        await _page.GetByRole(AriaRole.Tab, new() { Name = "Map" }).ClickAsync();
+
+        await ChooseNorthFieldOnTheMapAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Marks_a_partfield_chosen_in_the_list_and_shows_both_areas()
     {
-        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
 
@@ -118,7 +155,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     [Fact]
     public async Task Shows_a_chosen_grid_with_its_legend_and_follows_the_chosen_task()
     {
-        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var map = _page.Locator(".map");
         var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Grid" });
@@ -133,7 +170,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await ChooseNorthFieldOnTheMapAsync();
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d"));
 
-        var topDressing = _page.Locator(".tasks").GetByRole(AriaRole.Button, new() { Name = "Top dressing" }).First;
+        var topDressing = _page.Locator(".element-list").GetByRole(AriaRole.Button, new() { Name = "TSK4 · Top dressing" });
         await topDressing.ClickAsync();
 
         await Expect(picker).ToHaveValueAsync("1");
@@ -155,7 +192,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     [Fact]
     public async Task Shows_the_track_of_a_TimeLog_and_follows_the_chosen_task()
     {
-        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var map = _page.Locator(".map");
         var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Track" });
@@ -180,7 +217,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
+        await _page.Locator(".element-list").GetByRole(AriaRole.Button, new() { Name = "TSK1 · Spring fertilizing" }).ClickAsync();
         await Expect(picker).ToHaveValueAsync("0");
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
         await NoErrorsAsync();
@@ -189,7 +226,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     [Fact]
     public async Task Forgets_the_chosen_partfield_when_another_file_is_opened()
     {
-        await _page.GetByRole(AriaRole.Checkbox, new() { Name = "Don't load background maps" }).CheckAsync();
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var zip = await _page.RunAndWaitForDownloadAsync(async () =>
         {
@@ -227,7 +264,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.Mouse.ClickAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * 0.4f));
 
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
-        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=PFD1$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("[#&]select=PFD1$"));
         await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated.");
     }
 

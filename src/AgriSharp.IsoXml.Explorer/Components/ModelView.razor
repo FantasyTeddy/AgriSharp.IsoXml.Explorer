@@ -1,175 +1,133 @@
 @inherits PanelBase
 
-<section class="panel model" aria-labelledby="model-heading">
-    <div class="panel-header">
-        <div>
-            <h2 id="model-heading" tabindex="-1">Element details</h2>
-            <p class="muted">
-                Every customer, farm, partfield, task, device, product and worker with its own values as the file states
-                them, under the library's names. Elements inside them, such as treatment zones, are counted. Choose one.
-            </p>
-        </div>
-    </div>
-
-    <div class="model-layout">
-        <nav class="model-list" aria-label="Elements by kind">
-            @foreach (var group in _groups)
+@* The values of the chosen element, as the file states them, under the library's names. *@
+<div class="model-details">
+    @if (_details is not { } details)
+    {
+        <p class="muted">Choose an element in the list to see its values.</p>
+    }
+    else
+    {
+        <h2 tabindex="-1" @ref="_detailsHeading">@details.Title</h2>
+        <p class="muted">
+            <span class="model-code">@details.Code</span>
+            in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")
+        </p>
+        @if (_names.Count > 0)
+        {
+            @if (_renaming)
             {
-                <h3 class="model-group">
-                    @group.Name <span class="model-code">@group.Code</span>
-                    <span class="model-count">@group.Elements.Count</span>
-                </h3>
-                @if (group.Elements.Count == 0)
-                {
-                    <p class="model-none">None</p>
-                }
-                else
-                {
-                    <ul>
-                        @foreach (var element in group.Elements.Take(Limit(group)))
-                        {
-                            <li>
-                                <button type="button" class="model-item" aria-current="@(ReferenceEquals(element, Target?.Element) ? "true" : null)"
-                                        @onclick="() => SelectAsync(element, focus: false)">
-                                    @ModelTree.Title(element)
-                                </button>
-                            </li>
-                        }
-                    </ul>
-                    <MoreButton Shown="Math.Min(Limit(group), group.Elements.Count)" Total="group.Elements.Count" What="@group.Name.ToLowerInvariant()" OnMore="() => More(group)" />
-                }
-            }
-        </nav>
-
-        <div class="model-details">
-            @if (_details is not { } details)
-            {
-                <p class="muted">Choose an element to see its values.</p>
+                <RenameForm Element="Target!.Element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
             }
             else
             {
-                <h3 tabindex="-1" @ref="_detailsHeading">@details.Title</h3>
-                <p class="muted">
-                    <span class="model-code">@details.Code</span>
-                    in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")
-                </p>
-                @if (_names.Count > 0)
-                {
-                    @if (_renaming)
+                <div class="button-row">
+                    <button type="button" class="button" @ref="_renameButton" @onclick="() => _renaming = true"
+                            aria-describedby="rename-hint">Rename</button>
+                </div>
+                <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
+            }
+        }
+        @if (Target is { Within: { } within, WithinText: { } withinText })
+        {
+            <p class="message message-info">
+                The element chosen is inside this one: @withinText (path <code>@within</code>, counted from 0).
+                Elements inside are counted below, not shown.
+            </p>
+        }
+
+        <dl class="model-fields">
+            @foreach (var field in details.Fields)
+            {
+                <dt>@field.Name</dt>
+                <dd>
+                    @if (field.Target is { } target)
                     {
-                        <RenameForm Element="Target!.Element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
+                        <button type="button" class="link-button" @onclick="() => SelectAsync(target)">
+                            @ModelTree.Title(target)
+                        </button>
+                    }
+                    else if (field.Problem == ValueProblem.Unreadable)
+                    {
+                        @if (field.Value.Length == 0)
+                        {
+                            <span class="value-problem">(empty)</span>
+                            <span class="muted"> (cannot be read)</span>
+                        }
+                        else
+                        {
+                            <span class="value-problem">@field.Value</span>
+                            <span class="muted"> (as written; cannot be read)</span>
+                        }
+                    }
+                    else if (field.Problem == ValueProblem.Missing)
+                    {
+                        <span class="value-problem">@field.Value</span>
+                        <span class="muted"> (required)</span>
                     }
                     else
                     {
-                        <div class="button-row">
-                            <button type="button" class="button" @ref="_renameButton" @onclick="() => _renaming = true"
-                                    aria-describedby="rename-hint">Rename</button>
-                        </div>
-                        <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
+                        @field.Value
                     }
-                }
-                @if (Target is { Within: { } within, WithinText: { } withinText })
-                {
-                    <p class="message message-info">
-                        The element chosen is inside this one: @withinText (path <code>@within</code>, counted from 0).
-                        Elements inside are counted below, not shown.
-                    </p>
-                }
-
-                <dl class="model-fields">
-                    @foreach (var field in details.Fields)
+                    @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
                     {
-                        <dt>@field.Name</dt>
-                        <dd>
-                            @if (field.Target is { } target)
+                        <ul class="field-problems" role="list">
+                            @foreach (var problem in nameProblems)
                             {
-                                <button type="button" class="link-button" @onclick="() => SelectAsync(target, focus: true)">
-                                    @ModelTree.Title(target)
-                                </button>
+                                <li>@problem</li>
                             }
-                            else if (field.Problem == ValueProblem.Unreadable)
-                            {
-                                @if (field.Value.Length == 0)
-                                {
-                                    <span class="value-problem">(empty)</span>
-                                    <span class="muted"> (cannot be read)</span>
-                                }
-                                else
-                                {
-                                    <span class="value-problem">@field.Value</span>
-                                    <span class="muted"> (as written; cannot be read)</span>
-                                }
-                            }
-                            else if (field.Problem == ValueProblem.Missing)
-                            {
-                                <span class="value-problem">@field.Value</span>
-                                <span class="muted"> (required)</span>
-                            }
-                            else
-                            {
-                                @field.Value
-                            }
-                            @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
-                            {
-                                <ul class="field-problems" role="list">
-                                    @foreach (var problem in nameProblems)
-                                    {
-                                        <li>@problem</li>
-                                    }
-                                </ul>
-                            }
-                        </dd>
+                        </ul>
+                    }
+                </dd>
+            }
+        </dl>
+
+        @if (details.ReferencedBy.Count > 0)
+        {
+            <h4>Referred to by</h4>
+            <ul class="model-references">
+                @foreach (var referrer in details.ReferencedBy)
+                {
+                    <li>
+                        <button type="button" class="link-button" @onclick="() => SelectAsync(referrer)">
+                            @ModelTree.Title(referrer)
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (details.Children.Count > 0)
+        {
+            <h4>Child elements</h4>
+            <dl class="model-fields">
+                @foreach (var children in details.Children)
+                {
+                    <dt>@children.Name <span class="model-code">@children.Code</span></dt>
+                    <dd>@children.Count</dd>
+                }
+            </dl>
+        }
+
+        @if (details.UnknownAttributes.Count > 0 || details.UnknownElements.Count > 0)
+        {
+            <h4>Not defined by the standard</h4>
+            <p class="hint">Kept as read, e.g. a manufacturer's own content.</p>
+            @if (details.UnknownAttributes.Count > 0)
+            {
+                <dl class="model-fields">
+                    @foreach (var unknown in details.UnknownAttributes)
+                    {
+                        <dt><code>@unknown.Key</code></dt>
+                        <dd>@unknown.Value</dd>
                     }
                 </dl>
-
-                @if (details.ReferencedBy.Count > 0)
-                {
-                    <h4>Referred to by</h4>
-                    <ul class="model-references">
-                        @foreach (var referrer in details.ReferencedBy)
-                        {
-                            <li>
-                                <button type="button" class="link-button" @onclick="() => SelectAsync(referrer, focus: true)">
-                                    @ModelTree.Title(referrer)
-                                </button>
-                            </li>
-                        }
-                    </ul>
-                }
-
-                @if (details.Children.Count > 0)
-                {
-                    <h4>Child elements</h4>
-                    <dl class="model-fields">
-                        @foreach (var children in details.Children)
-                        {
-                            <dt>@children.Name <span class="model-code">@children.Code</span></dt>
-                            <dd>@children.Count</dd>
-                        }
-                    </dl>
-                }
-
-                @if (details.UnknownAttributes.Count > 0 || details.UnknownElements.Count > 0)
-                {
-                    <h4>Not defined by the standard</h4>
-                    <p class="hint">Kept as read, e.g. a manufacturer's own content.</p>
-                    @if (details.UnknownAttributes.Count > 0)
-                    {
-                        <dl class="model-fields">
-                            @foreach (var unknown in details.UnknownAttributes)
-                            {
-                                <dt><code>@unknown.Key</code></dt>
-                                <dd>@unknown.Value</dd>
-                            }
-                        </dl>
-                    }
-
-                    @foreach (var xml in details.UnknownElements)
-                    {
-                        <pre class="model-xml"><code>@xml</code></pre>
-                    }
-                }
             }
-        </div>
-    </div>
-</section>
+
+            @foreach (var xml in details.UnknownElements)
+            {
+                <pre class="model-xml"><code>@xml</code></pre>
+            }
+        }
+    }
+</div>

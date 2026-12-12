@@ -1,11 +1,9 @@
 .ddi-notice {
-    margin-top: var(--space-5);
     color: var(--text-muted);
     font-size: var(--text-sm);
 }
 
-.ddi-notice p,
-.ddi-names .ddi-status p {
+.ddi-notice p {
     margin-bottom: var(--space-2);
 }
 

@@ -4,6 +4,13 @@ export function focus(id) {
     document.getElementById(id)?.focus();
 }
 
+// Opens a <dialog> as a modal dialog; Blazor has no way to call showModal() itself.
+export function showModal(dialog) {
+    if (!dialog.open) {
+        dialog.showModal();
+    }
+}
+
 // Hands a file made in .NET to the browser as a download.
 export async function download(fileName, content) {
     const blob = new Blob([await content.arrayBuffer()]);

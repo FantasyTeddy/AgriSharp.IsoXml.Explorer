@@ -21,6 +21,9 @@ builder.Services.AddSingleton<DdiNames>();
 // Asks before changes that no download holds are lost; it follows the session from the start.
 builder.Services.AddSingleton<UnsavedChanges>();
 
+// Whether the map loads its background from OpenFreeMap, shared by the map and every switch for it.
+builder.Services.AddSingleton<BasemapChoice>();
+
 var host = builder.Build();
 host.Services.GetRequiredService<UnsavedChanges>();
 await host.RunAsync();

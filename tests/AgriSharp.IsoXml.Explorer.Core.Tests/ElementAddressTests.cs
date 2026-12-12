@@ -89,20 +89,6 @@ public class ElementAddressTests
     public void Ignores_text_that_is_not_an_address(string text) => Assert.Null(ElementAddress.Parse(text));
 
     [Fact]
-    public void Names_the_element_in_the_fragment_of_a_page_address()
-    {
-        var address = new ElementAddress("PFD3", "PLN[0]");
-
-        var uri = ElementAddress.WithFragment("https://example.org/app/#tasks-heading", address);
-
-        Assert.Equal("https://example.org/app/#select=PFD3/PLN[0]", uri);
-        Assert.Equal(address, ElementAddress.FromUri(uri));
-        Assert.Equal(address, ElementAddress.FromUri("https://example.org/app/#select=PFD3%2FPLN%5B0%5D"));
-        Assert.Null(ElementAddress.FromUri("https://example.org/app/#tasks-heading"));
-        Assert.Equal("https://example.org/app/", ElementAddress.WithFragment(uri, null));
-    }
-
-    [Fact]
     public void Says_whether_a_choice_changed()
     {
         var selection = new ElementSelection();

@@ -1,0 +1,13 @@
+.setting + .setting {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+}
+
+.setting h3 {
+    margin: 0 0 var(--space-2);
+}
+
+.setting p {
+    font-size: var(--text-sm);
+}

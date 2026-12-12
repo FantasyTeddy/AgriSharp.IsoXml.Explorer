@@ -1,0 +1,23 @@
+@* What the app is, where its source is, and what it is built on. *@
+<ModalDialog Id="help" Title="About ISOXML Explorer" @ref="_dialog">
+    <p>
+        ISOXML Explorer shows ISOXML task data (ISO 11783-10): the map of the partfields, the tasks and devices, and what
+        is wrong with a file. It converts between versions 3 and 4 and downloads the result.
+    </p>
+    <p>
+        Your files are read inside this browser tab. They are never uploaded. Only the background of the map is loaded
+        from OpenFreeMap, while background maps are switched on in the settings.
+    </p>
+    <p class="muted">
+        Free and open source under the Apache License 2.0.
+        <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer">Source code</a>
+        · <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a>
+        · Built on <a href="@LibraryInfo.RepositoryUrl">AgriSharp.IsoXml</a> @LibraryInfo.Version
+    </p>
+</ModalDialog>
+
+@code {
+    private ModalDialog? _dialog;
+
+    public Task OpenAsync() => _dialog?.OpenAsync() ?? Task.CompletedTask;
+}

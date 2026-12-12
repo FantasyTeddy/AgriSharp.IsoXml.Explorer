@@ -1,0 +1,95 @@
+@using AgriSharp.IsoXml.Model
+@inherits PanelBase
+
+@* The main elements of the open set by kind, to choose one. *@
+<nav class="element-list" aria-label="Elements by kind">
+    @foreach (var group in _groups)
+    {
+        <h2 class="model-group">
+            @group.Name <span class="model-code">@group.Code</span>
+            <span class="model-count">@group.Elements.Count</span>
+        </h2>
+        @if (group.Elements.Count == 0)
+        {
+            <p class="model-none">None</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var element in group.Elements.Take(Limit(group)))
+                {
+                    <li>
+                        <button type="button" class="model-item" aria-current="@(ReferenceEquals(element, Target?.Element) ? "true" : null)"
+                                @onclick="() => OnSelect.InvokeAsync(new ElementTarget(element, null))">
+                            @ModelTree.Title(element)
+                        </button>
+                    </li>
+                }
+            </ul>
+            <MoreButton Shown="Math.Min(Limit(group), group.Elements.Count)" Total="group.Elements.Count" What="@group.Name.ToLowerInvariant()" OnMore="() => More(group)" />
+        }
+    }
+</nav>
+
+@code {
+    private OpenedTaskData? _shownSet;
+    private IReadOnlyList<ModelGroup> _groups = [];
+    private IsoElement? _shownElement;
+    private readonly Dictionary<string, int> _limits = [];
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>The chosen element in <see cref="Set"/>, if any.</summary>
+    [Parameter]
+    public ElementTarget? Target { get; set; }
+
+    /// <summary>Called when the user chooses an element here.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnSelect { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_shownSet, Set))
+        {
+            _shownSet = Set;
+            _groups = ModelTree.Groups(Set.Set);
+            _shownElement = null;
+            _limits.Clear();
+        }
+
+        // Show the chosen element in its list too, if it is beyond what the list shows so far.
+        if (!ReferenceEquals(Target?.Element, _shownElement))
+        {
+            _shownElement = Target?.Element;
+            if (_shownElement is { } element
+                && _groups.FirstOrDefault(g => g.Code == element.ElementCode) is { } group
+                && IndexOf(group, element) is var index and >= 0
+                && index >= Limit(group))
+            {
+                _limits[group.Code] = ((index / MoreButton.PageSize) + 1) * MoreButton.PageSize;
+            }
+        }
+
+        base.OnParametersSet();
+    }
+
+    protected override object?[] Shows() => [Set, Set.EditCount, Target];
+
+    private static int IndexOf(ModelGroup group, object element)
+    {
+        for (var i = 0; i < group.Elements.Count; i++)
+        {
+            if (ReferenceEquals(group.Elements[i], element))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private int Limit(ModelGroup group) => _limits.GetValueOrDefault(group.Code, MoreButton.PageSize);
+
+    private void More(ModelGroup group) => _limits[group.Code] = Limit(group) + MoreButton.PageSize;
+}

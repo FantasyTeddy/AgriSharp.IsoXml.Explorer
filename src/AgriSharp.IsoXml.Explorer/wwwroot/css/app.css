@@ -253,6 +253,27 @@ code {
     cursor: progress;
 }
 
+/* A button that shows only an icon; its name is in aria-label, and in title for the mouse. */
+.icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    height: var(--control-height);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.icon-button:hover {
+    background: var(--surface-sunken);
+    color: var(--text);
+}
+
 .button-row {
     display: flex;
     flex-wrap: wrap;
@@ -271,6 +292,83 @@ code {
 
 .text-input[aria-invalid="true"] {
     border-color: var(--error);
+}
+
+/* A checkbox with role="switch", shown as a track whose knob moves to the right when on. */
+.switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+}
+
+/* The checkbox itself lies unseen over the track, so that a click on the track is a click on it. */
+.switch input {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: 2rem;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.switch-track {
+    position: relative;
+    flex: none;
+    width: 2rem;
+    height: 1.125rem;
+    border: 1px solid var(--control-border);
+    border-radius: 999px;
+    background: var(--surface);
+}
+
+.switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.125rem - 6px);
+    height: calc(1.125rem - 6px);
+    border-radius: 50%;
+    background: var(--control-border);
+    transition: transform 0.15s;
+}
+
+.switch input:checked + .switch-track {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.switch input:checked + .switch-track::after {
+    background: var(--accent-text);
+    transform: translateX(0.875rem);
+}
+
+.switch input:focus-visible + .switch-track {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .switch-track::after {
+        transition: none;
+    }
+}
+
+/* Forced colours drop backgrounds: draw the knob in the text colour, and in the highlight colour when on. */
+@media (forced-colors: active) {
+    .switch-track::after {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+    .switch input:checked + .switch-track::after {
+        background: Highlight;
+    }
 }
 
 /* --- Opened set --- */
@@ -424,6 +522,16 @@ tbody th {
 .badge-error {
     background: var(--error-soft);
     color: var(--error);
+}
+
+.badge-warning {
+    background: var(--warning-soft);
+    color: var(--warning);
+}
+
+.badge-neutral {
+    background: var(--surface-sunken);
+    color: var(--text-muted);
 }
 
 .message {

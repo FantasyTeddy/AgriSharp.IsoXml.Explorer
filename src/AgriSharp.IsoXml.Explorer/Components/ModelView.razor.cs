@@ -4,17 +4,15 @@ using Microsoft.AspNetCore.Components;
 
 namespace AgriSharp.IsoXml.Explorer.Components;
 
-/// <summary>The main elements of the open set: a list by kind, and the values of the chosen one.</summary>
+/// <summary>The values of the chosen main element of the open set.</summary>
 public sealed partial class ModelView
 {
     private OpenedTaskData? _shownSet;
-    private IReadOnlyList<ModelGroup> _groups = [];
     private ElementTarget? _shownTarget;
     private ModelDetails? _details;
     private IReadOnlyList<DiagnosticEntry>? _detailsFrom;
     private ElementReference _detailsHeading;
     private bool _focusDetails;
-    private readonly Dictionary<string, int> _limits = [];
 
     // The chosen element's names that can be changed, and whether they are being changed.
     private IReadOnlyList<NameField> _names = [];
@@ -46,12 +44,10 @@ public sealed partial class ModelView
         if (!ReferenceEquals(_shownSet, Set))
         {
             _shownSet = Set;
-            _groups = ModelTree.Groups(Set.Set);
             _shownTarget = null;
             _details = null;
             _names = [];
             _renaming = false;
-            _limits.Clear();
         }
 
         if (Target != _shownTarget || (Target is not null && (!ReferenceEquals(_detailsFrom, Set.Diagnostics) || _detailsEdits != Set.EditCount)))
@@ -65,23 +61,6 @@ public sealed partial class ModelView
     }
 
     protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Target];
-
-    private static int IndexOf(ModelGroup group, object element)
-    {
-        for (var i = 0; i < group.Elements.Count; i++)
-        {
-            if (ReferenceEquals(group.Elements[i], element))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private int Limit(ModelGroup group) => _limits.GetValueOrDefault(group.Code, MoreButton.PageSize);
-
-    private void More(ModelGroup group) => _limits[group.Code] = Limit(group) + MoreButton.PageSize;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -116,25 +95,14 @@ public sealed partial class ModelView
 
         _names = NameEdits.Of(target.Element);
 
-        // Show the element in its list too, if it is beyond what the list shows so far.
-        if (_groups.FirstOrDefault(g => g.Code == target.Element.ElementCode) is { } group
-            && IndexOf(group, target.Element) is var index and >= 0
-            && index >= Limit(group))
-        {
-            _limits[group.Code] = ((index / MoreButton.PageSize) + 1) * MoreButton.PageSize;
-        }
-
         _details = Details(target.Element);
     }
 
-    // From the list the focus stays there, so that keyboard users can go on through it; a jump moves it to the values.
-    private async Task SelectAsync(IsoElement element, bool focus)
+    // A jump from a value, e.g. to the farm of a task, moves the focus to the values of the element it leads to.
+    private async Task SelectAsync(IsoElement element)
     {
         await OnSelect.InvokeAsync(new ElementTarget(element, null));
-        if (focus)
-        {
-            FocusDetails();
-        }
+        FocusDetails();
     }
 
     // The form leaves: continue from the button that opened it.

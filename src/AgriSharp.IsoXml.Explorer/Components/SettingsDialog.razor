@@ -1,0 +1,27 @@
+@* The workspace's settings: colour scheme, background maps and the DDI export. Each takes effect at once. *@
+<ModalDialog Id="settings" Title="Settings" @ref="_dialog">
+    <section class="setting" aria-labelledby="settings-scheme">
+        <h3 id="settings-scheme">Colour scheme</h3>
+        <ThemeSwitch ShowLabels="true" />
+    </section>
+    <section class="setting" aria-labelledby="settings-basemap">
+        <h3 id="settings-basemap">Background maps</h3>
+        <p id="settings-basemap-note" class="muted">
+            The map loads its background from
+            <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>. Like any web server
+            it receives your IP address, and it receives the part of the map in view, which shows roughly where your
+            fields lie; nothing else of your task data is sent.
+        </p>
+        <BasemapSwitch DescribedBy="settings-basemap-note" />
+    </section>
+    <section class="setting" aria-labelledby="settings-ddi">
+        <h3 id="settings-ddi">DDI names</h3>
+        <DdiNamesView />
+    </section>
+</ModalDialog>
+
+@code {
+    private ModalDialog? _dialog;
+
+    public Task OpenAsync() => _dialog?.OpenAsync() ?? Task.CompletedTask;
+}

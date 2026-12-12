@@ -1,0 +1,59 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The browser's own modal dialog: it keeps the focus inside, closes with Escape, and gives the focus back to the button
+   that opened it. The close button closes it without a script. *@
+<dialog class="modal" id="@Id" aria-labelledby="@($"{Id}-title")" @ref="_dialog">
+    <div class="modal-head">
+        <h2 id="@($"{Id}-title")">@Title</h2>
+        <form method="dialog">
+            <button type="submit" class="icon-button" aria-label="Close" title="Close"><Icon Name="close" /></button>
+        </form>
+    </div>
+    <div class="modal-body">
+        @ChildContent
+    </div>
+</dialog>
+
+@code {
+    private ElementReference _dialog;
+    private IJSObjectReference? _page;
+
+    /// <summary>The dialog's ID, also the start of its heading's.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = null!;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Opens the dialog over the page.</summary>
+    public async Task OpenAsync()
+    {
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            await _page.InvokeVoidAsync("showModal", _dialog);
+        }
+        catch (JSException)
+        {
+            // Without the script the dialog stays closed.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_page is not null)
+        {
+            try
+            {
+                await _page.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

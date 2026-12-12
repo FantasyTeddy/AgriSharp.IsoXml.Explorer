@@ -4,87 +4,157 @@
 
 @if (Session.Current is { } current)
 {
-    <div class="set-header">
-        <div>
-            <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
-            <p class="muted">
-                <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>@Report(current)<span class="visually-hidden"> (go to the diagnostics)</span></a>
-                @if (current.Conversion is { } conversion)
+    var shownView = ShownView(current);
+    <div class="workspace">
+        <header class="topbar">
+            <span class="brand"><Icon Name="logo" /><span>ISOXML Explorer</span></span>
+            @* Tabs after the ARIA pattern: one tab stop, the arrow keys move between them and show the view at once. *@
+            <div class="view-tabs" role="tablist" aria-label="Views" @onkeydown="OnTabKey">
+                @foreach (var view in Views)
                 {
-                    <br />
-                    <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>@ConversionView.Outcome(conversion)<span class="visually-hidden"> (go to the conversion)</span></a>
-                }
-                @if (current.Changes.Count > 0)
-                {
-                    <br />
-                    <a href="#changes-heading" @onclick="() => GoToAsync(Changes)" @onclick:preventDefault>@Counts.Changes(current.Changes.Count) in this tab<span class="visually-hidden"> (go to the changes)</span></a>
-                }
-            </p>
-        </div>
-        <div class="button-row">
-            @if (ConvertTo(current) is { } target)
-            {
-                <button type="button" class="button" @onclick="() => PreviewAsync(target)"
-                        aria-disabled="@(Session.Busy ? "true" : "false")">
-                    <Icon Name="convert" />
-                    Convert to version @((int)target)
-                </button>
-            }
-            <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" />
-            <FileOpener />
-        </div>
-    </div>
-    @* Announced when a download starts; stays on the page so that the first one is announced too. *@
-    <div role="status" class="save-status">
-        @if (Session.Activity == SessionActivity.Saving)
-        {
-            <p class="reading"><span class="spinner" aria-hidden="true"></span> Preparing the download …</p>
-        }
-        else if (Session.LastSave is { } save)
-        {
-            <div class="message @(save.Report.Count == 0 ? "message-info" : "message-warning")">
-                Downloading @save.FileName.
-                @if (save.Report.Count > 0)
-                {
-                    @:Saving reported @DiagnosticList.Describe(save.Report)
-                    <details>
-                        <summary>Show what saving reported</summary>
-                        <ol class="diagnostic-list" role="list">
-                            @foreach (var entry in save.Report.OrderByDescending(e => e.Diagnostic.Severity))
-                            {
-                                <DiagnosticItem Entry="entry" OnShow="ShowElement" />
-                            }
-                        </ol>
-                    </details>
+                    var index = (int)view;
+                    var name = PageAddress.Name(view);
+                    <button type="button" role="tab" id="tab-@name" class="view-tab" aria-controls="view-@name"
+                            aria-selected="@(view == shownView ? "true" : "false")" tabindex="@(view == shownView ? 0 : -1)"
+                            @onclick="() => ChooseView(view)" @ref="_tabs[index]">
+                        <Icon Name="@name" />
+                        <span>@Label(view)</span>
+                        @if (Badge(current, view) is { } badge)
+                        {
+                            <span class="badge @badge.Class">@badge.Text</span>
+                        }
+                    </button>
                 }
             </div>
-        }
+            <div class="topbar-actions">
+                <button type="button" class="icon-button" aria-label="Settings" title="Settings" aria-haspopup="dialog"
+                        @onclick="() => _settings!.OpenAsync()">
+                    <Icon Name="settings" />
+                </button>
+                <button type="button" class="icon-button" aria-label="About ISOXML Explorer" title="About ISOXML Explorer" aria-haspopup="dialog"
+                        @onclick="() => _help!.OpenAsync()">
+                    <Icon Name="help" />
+                </button>
+            </div>
+        </header>
+
+        <div class="workspace-panes">
+            <div class="pane pane-left">
+                <div class="set-header">
+                    <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
+                    @if (current.Conversion is { } conversion)
+                    {
+                        <p class="muted">
+                            <a href="#view=changes" @onclick="() => GoTo(WorkspaceView.Changes, Conversion)" @onclick:preventDefault>@ConversionView.Outcome(conversion)<span class="visually-hidden"> (go to the conversion)</span></a>
+                        </p>
+                    }
+                    @if (current.Changes.Count > 0)
+                    {
+                        <p class="muted">
+                            <a href="#view=changes" @onclick="() => GoTo(WorkspaceView.Changes, Changes)" @onclick:preventDefault>@Counts.Changes(current.Changes.Count) in this tab<span class="visually-hidden"> (go to the changes)</span></a>
+                        </p>
+                    }
+                    <div class="button-row">
+                        @if (ConvertTo(current) is { } target)
+                        {
+                            <button type="button" class="button" @onclick="() => PreviewAsync(target)"
+                                    aria-disabled="@(Session.Busy ? "true" : "false")">
+                                <Icon Name="convert" />
+                                Convert to version @((int)target)
+                            </button>
+                        }
+                        <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" />
+                        <FileOpener />
+                    </div>
+                </div>
+                @* Announced when a download starts; stays on the page so that the first one is announced too. *@
+                <div role="status" class="save-status">
+                    @if (Session.Activity == SessionActivity.Saving)
+                    {
+                        <p class="reading"><span class="spinner" aria-hidden="true"></span> Preparing the download …</p>
+                    }
+                    else if (Session.LastSave is { } save)
+                    {
+                        <div class="message @(save.Report.Count == 0 ? "message-info" : "message-warning")">
+                            Downloading @save.FileName.
+                            @if (save.Report.Count > 0)
+                            {
+                                @:Saving reported @DiagnosticList.Describe(save.Report)
+                                <details>
+                                    <summary>Show what saving reported</summary>
+                                    <ol class="diagnostic-list" role="list">
+                                        @foreach (var entry in save.Report.OrderByDescending(e => e.Diagnostic.Severity))
+                                        {
+                                            <DiagnosticItem Entry="entry" OnShow="ShowElement" />
+                                        }
+                                    </ol>
+                                </details>
+                            }
+                        </div>
+                    }
+                </div>
+                @if (Session.SaveFailure is { } saveFailure)
+                {
+                    <div role="alert" class="message message-error">@saveFailure</div>
+                }
+                <ElementList Set="current" Target="Selection.In(current)" OnSelect="SelectElement" />
+            </div>
+
+            <main class="pane pane-centre">
+                <div role="tabpanel" id="view-map" aria-labelledby="tab-map" hidden="@(shownView != WorkspaceView.Map)">
+                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" OnSelect="SelectElement" OnTrack="t => _track = t" @ref="_mapView" />
+                    @if (current.Tracks.Count > 0)
+                    {
+                        <TimeLogView Names="DdiNames.Dictionary" EditCount="current.EditCount" Track="@(_track is { } track && ReferenceEquals(track.Set, current) ? track : null)" />
+                    }
+                    <FieldsView Set="current" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
+                </div>
+                <div role="tabpanel" id="view-tasks" aria-labelledby="tab-tasks" hidden="@(shownView != WorkspaceView.Tasks)">
+                    <TasksView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
+                </div>
+                <div role="tabpanel" id="view-devices" aria-labelledby="tab-devices" hidden="@(shownView != WorkspaceView.Devices)">
+                    <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
+                </div>
+                <div role="tabpanel" id="view-problems" aria-labelledby="tab-problems" hidden="@(shownView != WorkspaceView.Problems)">
+                    <DiagnosticsView Set="current" OnShow="ShowElement" />
+                </div>
+                <div role="tabpanel" id="view-files" aria-labelledby="tab-files" hidden="@(shownView != WorkspaceView.Files)">
+                    <SummaryView Summary="current.Summary" />
+                </div>
+                <div role="tabpanel" id="view-changes" aria-labelledby="tab-changes" hidden="@(shownView != WorkspaceView.Changes)">
+                    <ConversionView Set="current" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
+                    <ChangesView Set="current" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="() => _setHeading.FocusAsync()" />
+                    @if (!Session.ShowsConversion && current.Changes.Count == 0 && Session.Activity != SessionActivity.Editing)
+                    {
+                        <section class="panel" aria-labelledby="no-changes-heading">
+                            <h2 id="no-changes-heading">Changes</h2>
+                            <p class="muted">
+                                Nothing changed yet. Names you change and a conversion are listed here, and a download
+                                contains them; the file or folder you opened stays as it is.
+                            </p>
+                        </section>
+                    }
+                </div>
+            </main>
+
+            <aside class="pane pane-right" aria-label="Details">
+                <ModelView Set="current" Target="Selection.In(current)" OnSelect="SelectElement" @ref="_model" />
+            </aside>
+        </div>
+
+        <footer class="statusbar">
+            <button type="button" class="status-problems" @onclick="() => GoTo(WorkspaceView.Problems, Diagnostics)">
+                <Icon Name="@StatusIcon(current)" />
+                @Report(current)<span class="visually-hidden"> (show the problems)</span>
+            </button>
+            <span>ISOXML @current.Summary.Version</span>
+            <span>@Counts.Of(current.Summary.Files.Count, "file", "files")</span>
+            <span>@(DdiNames.Dictionary is null ? "DDIs by number" : $"DDI names from {DdiNames.FileName}")</span>
+            <span class="status-privacy">Your data stays in this browser</span>
+        </footer>
     </div>
-    @if (Session.SaveFailure is { } saveFailure)
-    {
-        <div role="alert" class="message message-error">@saveFailure</div>
-    }
-    <nav class="page-nav" aria-label="On this page">
-        @if (Session.ShowsConversion)
-        {
-            <a href="#conversion-heading" @onclick="() => GoToAsync(Conversion)" @onclick:preventDefault>Conversion</a>
-        }
-        @if (current.Changes.Count > 0)
-        {
-            <a href="#changes-heading" @onclick="() => GoToAsync(Changes)" @onclick:preventDefault>Changes</a>
-        }
-        <a href="#map-heading" @onclick="() => GoToAsync(Map)" @onclick:preventDefault>Map</a>
-        @if (current.Tracks.Count > 0)
-        {
-            <a href="#timelog-heading" @onclick="() => GoToAsync(TimeLog)" @onclick:preventDefault>TimeLog values</a>
-        }
-        <a href="#tasks-heading" @onclick="() => GoToAsync(Tasks)" @onclick:preventDefault>Tasks</a>
-        <a href="#fields-heading" @onclick="() => GoToAsync(Fields)" @onclick:preventDefault>Partfields</a>
-        <a href="#devices-heading" @onclick="() => GoToAsync(Devices)" @onclick:preventDefault>Devices</a>
-        <a href="#ddi-heading" @onclick="() => GoToAsync(DdiHeading)" @onclick:preventDefault>DDI names</a>
-        <a href="#diagnostics-heading" @onclick="() => GoToAsync(Diagnostics)" @onclick:preventDefault>Diagnostics</a>
-        <a href="#model-heading" @onclick="() => GoToAsync(Details)" @onclick:preventDefault>Element details</a>
-    </nav>
+    <SettingsDialog @ref="_settings" />
+    <HelpDialog @ref="_help" />
 }
 else
 {
@@ -96,13 +166,13 @@ else
         </p>
         <FileOpener Large="true" />
         <div class="basemap-notice">
-            <p>
+            <p id="basemap-note">
                 The map of the partfields loads its background from
                 <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>. Like any web
                 server it receives your IP address, and it receives the part of the map in view, which shows roughly
                 where your fields lie; nothing else of your task data is sent.
             </p>
-            <BasemapSwitch />
+            <BasemapSwitch DescribedBy="basemap-note" />
         </div>
         <DdiNamesView />
         <p class="try-example">
@@ -116,24 +186,6 @@ else
 }
 
 @* Outside the branches, so that it stays on the page and screen readers announce the first opened set too. *@
-<ReadingStatus />
-
-@if (Session.Current is { } shown)
-{
-    <div class="panels">
-        <ConversionView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
-        <ChangesView Set="shown" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="() => _setHeading.FocusAsync()" />
-        <SummaryView Summary="shown.Summary" />
-        <MapView Set="shown" Names="DdiNames.Dictionary" Selected="Selection.In(shown)?.Element" OnSelect="SelectElement" OnTrack="t => _track = t" @ref="_mapView" />
-        @if (shown.Tracks.Count > 0)
-        {
-            <TimeLogView Names="DdiNames.Dictionary" EditCount="shown.EditCount" Track="@(_track is { } track && ReferenceEquals(track.Set, shown) ? track : null)" />
-        }
-        <TasksView Set="shown" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
-        <FieldsView Set="shown" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
-        <DevicesView Set="shown" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(shown)?.Element" />
-        <DdiNamesView Panel="true" />
-        <DiagnosticsView Set="shown" OnShow="ShowElement" />
-        <ModelView Set="shown" Target="Selection.In(shown)" OnSelect="SelectElement" @ref="_model" />
-    </div>
-}
+<div class="reading-status">
+    <ReadingStatus />
+</div>

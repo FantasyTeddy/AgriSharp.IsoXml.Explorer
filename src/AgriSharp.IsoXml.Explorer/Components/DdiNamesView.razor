@@ -3,35 +3,16 @@
 @inject DdiNames Names
 @inject IJSRuntime JS
 
-@* Loads, shows and forgets the isobus.net export: on the start page and as a panel of an opened set. It renders again
-   when the names change, e.g. when the export kept from an earlier visit has been read. *@
-@if (Panel)
-{
-    <section class="panel ddi-names" aria-labelledby="ddi-heading">
-        <div class="panel-header">
-            <div>
-                <h2 id="ddi-heading" tabindex="-1">DDI names</h2>
-                <p class="muted">@Intro</p>
-            </div>
-        </div>
-        @Body
-    </section>
-}
-else
-{
-    <div class="ddi-notice">
-        <p>@Intro</p>
-        @Body
-    </div>
-}
+@* Loads, shows and forgets the isobus.net export: on the start page and in the settings. It renders again when the
+   names change, e.g. when the export kept from an earlier visit has been read. *@
+<div class="ddi-notice">
+    <p>@Intro</p>
+    @Body
+</div>
 
 @code {
     private InputFile? _input;
     private IJSObjectReference? _files;
-
-    /// <summary>Whether to show it as a panel of an opened set rather than as a section of the start page.</summary>
-    [Parameter]
-    public bool Panel { get; set; }
 
     protected override void OnInitialized() => Names.Changed += OnNamesChanged;
 

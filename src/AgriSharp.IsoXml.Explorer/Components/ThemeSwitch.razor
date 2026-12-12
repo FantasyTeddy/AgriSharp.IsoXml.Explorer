@@ -2,14 +2,14 @@
 @inject IJSRuntime JS
 
 @* Native radio buttons: arrow keys move between them, and screen readers read the group with its legend. *@
-<fieldset class="theme-switch">
+<fieldset class="theme-switch @(ShowLabels ? "theme-switch-labelled" : null)">
     <legend class="visually-hidden">Colour scheme</legend>
     @foreach (var (value, label, icon) in Options)
     {
-        <label title="@label">
+        <label title="@(ShowLabels ? null : label)">
             <input type="radio" name="explorer-colour-scheme" value="@value" checked="@(_theme == value)" @onchange="() => SetAsync(value)" />
             <Icon Name="@icon" />
-            <span class="visually-hidden">@label</span>
+            <span class="@(ShowLabels ? null : "visually-hidden")">@label</span>
         </label>
     }
 </fieldset>
@@ -21,6 +21,10 @@
         ("light", "Light", "sun"),
         ("dark", "Dark", "moon"),
     ];
+
+    /// <summary>Whether to show each option's name beside its icon, e.g. in the settings.</summary>
+    [Parameter]
+    public bool ShowLabels { get; set; }
 
     private string _theme = "system";
     private bool _chosen;

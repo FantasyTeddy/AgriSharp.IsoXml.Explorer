@@ -33,32 +33,6 @@ public sealed partial record ElementAddress(string Main, string? Within)
         return new ElementAddress(match.Groups["main"].Value, match.Groups["within"].Success ? match.Groups["within"].Value : null);
     }
 
-    /// <summary>The part of a page address after <c>#</c> that names this element, e.g. <c>select=PFD3</c>.</summary>
-    public string ToFragment() => "select=" + ToString();
-
-    /// <summary>
-    /// The element a page address names in its fragment (<c>#select=PFD3</c>), or <see langword="null"/> if it names
-    /// none. The fragment is never sent to the server.
-    /// </summary>
-    public static ElementAddress? FromUri(string uri)
-    {
-        ArgumentNullException.ThrowIfNull(uri);
-        var hash = uri.IndexOf('#', StringComparison.Ordinal);
-        const string Prefix = "select=";
-        return hash >= 0 && uri.AsSpan(hash + 1).StartsWith(Prefix, StringComparison.Ordinal)
-            ? Parse(Uri.UnescapeDataString(uri[(hash + 1 + Prefix.Length)..]))
-            : null;
-    }
-
-    /// <summary>A page address with the element named in its fragment, or without a fragment for none.</summary>
-    public static string WithFragment(string uri, ElementAddress? address)
-    {
-        ArgumentNullException.ThrowIfNull(uri);
-        var hash = uri.IndexOf('#', StringComparison.Ordinal);
-        var bare = hash < 0 ? uri : uri[..hash];
-        return address is null ? bare : $"{bare}#{address.ToFragment()}";
-    }
-
     /// <summary>
     /// The address of an element the page shows, or <see langword="null"/> if it is not one of the main elements the
     /// page lists (see <see cref="ModelTree.Shows"/>).
