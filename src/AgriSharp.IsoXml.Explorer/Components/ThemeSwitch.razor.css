@@ -1,9 +1,3 @@
-@media (max-width: 40rem) {
-    .theme-switch label {
-        padding: var(--space-1);
-    }
-}
-
 /* Three radio buttons shown as one segmented control. */
 /* In the markup after the brand, so that both share the first row on a narrow screen; the tagline is shown between
    them where there is room. */
@@ -23,6 +17,13 @@
     border-radius: var(--radius-sm);
     color: var(--text-muted);
     cursor: pointer;
+}
+
+/* Less room around the icons on a narrow screen. After the rule above, so that it wins there. */
+@media (max-width: 40rem) {
+    .theme-switch label {
+        padding: var(--space-1);
+    }
 }
 
 .theme-switch label:hover {

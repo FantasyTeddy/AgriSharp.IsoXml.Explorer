@@ -1,12 +1,18 @@
+/* The start page stays roomier than the rest of the app. */
 .intro {
     max-width: 44rem;
     margin: var(--space-6) auto 0;
+    font-size: var(--text-home-md);
     text-align: center;
+}
+
+.intro h1 {
+    font-size: var(--text-home-xl);
 }
 
 .lead {
     color: var(--text-muted);
-    font-size: var(--text-lg);
+    font-size: var(--text-home-lg);
     margin-bottom: var(--space-6);
 }
 

@@ -9,7 +9,10 @@
     <!-- The deployment workflow rewrites this to the repository's path on GitHub Pages. -->
     <base href="/" />
     <link rel="preload" id="webassembly" />
-    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <!-- The font, early: the first text is shown in it rather than swapped. -->
+    <link rel="preload" href="lib/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Applies the colour scheme the user chose before the app starts, so that the page does not flash in the other
          one. The same key is used by js/theme.js. -->
     <script>

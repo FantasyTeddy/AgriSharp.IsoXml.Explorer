@@ -1,7 +1,7 @@
 # Third-party notices
 
-The viewer serves the following software from its own site, as plain files in `src/AgriSharp.IsoXml.Explorer/wwwroot/lib`.
-It is updated by hand, with a script in `tools` that copies a release.
+The viewer serves the following software from its own site: as plain files in `src/AgriSharp.IsoXml.Explorer/wwwroot/lib`, or, for icons, copied into its own code.
+Each part is updated by hand; where a script in `tools` copies a release, its section names it.
 
 ## MapLibre GL JS
 
@@ -18,6 +18,23 @@ It is updated by hand, with a script in `tools` that copies a release.
 - Licence: Apache License 2.0, see `lib/echarts/LICENSE` and `lib/echarts/NOTICE`; code of d3 that it embeds is under
   `lib/echarts/licenses`. The packages it bundles and their licences are listed in `lib/echarts/THIRD-PARTY-LICENSES.txt`.
 - Update: `tools/update-echarts.sh <version>`, then change the version here.
+
+## Inter
+
+- Version 5.3.2 of the npm package `@fontsource-variable/inter` (https://fontsource.org/fonts/inter), the Inter font
+  by The Inter Project Authors (https://github.com/rsms/inter).
+- Files: `lib/inter/inter-latin-wght-normal.woff2` (the variable font, Latin letters), unchanged.
+- Licence: SIL Open Font License 1.1, see `lib/inter/LICENSE`.
+- Update: `tools/update-inter.sh <version>`, then change the version here.
+
+## Lucide
+
+- Version 1.91.0 of the npm package `lucide-static` (https://lucide.dev).
+- Files: the paths of the icons the app uses, copied into `Components/Icon.razor`; the app's mark (`icon.svg`,
+  `icon-192.png` and the mark in `Icon.razor`) uses the path of the sprout icon.
+- Licence: ISC, with some icons under the MIT licence of Feather; see `lib/lucide/LICENSE`, which is served with the
+  app.
+- Update: by hand, icon by icon, from https://lucide.dev or the package's `icons` folder.
 
 ## Map data
 

@@ -22,10 +22,6 @@
     color: var(--accent-hover);
 }
 
-.brand ::deep .icon {
-    color: var(--accent);
-}
-
 .tagline {
     order: 2;
     color: var(--text-muted);
