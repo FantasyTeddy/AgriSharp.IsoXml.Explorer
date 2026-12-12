@@ -9,10 +9,12 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <summary>A task's grid, as the map offers it before its cells are read.</summary>
 /// <param name="Task">The task the grid belongs to.</param>
 /// <param name="Grid">The grid.</param>
-/// <param name="Title">The task's name, for the map's choice of grid.</param>
 /// <param name="Extent">The area the grid's layout covers, or <see langword="null"/> if the layout is incomplete.</param>
-public sealed record GridChoice(IsoTask Task, IsoGrid Grid, string Title, MapBounds? Extent)
+public sealed record GridChoice(IsoTask Task, IsoGrid Grid, MapBounds? Extent)
 {
+    /// <summary>The task's name as it is now, for the map's choice of grid.</summary>
+    public string Title => ModelTree.Name(Task);
+
     /// <summary>The grids of a set, one for each task that has one, in the order of the tasks.</summary>
     public static IReadOnlyList<GridChoice> Of(TaskDataSet set)
     {
@@ -23,7 +25,7 @@ public sealed record GridChoice(IsoTask Task, IsoGrid Grid, string Title, MapBou
             // A task has at most one grid; validation reports a second.
             if (task.Grids.Count > 0)
             {
-                choices.Add(new GridChoice(task, task.Grids[0], ModelTree.Name(task), ExtentOf(task.Grids[0])));
+                choices.Add(new GridChoice(task, task.Grids[0], ExtentOf(task.Grids[0])));
             }
         }
 

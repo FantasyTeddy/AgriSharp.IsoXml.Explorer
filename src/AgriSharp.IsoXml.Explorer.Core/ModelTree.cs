@@ -93,13 +93,31 @@ public static class ModelTree
         return string.IsNullOrWhiteSpace(name) ? id : $"{id} · {name}";
     }
 
-    /// <summary>The name, e.g. "Spring fertilizing", or the ID if it has none.</summary>
+    /// <summary>
+    /// The name, e.g. "Spring fertilizing", or the ID if it has none, or what it is if it has neither, e.g. "Task without
+    /// a name".
+    /// </summary>
     public static string Name(IsoElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
         var name = NameOrNull(element);
-        return string.IsNullOrWhiteSpace(name) ? Id(element) ?? "(no name or ID)" : name;
+        return string.IsNullOrWhiteSpace(name) ? Id(element) ?? Unnamed(Kind(element)) : name;
     }
+
+    /// <summary>How the page names an element that has no name and no ID, e.g. "Task without a name".</summary>
+    public static string Unnamed(string kind) => $"{kind} without a name";
+
+    private static string Kind(IsoElement element) => element switch
+    {
+        IsoCustomer => "Customer",
+        IsoFarm => "Farm",
+        IsoPartfield => "Partfield",
+        IsoTask => "Task",
+        IsoDevice => "Device",
+        IsoProduct => "Product",
+        IsoWorker => "Worker",
+        _ => "Element",
+    };
 
     private static string? Id(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
 

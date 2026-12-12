@@ -102,9 +102,9 @@ public class MapStateTests
         state.Show(opened, partfields[0]);
 
         var first = state.Changes();
-        Assert.Equal(new MapChanges(opened, true, true, "PFD1", true, false, null, false, false, null, false), first);
+        Assert.Equal(new MapChanges(opened, true, opened.Fields, true, "PFD1", true, false, null, false, false, null, false), first);
         state.FieldsSent(first);
-        Assert.Equal(new MapChanges(opened, false, false, "PFD1", true, false, null, false, false, null, false), state.Changes());
+        Assert.Equal(new MapChanges(opened, false, opened.Fields, false, "PFD1", true, false, null, false, false, null, false), state.Changes());
 
         state.Clicked("PFD2");
         state.Show(opened, partfields[1]);

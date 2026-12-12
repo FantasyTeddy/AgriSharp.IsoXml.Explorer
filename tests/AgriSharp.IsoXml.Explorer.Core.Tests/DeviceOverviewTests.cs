@@ -85,7 +85,7 @@ public class DeviceOverviewTests
         Assert.Equal(
             [
                 "Shown: DDI 65280 (hex FF00) = 6.12 m",
-                "Without a name: DDI 65281 (hex FF01) = 6125",
+                "Property without a name: DDI 65281 (hex FF01) = 6125",
                 "No scale: DDI 65282 (hex FF02) = 6125",
             ],
             DeviceOverview.Tree(device).Lines[0].Properties);
@@ -190,7 +190,7 @@ public class DeviceOverviewTests
 
         Assert.Equal(20_000, lines.Count);
         Assert.Equal(19_999, lines[^1].Depth);
-        Assert.Equal("Element without a name", lines[^1].Title);
+        Assert.Equal("Device element without a name", lines[^1].Title);
     }
 
     // What validating a set of the devices reports, as the app lists it.

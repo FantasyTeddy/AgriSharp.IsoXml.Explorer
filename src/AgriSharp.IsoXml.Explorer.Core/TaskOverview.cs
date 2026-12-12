@@ -216,7 +216,7 @@ public static class TaskOverview
 
         return new TaskCard(
             task,
-            string.IsNullOrWhiteSpace(task.Designator) ? task.Id?.ToString() ?? "Task without a name" : task.Designator,
+            ModelTree.Name(task),
             task.Id?.ToString(),
             ModelTree.EnumText(task.Status),
             field,

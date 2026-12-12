@@ -12,6 +12,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// previous one is derived again. The source it was read from is kept, so that the original can be read again. What
 /// the page derives from a revision is held here, once: <see cref="Summary"/>, <see cref="Fields"/>, <see cref="Grids"/>,
 /// the grids' cells (<see cref="ReadGridAsync"/>), <see cref="Tracks"/> and the TimeLogs' tracks (<see cref="ReadTrack"/>).
+/// Renaming changes the set in place without a new instance (<see cref="Changes"/>): the partfields are read again
+/// after a partfield is renamed, and the grids' and tracks' titles take the names as they are.
 /// </remarks>
 public sealed class OpenedTaskData
 {
@@ -21,6 +23,7 @@ public sealed class OpenedTaskData
     private IReadOnlyList<TrackChoice>? _tracks;
     private readonly Dictionary<IsoTimeLog, TrackReading> _trackReads = new(ReferenceEqualityComparer.Instance);
     private TrackReading? _trackRunning;
+    private readonly List<NameChange> _changes = [];
 
     // How long reading a track works before it pauses for the page: short enough that the page stays responsive,
     // long enough that the pauses (a browser waits at least a few milliseconds) cost little.
@@ -39,7 +42,7 @@ public sealed class OpenedTaskData
         Reload = reload;
     }
 
-    private OpenedTaskData(OpenedTaskData converted, ConversionReport conversion, IReadOnlyList<Diagnostic> loadDiagnostics)
+    private OpenedTaskData(OpenedTaskData converted, ConversionReport conversion, IReadOnlyList<Diagnostic> loadDiagnostics, List<NameChange> changes)
     {
         Name = converted.Name;
         Source = converted.Source;
@@ -48,6 +51,7 @@ public sealed class OpenedTaskData
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, null);
         Reload = converted.Reload;
         Conversion = conversion;
+        _changes = changes;
     }
 
     /// <summary>The name of the file or folder that was opened.</summary>
@@ -64,7 +68,14 @@ public sealed class OpenedTaskData
     /// marks as load-only), and of that only what is not about an element the conversion removed: the rest no longer
     /// describes the set, and validating the converted set reports it again where it still applies.
     /// </summary>
-    public IReadOnlyList<Diagnostic> LoadDiagnostics { get; }
+    /// <remarks>What loading said about a name the user changed since is left out: it described the name as read.</remarks>
+    public IReadOnlyList<Diagnostic> LoadDiagnostics { get; private set; }
+
+    /// <summary>The names the user changed, in the order first changed; a name changed back is no longer listed.</summary>
+    public IReadOnlyList<NameChange> Changes => _changes;
+
+    /// <summary>How many times the names were changed or changes undone: what shows names must show them again when it grows.</summary>
+    public int EditCount { get; private set; }
 
     /// <summary>The diagnostics of the last validation, or <see langword="null"/> if the set was not validated.</summary>
     public IReadOnlyList<Diagnostic>? ValidationDiagnostics { get; private set; }
@@ -227,9 +238,62 @@ public sealed class OpenedTaskData
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, diagnostics);
     }
 
-    /// <summary>The revision of this set after it was converted in place.</summary>
+    /// <summary>The revision of this set after it was converted in place; the changed names stay changed.</summary>
     internal OpenedTaskData Converted(ConversionReport conversion) =>
-        new(this, conversion, [.. LoadDiagnostics.Where(d => d.Descriptor.IsLoadOnly && (d.Element is null || InSet(d.Element)))]);
+        new(
+            this,
+            conversion,
+            [.. LoadDiagnostics.Where(d => d.Descriptor.IsLoadOnly && (d.Element is null || InSet(d.Element)))],
+            [.. _changes.Where(c => InSet(c.Field.Element))]);
+
+    /// <summary>
+    /// Changes a name in place and lists the change. Returns whether anything changed. The diagnostics are those of
+    /// before until the set is validated again.
+    /// </summary>
+    internal bool Rename(NameField field, string? value)
+    {
+        var before = field.Value;
+        if (before == value)
+        {
+            return false;
+        }
+
+        var index = _changes.FindIndex(c => c.Field.IsSameAs(field));
+        var original = index >= 0
+            ? _changes[index]
+            : new NameChange(field, before, before, field.Required && Diagnostics.Any(d => d.Diagnostic.Descriptor == IsoXmlDiagnostics.MissingRequiredAttribute && field.IsAbout(d.Diagnostic)));
+        field.Set(value);
+        if (index >= 0)
+        {
+            _changes.RemoveAt(index);
+        }
+
+        // A missing name set to empty is still a change: the file then states an empty name.
+        if (original.Before != value || original.WasMissing)
+        {
+            _changes.Insert(index >= 0 ? index : _changes.Count, original with { After = value });
+        }
+
+        // What loading reported about the name, e.g. that it was too long, described the name as read.
+        if (LoadDiagnostics.Any(field.IsAbout))
+        {
+            LoadDiagnostics = [.. LoadDiagnostics.Where(d => !field.IsAbout(d))];
+            Diagnostics = DiagnosticList.Create(LoadDiagnostics, ValidationDiagnostics);
+        }
+
+        EditCount++;
+        return true;
+    }
+
+    /// <summary>Puts a changed name back as it was; returns whether it was listed and could be put back.</summary>
+    internal bool Undo(NameChange change)
+    {
+        var listed = _changes.Find(c => c.Field.IsSameAs(change.Field));
+        return listed is { CanUndo: true } && Rename(listed.Field, listed.Before);
+    }
+
+    /// <summary>Whether an element is part of this set, e.g. not of a set opened before.</summary>
+    internal bool Contains(IsoElement element) => InSet(element);
 
     // Whether an element is still part of the set: the conversion detaches what it removes.
     private bool InSet(IsoElement element)

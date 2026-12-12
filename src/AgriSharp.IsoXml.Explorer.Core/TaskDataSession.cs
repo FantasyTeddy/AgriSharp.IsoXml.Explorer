@@ -1,4 +1,5 @@
 using System.Globalization;
+using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
 
@@ -74,6 +75,7 @@ public sealed class TaskDataSession
                 SessionActivity.Validating => "The open set is being validated. Choose it again when validation has finished.",
                 SessionActivity.Saving => "The open set is being saved for a download. Choose it again when the download has started.",
                 SessionActivity.Previewing => "What converting the open set would change is being worked out. Choose it again when that has finished.",
+                SessionActivity.Editing => "The open set is being checked after a change. Choose it again when that has finished.",
                 _ => "The open set is being converted. Choose it again when the conversion has finished.",
             });
             Changed?.Invoke();
@@ -131,18 +133,107 @@ public sealed class TaskDataSession
             // Validation runs without a break on a single-threaded host such as the browser: let the page show that
             // it started first.
             await Task.Delay(1).ConfigureAwait(false);
-            var result = await current.Set.ValidateAsync().ConfigureAwait(false);
-            current.SetValidation(result.Diagnostics, (timeProvider ?? TimeProvider.System).GetLocalNow());
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // E.g. a point file of the set that cannot be read.
-            ValidationFailure = ErrorText.For(ex);
+            await ValidateAsync(current, timeProvider).ConfigureAwait(false);
         }
         finally
         {
             Activity = SessionActivity.None;
             Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Changes a name of an element of the open set, in place, lists the change (<see cref="OpenedTaskData.Changes"/>)
+    /// and validates the set again, so that e.g. a name that is too long is reported at once. Does nothing while busy.
+    /// </summary>
+    /// <param name="field">The name, from <see cref="NameEdits.Of"/> for an element of the open set.</param>
+    /// <param name="typed">The name as the user typed it (see <see cref="NameEdits.Clean"/>).</param>
+    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
+    /// <returns>
+    /// Why the name was not changed, as a sentence for the user, e.g. an empty required name or a busy session;
+    /// <see langword="null"/> if it was changed or was already so.
+    /// </returns>
+    public async Task<string?> RenameAsync(NameField field, string? typed, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        var (value, problem) = NameEdits.Clean(field, typed);
+        if (problem is not null)
+        {
+            return problem;
+        }
+
+        if (Current is not { } current || !current.Contains(field.Element))
+        {
+            return "The element is no longer part of the open set; choose it again.";
+        }
+
+        if (Busy)
+        {
+            return "The open set is busy; change the name again when it has finished.";
+        }
+
+        await EditAsync(current, field, () => current.Rename(field, value), timeProvider).ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>
+    /// Puts a changed name back as it was and validates the set again. Does nothing while busy, or for a change that
+    /// cannot be undone (<see cref="NameChange.CanUndo"/>).
+    /// </summary>
+    /// <param name="change">A change of <see cref="OpenedTaskData.Changes"/> of the open set.</param>
+    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
+    public Task UndoAsync(NameChange change, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return Current is not { } current || Busy
+            ? Task.CompletedTask
+            : EditAsync(current, change.Field, () => current.Undo(change), timeProvider);
+    }
+
+    private async Task EditAsync(OpenedTaskData current, NameField field, Func<bool> edit, TimeProvider? timeProvider)
+    {
+        if (!edit())
+        {
+            return;
+        }
+
+        // A file saved before no longer holds the set.
+        Activity = SessionActivity.Editing;
+        LastSave = null;
+        SaveFailure = null;
+        ValidationFailure = null;
+        Changed?.Invoke();
+        try
+        {
+            // Validation runs without a break on a single-threaded host: let the page show the change first.
+            await Task.Delay(1).ConfigureAwait(false);
+            // The map names the partfields: read them again.
+            if (field.Element is IsoPartfield)
+            {
+                await current.ReadFieldsAsync().ConfigureAwait(false);
+            }
+
+            await ValidateAsync(current, timeProvider).ConfigureAwait(false);
+        }
+        finally
+        {
+            Activity = SessionActivity.None;
+            Changed?.Invoke();
+        }
+    }
+
+    // Validates a set and adds the result to its diagnostics, or says why validation stopped.
+    private async Task ValidateAsync(OpenedTaskData set, TimeProvider? timeProvider)
+    {
+        try
+        {
+            var result = await set.Set.ValidateAsync().ConfigureAwait(false);
+            set.SetValidation(result.Diagnostics, (timeProvider ?? TimeProvider.System).GetLocalNow());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // E.g. a point file of the set that cannot be read.
+            ValidationFailure = ErrorText.For(ex);
         }
     }
 
@@ -249,15 +340,7 @@ public sealed class TaskDataSession
             await revision.ReadFieldsAsync().ConfigureAwait(false);
             Current = revision;
             ValidationFailure = null;
-            try
-            {
-                var validation = await revision.Set.ValidateAsync().ConfigureAwait(false);
-                revision.SetValidation(validation.Diagnostics, (timeProvider ?? TimeProvider.System).GetLocalNow());
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                ValidationFailure = ErrorText.For(ex);
-            }
+            await ValidateAsync(revision, timeProvider).ConfigureAwait(false);
         }
         finally
         {
@@ -336,4 +419,7 @@ public enum SessionActivity
 
     /// <summary>Saving the open set for a download.</summary>
     Saving,
+
+    /// <summary>Validating the open set after a name was changed.</summary>
+    Editing,
 }

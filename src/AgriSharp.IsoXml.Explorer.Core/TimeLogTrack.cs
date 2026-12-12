@@ -8,9 +8,11 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <summary>A TimeLog whose track the map can show.</summary>
 /// <param name="Task">The task the TimeLog belongs to.</param>
 /// <param name="TimeLog">The TimeLog.</param>
-/// <param name="Title">How the map's picker names it: the task, and the TimeLog's file if the task has several.</param>
-public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog, string Title)
+public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 {
+    /// <summary>How the map's picker names it: the task as it is named now, and the TimeLog's file if the task has several.</summary>
+    public string Title => Task.TimeLogs.Count == 1 ? ModelTree.Name(Task) : $"{ModelTree.Name(Task)}, {TimeLog.FileName}";
+
     /// <summary>The TimeLogs of a set, in the order of the tasks.</summary>
     public static IReadOnlyList<TrackChoice> Of(TaskDataSet set)
     {
@@ -20,8 +22,7 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog, string Title)
         {
             foreach (var timeLog in task.TimeLogs)
             {
-                var title = task.TimeLogs.Count == 1 ? ModelTree.Name(task) : $"{ModelTree.Name(task)}, {timeLog.FileName}";
-                choices.Add(new TrackChoice(task, timeLog, title));
+                choices.Add(new TrackChoice(task, timeLog));
             }
         }
 

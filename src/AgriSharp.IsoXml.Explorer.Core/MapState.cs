@@ -6,7 +6,11 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>What the map must be told so that it shows what <see cref="MapState"/> holds.</summary>
 /// <param name="Set">The set or revision the changes are for.</param>
-/// <param name="Fields">Whether the map needs the partfields of the set: a new map, or another set or revision.</param>
+/// <param name="Fields">
+/// Whether the map needs the partfields of the set: a new map, another set or revision, or the partfields read again
+/// after a rename.
+/// </param>
+/// <param name="Partfields">The partfields to send.</param>
 /// <param name="Mark">Whether the chosen partfield changed.</param>
 /// <param name="Address">The chosen partfield's address, or <see langword="null"/> for none.</param>
 /// <param name="BringIntoView">
@@ -21,6 +25,7 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 public sealed record MapChanges(
     OpenedTaskData? Set,
     bool Fields,
+    FieldMap? Partfields,
     bool Mark,
     string? Address,
     bool BringIntoView,
@@ -59,6 +64,7 @@ public sealed class MapState
 
     // What the map was last told; null while there is no map.
     private OpenedTaskData? _drawn;
+    private FieldMap? _drawnFields;
     private string? _marked;
     private string? _clicked;
     private GridMap? _gridDrawn;
@@ -319,7 +325,8 @@ public sealed class MapState
         var address = Chosen is { } chosen && Set is not null ? ElementAddress.Of(Set.Set, new ElementTarget(chosen, null))?.ToString() : null;
         return new MapChanges(
             Set,
-            Fields: !ReferenceEquals(_drawn, Set),
+            Fields: !ReferenceEquals(_drawn, Set) || !ReferenceEquals(_drawnFields, Set?.Fields),
+            Partfields: Set?.Fields,
             Mark: address != _marked,
             Address: address,
             BringIntoView: _clicked != address,
@@ -337,7 +344,7 @@ public sealed class MapState
         ArgumentNullException.ThrowIfNull(changes);
         if (changes.Fields)
         {
-            _drawn = changes.Set;
+            (_drawn, _drawnFields) = (changes.Set, changes.Partfields);
         }
 
         if (changes.Mark)
@@ -404,6 +411,7 @@ public sealed class MapState
     public void MapRemoved()
     {
         _drawn = null;
+        _drawnFields = null;
         _marked = null;
         _gridDrawn = null;
         _trackDrawn = null;

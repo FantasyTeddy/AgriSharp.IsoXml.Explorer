@@ -190,7 +190,7 @@ public static class DeviceOverview
     }
 
     private static string ElementTitle(IsoDeviceElement element) =>
-        Stated(element.Designator) ?? element.Id?.ToString() ?? "Element without a name";
+        Stated(element.Designator) ?? element.Id?.ToString() ?? ModelTree.Unnamed("Device element");
 
     // A process data has no value of its own; a TimeLog records its values. Its unit is the one the device shows them in.
     private static string ProcessData(DeviceProcessDataNode node, Context marks)
@@ -207,7 +207,7 @@ public static class DeviceOverview
             unit += $"; the data dictionary's unit is {dictionaryUnit}";
         }
 
-        return $"{Stated(data.Designator) ?? "Without a name"}: {Ddi(data, data.Ddi, marks)}{unit}";
+        return $"{Stated(data.Designator) ?? ModelTree.Unnamed("Process data")}: {Ddi(data, data.Ddi, marks)}{unit}";
     }
 
     private static string Property(DevicePropertyNode node, Context marks)
@@ -218,7 +218,7 @@ public static class DeviceOverview
         var value = marks.Of(property, nameof(property.Value)) is { } mark
             ? $"value {ValueMarks.Describe(mark)}"
             : ValueScale.Of(node.ValuePresentation, ddi, marks.Names, marks.Device).Marked(property.Value);
-        return $"{Stated(property.Designator) ?? "Without a name"}: {Ddi(property, property.Ddi, marks)} = {value}";
+        return $"{Stated(property.Designator) ?? ModelTree.Unnamed("Property")}: {Ddi(property, property.Ddi, marks)} = {value}";
     }
 
     // A DDI that is missing or cannot be read holds 0, which is a DDI of its own.
