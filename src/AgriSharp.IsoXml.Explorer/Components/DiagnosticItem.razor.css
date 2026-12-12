@@ -1,0 +1,67 @@
+.diagnostic {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.severity {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    align-self: start;
+}
+
+.severity-error .severity {
+    color: var(--error);
+}
+
+.severity-warning .severity {
+    color: var(--warning);
+}
+
+.severity-info .severity {
+    color: var(--text-muted);
+}
+
+.diagnostic > * {
+    min-width: 0;
+}
+
+.diagnostic-message {
+    margin: 0 0 var(--space-1);
+    overflow-wrap: anywhere;
+}
+
+.diagnostic-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+.diagnostic-meta a {
+    font-family: var(--font-mono);
+    font-weight: 600;
+}
+
+.tag {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+}
+
+@media (max-width: 40rem) {
+    .diagnostic {
+        grid-template-columns: 1fr;
+        gap: var(--space-1);
+    }
+}

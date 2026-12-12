@@ -1,0 +1,23 @@
+/* TimeLog values: one chart per value, one below the other. */
+.timelog-charts {
+    display: grid;
+    gap: var(--space-4);
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.timelog-title {
+    margin: 0;
+    font-size: var(--text-md);
+}
+
+.timelog-detail {
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.timelog-chart {
+    height: 10rem;
+    margin-top: var(--space-2);
+}

@@ -1,0 +1,70 @@
+.intro {
+    max-width: 44rem;
+    margin: var(--space-6) auto 0;
+    text-align: center;
+}
+
+.lead {
+    color: var(--text-muted);
+    font-size: var(--text-lg);
+    margin-bottom: var(--space-6);
+}
+
+.intro ::deep .reading {
+    justify-content: center;
+}
+
+.try-example {
+    margin-top: var(--space-5);
+    color: var(--text-muted);
+}
+
+.basemap-notice {
+    margin-top: var(--space-5);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.basemap-notice p {
+    margin-bottom: var(--space-2);
+}
+
+.set-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+}
+
+.set-header h1 {
+    margin-bottom: var(--space-1);
+    word-break: break-word;
+}
+
+.panels {
+    display: grid;
+    gap: var(--space-5);
+}
+
+/* Links to the panels, below the set's name. */
+.page-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: 0 0 var(--space-5);
+    font-size: var(--text-sm);
+}
+
+.set-header:has(+ .page-nav) {
+    margin-bottom: var(--space-2);
+}
+
+.save-status:empty {
+    display: none;
+}
+
+.save-status .message {
+    margin: 0 0 var(--space-4);
+}

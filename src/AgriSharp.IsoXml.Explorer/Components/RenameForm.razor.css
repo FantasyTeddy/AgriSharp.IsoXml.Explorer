@@ -1,0 +1,34 @@
+.rename {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-sunken);
+}
+
+.rename fieldset {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.rename legend {
+    padding: 0;
+    margin-bottom: var(--space-1);
+    font-weight: 600;
+}
+
+.rename-field {
+    display: grid;
+    gap: var(--space-1);
+    max-width: 28rem;
+}
+
+.rename-field label {
+    font-size: var(--text-sm);
+    font-weight: 550;
+}

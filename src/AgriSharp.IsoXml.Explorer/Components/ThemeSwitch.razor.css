@@ -1,0 +1,55 @@
+@media (max-width: 40rem) {
+    .theme-switch label {
+        padding: var(--space-1);
+    }
+}
+
+/* Three radio buttons shown as one segmented control. */
+/* In the markup after the brand, so that both share the first row on a narrow screen; the tagline is shown between
+   them where there is room. */
+.theme-switch {
+    order: 3;
+    display: inline-flex;
+    margin: 0 0 0 auto;
+    padding: 2px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+    gap: 2px;
+}
+
+.theme-switch label {
+    display: inline-flex;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.theme-switch label:hover {
+    color: var(--text);
+}
+
+.theme-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.theme-switch label:has(:checked) {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* Forced colours (Windows High Contrast) drop the background that marks the chosen option. */
+@media (forced-colors: active) {
+    .theme-switch label:has(:checked) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
+.theme-switch label:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
