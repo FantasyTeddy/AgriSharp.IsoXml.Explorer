@@ -96,30 +96,51 @@ public static class TaskOverview
         return [.. set.TaskData.Tasks.Select(t => Card(t, assumed, marks, names))];
     }
 
-    /// <summary>The partfields, in the order of the set, each with the tasks that refer to it.</summary>
-    /// <param name="set">The set.</param>
+    /// <summary>Some tasks of the set, as <see cref="Tasks"/> describes them, e.g. those of a partfield.</summary>
+    /// <param name="set">The set; its times decide the offset assumed for a time without one.</param>
+    /// <param name="tasks">The tasks, in the order wanted.</param>
     /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Tasks"/>).</param>
-    /// <param name="map">The partfields as read for the map, for the areas of their boundaries.</param>
-    public static IReadOnlyList<FieldRow> Fields(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? map = null)
+    /// <param name="names">The data dictionary the user loaded, if any.</param>
+    public static IReadOnlyList<TaskCard> Cards(TaskDataSet set, IEnumerable<IsoTask> tasks, IEnumerable<Diagnostic>? diagnostics = null, IDdiDictionary? names = null)
     {
         ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(tasks);
         var marks = ValueMarks.From(diagnostics);
-        // Once for all partfields: a large set may have thousands of each.
-        var tasks = set.TaskData.Tasks
-            .Where(t => t.Partfield?.Target is not null)
-            .ToLookup(t => (object)t.Partfield!.Target!, ReferenceEqualityComparer.Instance);
-        return
-        [
-            .. set.TaskData.Partfields.Select(p => new FieldRow(
-                p,
-                ModelTree.Name(p),
-                StatedArea(p, marks),
-                BoundaryArea(p, marks, map),
-                Name(p.Field),
-                Name(p.Farm),
-                Name(p.Customer),
-                [.. tasks[p]])),
-        ];
+        var assumed = AssumedOffset(set);
+        return [.. tasks.Select(t => Card(t, assumed, marks, names))];
+    }
+
+    /// <summary>One task of the set, as <see cref="Tasks"/> describes it.</summary>
+    /// <param name="set">The set; its times decide the offset assumed for a time without one.</param>
+    /// <param name="task">The task.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Tasks"/>).</param>
+    /// <param name="names">The data dictionary the user loaded, if any.</param>
+    public static TaskCard Task(TaskDataSet set, IsoTask task, IEnumerable<Diagnostic>? diagnostics = null, IDdiDictionary? names = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(task);
+        return Card(task, AssumedOffset(set), ValueMarks.From(diagnostics), names);
+    }
+
+    /// <summary>A partfield with what it belongs to and the tasks that refer to it, in the order of the set.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="partfield">The partfield.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Tasks"/>).</param>
+    /// <param name="map">The partfields as read for the map, for the area of its boundary.</param>
+    public static FieldRow Field(TaskDataSet set, IsoPartfield partfield, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? map = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(partfield);
+        var marks = ValueMarks.From(diagnostics);
+        return new FieldRow(
+            partfield,
+            ModelTree.Name(partfield),
+            StatedArea(partfield, marks),
+            BoundaryArea(partfield, marks, map),
+            Name(partfield.Field),
+            Name(partfield.Farm),
+            Name(partfield.Customer),
+            [.. set.TaskData.Tasks.Where(t => ReferenceEquals(t.Partfield?.Target, partfield))]);
     }
 
     /// <summary>The stated area of a partfield and the area of its boundary, as <see cref="FieldRow"/> gives them.</summary>

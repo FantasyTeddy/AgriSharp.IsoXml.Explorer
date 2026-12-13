@@ -831,6 +831,20 @@ tr[aria-current="true"] > th {
     font-size: var(--text-sm);
 }
 
+/* A task's status as a small box, so that a long one, e.g. one the standard does not define, wraps inside it. */
+.status {
+    display: inline-block;
+    flex: 0 1 auto;
+    text-align: center;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--control-border);
+    border-radius: 0.8em;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.6;
+}
+
 .field-task:not(:last-child)::after {
     content: ", ";
 }

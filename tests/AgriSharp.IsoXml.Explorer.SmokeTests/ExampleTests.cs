@@ -76,11 +76,20 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(byName).ToHaveAttributeAsync("aria-sort", "descending");
         await Expect(names.First).ToHaveTextAsync("Top dressing");
 
-        // A task's details, beside the view, and its facts below the table.
-        await Expect(_page.GetByText("Choose a task to see what it sets, with what, and when.")).ToBeVisibleAsync();
+        // Beside the view, the set's overview until a task is chosen, then the task's facts.
+        var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
+        await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 2 })).ToBeVisibleAsync();
+        await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["3 partfields", "4 tasks", "1 device"]);
         await ChooseTaskAsync("Spring fertilizing");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Complementary, new() { Name = "Details" }).GetByRole(AriaRole.Heading, new() { Name = "TSK1 · Spring fertilizing", Exact = true })).ToBeFocusedAsync();
+        await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
+        await Expect(pane.Locator(".details-facts")).ToContainTextAsync("StatusCompleted");
+        await Expect(pane.Locator(".details-facts")).ToContainTextAsync("PartfieldNorth field (12.5 ha)");
+
+        // Its partfield, one jump away, with the focus on its name.
+        await pane.GetByRole(AriaRole.Button, new() { Name = "North field (12.5 ha)" }).ClickAsync();
+        await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeFocusedAsync();
+        await Expect(pane.Locator(".details-tasks li")).ToHaveTextAsync(["Spring fertilizing Status: Completed"]);
+        await ChooseTaskAsync("Spring fertilizing");
 
         // The report leads to the problems, and the page's own script moves the focus there.
         await Report().ClickAsync();
@@ -109,8 +118,13 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" }).GetByText("Rate: DDI 1 (hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
 
         await devices.GetByRole(AriaRole.Button, new() { Name = "Details of Sprayer", Exact = true }).ClickAsync();
-        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("DVC1 · Sprayer");
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Sprayer");
         await Expect(devices.Locator(".device-card[aria-current='true'] h3")).ToHaveTextAsync("Sprayer");
+
+        // From the device's details back to its card.
+        await Tab("Map").ClickAsync();
+        await _page.Locator(".model-details").GetByRole(AriaRole.Button, new() { Name = "Show in Devices" }).ClickAsync();
+        await Expect(devices.Locator(".device-card[aria-current='true'] h3")).ToBeFocusedAsync();
         await NoErrorsAsync();
     }
 
@@ -152,30 +166,29 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var details = _page.Locator(".model-details h2");
 
         await TreeItem("South field").ClickAsync();
-        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await Expect(details).ToHaveTextAsync("South field");
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD2$"));
-        await Expect(_page.Locator(".fields tr[aria-current='true'] th")).ToHaveTextAsync("South field");
+        await Expect(TreeItem("South field")).ToHaveAttributeAsync("aria-selected", "true");
 
         // Another view takes the place of the step in the history; another element adds one.
         await Tab("Tasks").ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD2$"));
         await ChooseTaskAsync("Spring fertilizing");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK1$"));
 
         // Going back chooses the partfield again, in the same view.
         await _page.GoBackAsync();
-        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await Expect(details).ToHaveTextAsync("South field");
         await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
 
         // A conversion keeps the element; so does reading the original again.
         await ConvertButton(3).ClickAsync();
         await ConvertDialog(3).GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Converted to version 3" })).ToBeVisibleAsync();
-        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await Expect(details).ToHaveTextAsync("South field");
         await _page.Locator(".set-changes").GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
         await Expect(ConvertButton(3)).ToBeVisibleAsync();
-        await Expect(details).ToHaveTextAsync("PFD2 · South field");
+        await Expect(details).ToHaveTextAsync("South field");
         await NoErrorsAsync();
     }
 
@@ -185,7 +198,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GotoAsync(site.Address + "#view=devices&select=PFD3");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
 
-        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("PFD3 · Meadow");
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Meadow");
         await Expect(Tab("Devices")).ToHaveAttributeAsync("aria-selected", "true");
 
         // Choosing another element and then the first again names each in the address.
@@ -199,7 +212,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GotoAsync("about:blank");
         await _page.GotoAsync(site.Address + "#select=PFD99");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
-        await Expect(_page.Locator(".model-details")).ToContainTextAsync("Choose an element in the list to see its values.");
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("example.zip");
         await Assertions.Expect(_page).ToHaveURLAsync(site.Address);
         await NoErrorsAsync();
     }
@@ -211,6 +224,13 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
+
+        // An element's details list its problems, without a button that leads to it again.
+        await TreeItem("South field, 1 error.").ClickAsync();
+        var problems = _page.Locator(".model-details").GetByRole(AriaRole.List, new() { Name = "Problems" });
+        await Expect(problems.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        await Expect(problems).ToContainTextAsync("'8.25 ha'");
+        await Expect(problems.GetByRole(AriaRole.Button, new() { Name = "Show element" })).ToHaveCountAsync(0);
 
         await Tab("Problems").ClickAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Validate", Exact = true }).ClickAsync();
@@ -371,7 +391,6 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Tab("Tasks").ClickAsync();
         await ChooseTaskAsync("Spring fertilizing");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         var details = _page.Locator(".model-details");
 
         await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
@@ -380,7 +399,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await name.FillAsync("Spring spraying");
         await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
 
-        await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring spraying", Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = "Spring spraying", Exact = true })).ToBeVisibleAsync();
         await Expect(_page.Locator(".set-changes a")).ToHaveTextAsync("1 change in this tab, not downloaded (go to the changes)");
         var changes = _page.Locator(".changes");
         await Expect(changes.Locator(".change p")).ToHaveTextAsync("Task Spring spraying: name “Spring fertilizing” → to “Spring spraying”");
@@ -423,7 +442,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(TreeItem("Spring fertilizing")).ToBeFocusedAsync();
         await Expect(changes).ToHaveCountAsync(0);
         await Tab("Tasks").ClickAsync();
-        await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
         await Expect(details.Locator(".field-problems")).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }
@@ -459,7 +478,6 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Typing in a field types.
         await _page.Keyboard.PressAsync("2");
         await ChooseTaskAsync("Spring fertilizing");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         var details = _page.Locator(".model-details");
         await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
         var name = details.GetByRole(AriaRole.Textbox, new() { Name = "Name (optional)" });
@@ -513,7 +531,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(TreeItem("North field")).ToBeFocusedAsync();
         await _page.Keyboard.PressAsync("Enter");
         await Expect(TreeItem("North field")).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("PFD1 · North field");
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("North field");
 
         // Left goes up to the group, again collapses it; letters move to a name, keys are not shortcuts here.
         await _page.Keyboard.PressAsync("ArrowLeft");

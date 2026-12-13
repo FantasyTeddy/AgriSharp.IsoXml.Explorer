@@ -144,11 +144,11 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
 
-        await _page.Locator(".fields").GetByRole(AriaRole.Button, new() { Name = "Meadow", Exact = true }).ClickAsync();
+        await TreeItem("Meadow").ClickAsync();
 
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "PFD3");
         await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("Meadow: stated area 4 ha; area of the boundary 4.0261 ha, 0.7 % more than stated.");
-        await Expect(_page.Locator(".fields tr[aria-current='true'] td").Nth(1)).ToHaveTextAsync("4.0261 ha, 0.7 % more than stated");
+        await Expect(_page.Locator(".details-facts")).ToContainTextAsync("Boundary area4.0261 ha, 0.7 % more than stated");
         await NoErrorsAsync();
     }
 
@@ -237,7 +237,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await zip.SaveAsAsync(path);
         try
         {
-            await _page.Locator(".fields").GetByRole(AriaRole.Button, new() { Name = "Meadow", Exact = true }).ClickAsync();
+            await TreeItem("Meadow").ClickAsync();
             await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "PFD3");
 
             // The same set again, opened as a file: it has a PFD3 too, which is not chosen.

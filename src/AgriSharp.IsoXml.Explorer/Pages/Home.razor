@@ -107,10 +107,9 @@
                     {
                         <TimeLogView Names="DdiNames.Dictionary" EditCount="current.EditCount" Track="@(_track is { } track && ReferenceEquals(track.Set, current) ? track : null)" />
                     }
-                    <FieldsView Set="current" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
                 </div>
                 <div role="tabpanel" id="view-tasks" aria-labelledby="tab-tasks" hidden="@(shownView != WorkspaceView.Tasks)">
-                    <TasksView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" OnSelect="SelectElement" Selected="Selection.In(current)?.Element" />
+                    <TasksView Set="current" Names="DdiNames.Dictionary" OnSelect="SelectElement" Selected="Selection.In(current)?.Element" />
                 </div>
                 <div role="tabpanel" id="view-devices" aria-labelledby="tab-devices" hidden="@(shownView != WorkspaceView.Devices)">
                     <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
@@ -138,7 +137,7 @@
             </main>
 
             <aside class="pane pane-right" aria-label="Details">
-                <ModelView Set="current" Target="Selection.In(current)" OnSelect="SelectElement" @ref="_model" />
+                <ModelView Set="current" Target="Selection.In(current)" Names="DdiNames.Dictionary" OnSelect="SelectElement" OnView="ShowView" @ref="_model" />
             </aside>
         </div>
 

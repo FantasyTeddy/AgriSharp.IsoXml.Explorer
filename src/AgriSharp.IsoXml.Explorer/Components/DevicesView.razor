@@ -23,13 +23,13 @@
             @for (var i = 0; i < Math.Min(_limit, _cards.Count); i++)
             {
                 var card = _cards[i];
-                var headingId = $"device-{i}";
+                var headingId = HeadingId(i);
                 var treeId = $"device-{i}-elements";
                 var open = _open.Contains(card.Device);
                 <li>
                     <article class="task-card device-card" aria-labelledby="@headingId" aria-current="@(ReferenceEquals(card.Device, Selected) ? "true" : null)">
                         <header class="task-card-header">
-                            <h3 id="@headingId">@card.Title</h3>
+                            <h3 id="@headingId" tabindex="-1">@card.Title</h3>
                         </header>
                         <dl class="task-facts device-facts">
                             @Text("ID", card.Id)
@@ -220,4 +220,7 @@
 
     private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
         @<div class="task-fact"><dt>@label</dt><dd>@value</dd></div>;
+
+    /// <summary>The ID of the heading of the device at this place in the set, once its card is shown.</summary>
+    public static string HeadingId(int index) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"device-{index}");
 }

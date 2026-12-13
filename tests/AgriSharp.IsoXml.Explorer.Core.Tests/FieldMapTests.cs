@@ -101,7 +101,7 @@ public class FieldMapTests
 
         Assert.StartsWith("Broken: ", Assert.Single(map.Failures), StringComparison.Ordinal);
         Assert.Null(map.AreaOf(set.TaskData.Partfields[0]));
-        Assert.Equal("cannot be read (see the map)", TaskOverview.Fields(set, null, map)[0].BoundaryArea);
+        Assert.Equal("cannot be read (see the map)", FieldRows.Of(set, null, map)[0].BoundaryArea);
         Assert.True(map.CouldNotRead(set.TaskData.Partfields[0]));
         Assert.False(map.CouldNotRead(set.TaskData.Partfields[1]));
         Assert.NotNull(map.AreaOf(set.TaskData.Partfields[1]));
@@ -120,7 +120,7 @@ public class FieldMapTests
         Assert.Empty(map.Kinds);
         Assert.Null(map.AreaOf(set.TaskData.Partfields[0]));
         Assert.Null(map.AreaOf(set.TaskData.Partfields[1]));
-        Assert.Null(TaskOverview.Fields(set, null, map)[1].BoundaryArea);
+        Assert.Null(FieldRows.Of(set, null, map)[1].BoundaryArea);
     }
 
     [Theory]
@@ -139,7 +139,7 @@ public class FieldMapTests
         var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: Token);
         var map = await FieldMap.ReadAsync(loaded.TaskDataSet, Token);
 
-        var rows = TaskOverview.Fields(loaded.TaskDataSet, loaded.Diagnostics, map);
+        var rows = FieldRows.Of(loaded.TaskDataSet, loaded.Diagnostics, map);
 
         Assert.Equal("8.2506 ha", rows[1].BoundaryArea);
         Assert.Equal("12.5413 ha, 16.4 % less than stated", rows[0].BoundaryArea);

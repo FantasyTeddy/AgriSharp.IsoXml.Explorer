@@ -1,4 +1,5 @@
 @using AgriSharp.IsoXml.Diagnostics
+@using AgriSharp.IsoXml.Model
 @* One diagnostic of a list: its severity, message, code with its documentation, and where it is. *@
 
 <li class="diagnostic severity-@SeverityClass(Entry.Diagnostic.Severity)">
@@ -21,7 +22,7 @@
             {
                 <span>@where</span>
             }
-            @if (ElementTarget.Of(Entry.Diagnostic) is { } target)
+            @if (ElementTarget.Of(Entry.Diagnostic) is { } target && !(ReferenceEquals(target.Element, Here) && target.Within is null))
             {
                 <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
             }
@@ -40,6 +41,10 @@
     /// <summary>A short note shown after the location, e.g. where the diagnostic came from.</summary>
     [Parameter]
     public string? Tag { get; set; }
+
+    /// <summary>The element whose details list the diagnostic, if any: no button leads to it again.</summary>
+    [Parameter]
+    public IsoElement? Here { get; set; }
 
     /// <summary>Called with the element the diagnostic is about, when the user asks to see it.</summary>
     [Parameter]

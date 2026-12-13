@@ -159,13 +159,13 @@ public class TaskOverviewTests
         var zip = await TestFiles.ProblemsZipAsync();
         var loaded = await TaskDataSet.LoadAsync(new MemoryStream(zip), cancellationToken: TestContext.Current.CancellationToken);
 
-        var rows = TaskOverview.Fields(loaded.TaskDataSet, loaded.Diagnostics);
+        var rows = FieldRows.Of(loaded.TaskDataSet, loaded.Diagnostics);
 
         // The south field's area is written with its unit; the model holds 0 in its place.
         Assert.Equal("cannot be read: '8.25 ha' as written", rows[1].Area);
         // The north field states a fifth more than its boundary holds; the stated value is shown as it is.
         Assert.Equal("15 ha", rows[0].Area);
-        Assert.Equal("0 ha (stated; may mean not known)", TaskOverview.Fields(loaded.TaskDataSet)[1].Area);
+        Assert.Equal("0 ha (stated; may mean not known)", FieldRows.Of(loaded.TaskDataSet)[1].Area);
     }
 
     [Fact]
@@ -271,11 +271,25 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Describes_one_task_as_the_list_does()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var listed = TaskOverview.Tasks(set);
+
+        foreach (var (task, card) in set.TaskData.Tasks.Zip(listed))
+        {
+            Assert.Equivalent(card, TaskOverview.Task(set, task), strict: true);
+        }
+
+        Assert.Equivalent(listed.Skip(1).Take(2), TaskOverview.Cards(set, set.TaskData.Tasks.Skip(1).Take(2)), strict: true);
+    }
+
+    [Fact]
     public async Task Lists_the_fields_with_their_tasks()
     {
         var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
 
-        var fields = TaskOverview.Fields(set);
+        var fields = FieldRows.Of(set);
 
         Assert.Equal(["North field", "South field", "Meadow"], fields.Select(f => f.Title));
         Assert.Equal(["12.5 ha", "8.25 ha", "4 ha"], fields.Select(f => f.Area));
@@ -294,7 +308,7 @@ public class TaskOverviewTests
         root.Tasks.Insert(0, second);
         root.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 6), Partfield = Ref.Unresolved<IsoPartfield>(new IsoId("PFD", 9)) });
 
-        var fields = TaskOverview.Fields(set);
+        var fields = FieldRows.Of(set);
 
         Assert.Equal([second, root.Tasks[1]], fields[0].Tasks);
         // Of the six tasks, the spraying task has no partfield and the last refers to one that does not exist.

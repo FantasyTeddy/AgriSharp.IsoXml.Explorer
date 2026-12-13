@@ -35,7 +35,7 @@
                         aria-label="@($"{group.Group!.Name}, {Counts.Of(group.Count, "element", "elements")}{marks.Hidden}")" tabindex="@TabIndex(group)">
                         <div class="nav-row nav-group" @onclick="() => ActivateAsync(group)">
                             <Icon Name="@(group.Expanded == true ? "expanded" : group.Expanded == false ? "collapsed" : "none")" Class="nav-chevron" />
-                            <Icon Name="@GroupIcon(group.Group!.Code)" Class="nav-kind" />
+                            <Icon Name="@KindIcons.Of(group.Group!.Code)" Class="nav-kind" />
                             <span class="nav-label">@group.Group!.Name</span>
                             @if (marks.Errors > 0)
                             {
@@ -384,17 +384,6 @@
         true => "true",
         false => "false",
         null => null,
-    };
-
-    private static string GroupIcon(string code) => code switch
-    {
-        "PFD" => "partfields",
-        "TSK" => "tasks",
-        "DVC" => "devices",
-        "PDT" => "products",
-        "FRM" => "farms",
-        "CTR" => "customers",
-        _ => "workers",
     };
 
     private IReadOnlyList<DiagnosticEntry> Entries(IsoElement element)

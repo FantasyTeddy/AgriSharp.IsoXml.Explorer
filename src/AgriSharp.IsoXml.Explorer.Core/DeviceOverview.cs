@@ -71,11 +71,7 @@ public static class DeviceOverview
         var tasks = new Dictionary<IsoDevice, List<IsoTask>>(ReferenceEqualityComparer.Instance);
         foreach (var task in set.TaskData.Tasks)
         {
-            var used = new HashSet<IsoDevice>(ReferenceEqualityComparer.Instance);
-            used.UnionWith(task.DeviceAllocations.Select(a => a.Device?.Target)
-                .Concat(task.Connections.SelectMany(c => new[] { c.FirstDevice?.Target, c.SecondDevice?.Target }))
-                .OfType<IsoDevice>());
-            foreach (var device in used)
+            foreach (var device in Uses(task))
             {
                 if (!tasks.TryGetValue(device, out var list))
                 {
@@ -86,19 +82,40 @@ public static class DeviceOverview
             }
         }
 
-        return
-        [
-            .. set.TaskData.Devices.Select(d => new DeviceCard(
-                d,
-                ModelTree.Name(d),
-                d.Id?.ToString(),
-                Stated(d.SerialNumber),
-                Stated(d.SoftwareVersion),
-                marks.Of(d, nameof(d.ClientName)) is { } mark ? ValueMarks.Describe(mark) : d.ClientName.ToString(),
-                tasks.TryGetValue(d, out var list) ? [.. list.Select(t => new Named(ModelTree.Name(t), t))] : [],
-                d.Elements.Count)),
-        ];
+        return [.. set.TaskData.Devices.Select(d => Card(d, tasks.TryGetValue(d, out var list) ? list : [], marks))];
     }
+
+    /// <summary>One device of the set, as <see cref="Devices"/> describes it.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="device">The device.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Devices"/>).</param>
+    public static DeviceCard Device(TaskDataSet set, IsoDevice device, IEnumerable<Diagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(device);
+        var tasks = set.TaskData.Tasks.Where(t => Uses(t).Contains(device));
+        return Card(device, [.. tasks], ValueMarks.From(diagnostics));
+    }
+
+    // The devices a task allocates or connects, each once.
+    private static HashSet<IsoDevice> Uses(IsoTask task)
+    {
+        var used = new HashSet<IsoDevice>(ReferenceEqualityComparer.Instance);
+        used.UnionWith(task.DeviceAllocations.Select(a => a.Device?.Target)
+            .Concat(task.Connections.SelectMany(c => new[] { c.FirstDevice?.Target, c.SecondDevice?.Target }))
+            .OfType<IsoDevice>());
+        return used;
+    }
+
+    private static DeviceCard Card(IsoDevice device, IReadOnlyList<IsoTask> tasks, ValueMarks marks) => new(
+        device,
+        ModelTree.Name(device),
+        device.Id?.ToString(),
+        Stated(device.SerialNumber),
+        Stated(device.SoftwareVersion),
+        marks.Of(device, nameof(device.ClientName)) is { } mark ? ValueMarks.Describe(mark) : device.ClientName.ToString(),
+        [.. tasks.Select(t => new Named(ModelTree.Name(t), t))],
+        device.Elements.Count);
 
     /// <summary>
     /// The element tree of a device, built by the library: each element with its process data and properties. Build it

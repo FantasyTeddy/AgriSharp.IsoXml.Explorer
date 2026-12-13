@@ -1,10 +1,12 @@
+using System.Globalization;
+using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Explorer.Core;
 using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
 
 namespace AgriSharp.IsoXml.Explorer.Components;
 
-/// <summary>The values of the chosen main element of the open set.</summary>
+/// <summary>The details of the chosen main element of the open set, or of the set when none is chosen.</summary>
 public sealed partial class ModelView
 {
     private OpenedTaskData? _shownSet;
@@ -20,6 +22,28 @@ public sealed partial class ModelView
     private bool _focusRename;
     private ElementReference _renameButton;
     private int _detailsEdits;
+    private IDdiDictionary? _detailsNamedBy;
+
+    // What the details say about the element by its kind, and the problems that lead to it.
+    private TaskCard? _task;
+    private FieldRow? _field;
+    private IReadOnlyList<TaskCard> _fieldTasks = [];
+    private DeviceCard? _device;
+    private IReadOnlyList<DiagnosticEntry> _problems = [];
+
+    // The elements that refer to this one and are not listed among its facts already, e.g. a partfield's tasks.
+    private IReadOnlyList<IsoElement> _referrers = [];
+    private int _referrerLimit = TasksShown;
+    private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
+    private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
+        new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
+    private int _problemLimit = ProblemsShown;
+
+    // The first problems of an element; the rest on request, so that the facts stay in view.
+    private const int ProblemsShown = 5;
+
+    // The tasks a partfield's details list, and the first referrers or devices' tasks: a large set may have thousands.
+    private const int TasksShown = 50;
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -31,6 +55,14 @@ public sealed partial class ModelView
     /// <summary>Called when the user chooses an element here.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
+
+    /// <summary>Called with a view the user wants to see, e.g. the problems from the set's overview.</summary>
+    [Parameter]
+    public EventCallback<WorkspaceView> OnView { get; set; }
+
+    /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the file states none.</summary>
+    [Parameter]
+    public IDdiDictionary? Names { get; set; }
 
     /// <summary>Moves the focus to the chosen element's values once they are shown, e.g. after following a diagnostic.</summary>
     public void FocusDetails()
@@ -50,17 +82,18 @@ public sealed partial class ModelView
             _renaming = false;
         }
 
-        if (Target != _shownTarget || (Target is not null && (!ReferenceEquals(_detailsFrom, Set.Diagnostics) || _detailsEdits != Set.EditCount)))
+        if (Target != _shownTarget || (Target is not null
+            && (!ReferenceEquals(_detailsFrom, Set.Diagnostics) || _detailsEdits != Set.EditCount || !ReferenceEquals(_detailsNamedBy, Names))))
         {
             // Another element, or validation changed which of its values are marked as missing or unreadable, or a name
-            // was changed.
+            // was changed, or the data dictionary that names the setpoints.
             Show(Target);
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Target];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Target, Names];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -83,9 +116,11 @@ public sealed partial class ModelView
         if (target?.Element != _shownTarget?.Element)
         {
             _renaming = false;
+            _problemLimit = ProblemsShown;
         }
 
         _shownTarget = target;
+        (_task, _field, _fieldTasks, _device, _problems, _referrers) = (null, null, [], null, [], []);
         if (target is null)
         {
             _details = null;
@@ -94,8 +129,88 @@ public sealed partial class ModelView
         }
 
         _names = NameEdits.Of(target.Element);
-
         _details = Details(target.Element);
+        _detailsNamedBy = Names;
+        _problems = [.. ByElement().GetValueOrDefault(target.Element, [])
+            .OrderByDescending(e => e.Diagnostic.Severity)];
+
+        var diagnostics = Set.Diagnostics.Select(d => d.Diagnostic).ToList();
+        switch (target.Element)
+        {
+            case IsoTask task:
+                _task = TaskOverview.Task(Set.Set, task, diagnostics, Names);
+                break;
+            case IsoPartfield partfield:
+                _field = TaskOverview.Field(Set.Set, partfield, diagnostics, Set.Fields);
+                _fieldTasks = TaskOverview.Cards(Set.Set, _field.Tasks.Take(TasksShown), diagnostics, Names);
+                break;
+            case IsoDevice device:
+                _device = DeviceOverview.Device(Set.Set, device, diagnostics);
+                break;
+        }
+
+        var listed = new HashSet<IsoElement>(
+            (_field?.Tasks ?? []).Concat(_device?.Tasks.Select(t => t.Target).OfType<IsoElement>() ?? []),
+            ReferenceEqualityComparer.Instance);
+        _referrers = [.. _details.ReferencedBy.Where(r => !listed.Contains(r))];
+        _referrerLimit = TasksShown;
+    }
+
+    // The problems by the element they lead to, grouped once per list: validation replaces it.
+    private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement()
+    {
+        if (!ReferenceEquals(_groupedFrom, Set.Diagnostics))
+        {
+            _groupedFrom = Set.Diagnostics;
+            _byElement = DiagnosticList.ByElement(Set.Diagnostics);
+        }
+
+        return _byElement;
+    }
+
+    // A problem about an element inside this one shows where it is.
+    private async Task ShowWithinAsync(ElementTarget target)
+    {
+        await OnSelect.InvokeAsync(target);
+        FocusDetails();
+    }
+
+    private static string? IdOf(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
+
+    // The set's main counts, for its overview.
+    private IEnumerable<(int Count, string Label)> Stats()
+    {
+        foreach (var (code, one, many) in new[] { ("PFD", "partfield", "partfields"), ("TSK", "task", "tasks"), ("DVC", "device", "devices") })
+        {
+            var count = Set.Summary.Elements.FirstOrDefault(e => e.Code == code)?.Count ?? 0;
+            yield return (count, count == 1 ? one : many);
+        }
+    }
+
+    private string ReportIcon() => DiagnosticList.Count(Set.Diagnostics) switch
+    {
+        { Errors: > 0 } => "error",
+        { Warnings: > 0 } => "warning",
+        _ => "check",
+    };
+
+    private static string? NotRead(TaskCard card) => card.TimesNotRead == 0 ? null :
+        string.Create(CultureInfo.InvariantCulture, $"{card.TimesNotRead} (start missing or cannot be read)");
+
+    private static string? Data(TaskCard card)
+    {
+        var parts = new List<string>();
+        if (card.Grids > 0)
+        {
+            parts.Add(Counts.Of(card.Grids, "grid (e.g. a prescription map)", "grids"));
+        }
+
+        if (card.TimeLogs > 0)
+        {
+            parts.Add(Counts.Of(card.TimeLogs, "TimeLog (recorded data)", "TimeLogs (recorded data)"));
+        }
+
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
     // A jump from a value, e.g. to the farm of a task, moves the focus to the values of the element it leads to.

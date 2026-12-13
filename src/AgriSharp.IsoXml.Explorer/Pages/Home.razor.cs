@@ -1,5 +1,6 @@
 using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
+using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
@@ -274,6 +275,32 @@ public sealed partial class Home : IAsyncDisposable
     private static string Report(OpenedTaskData set) =>
         (set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(set.Diagnostics);
 
+    // A view the details lead to, e.g. the problems from the set's overview: shown, and continued at its heading.
+    private void ShowView(WorkspaceView view)
+    {
+        if (ViewHeading(view) is { } heading)
+        {
+            GoTo(view, heading);
+        }
+        else
+        {
+            ChooseView(view);
+        }
+    }
+
+    // The Devices view is shown at the chosen device's card, if it is shown, else at the view's heading.
+    private string? ViewHeading(WorkspaceView view) => view switch
+    {
+        WorkspaceView.Problems => Diagnostics,
+        WorkspaceView.Devices => Session.Current is { } current && Selection.In(current)?.Element is IsoDevice device
+            ? DevicesView.HeadingId(current.Set.TaskData.Devices.IndexOf(device))
+            : DevicesHeading,
+        WorkspaceView.Files => "summary-heading",
+        _ => null,
+    };
+
+    private const string DevicesHeading = "devices-heading";
+
     // A jump, e.g. from a diagnostic or a list: choose the element and continue at its values.
     private void ShowElement(ElementTarget target)
     {
@@ -417,7 +444,8 @@ public sealed partial class Home : IAsyncDisposable
         try
         {
             _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
-            await _page.InvokeVoidAsync("focus", id);
+            // A device's card may be past those shown: then the view's heading.
+            await _page.InvokeVoidAsync("focus", id, id.StartsWith("device-", StringComparison.Ordinal) ? DevicesHeading : null);
         }
         catch (JSException)
         {

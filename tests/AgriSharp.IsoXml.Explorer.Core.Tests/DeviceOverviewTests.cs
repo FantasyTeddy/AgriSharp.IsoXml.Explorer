@@ -43,6 +43,16 @@ public class DeviceOverviewTests
         set.TaskData.Tasks.Add(task);
 
         Assert.Equal([new Named("Made-up task", task)], DeviceOverview.Devices(set)[0].Tasks);
+        Assert.Equal([new Named("Made-up task", task)], DeviceOverview.Device(set, device).Tasks);
+    }
+
+    [Fact]
+    public async Task Describes_one_device_as_the_list_does()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+
+        Assert.Equal(DeviceOverview.Devices(set)[0] with { Tasks = [] }, DeviceOverview.Device(set, set.TaskData.Devices[0]) with { Tasks = [] });
+        Assert.Equal(DeviceOverview.Devices(set)[0].Tasks, DeviceOverview.Device(set, set.TaskData.Devices[0]).Tasks);
     }
 
     [Fact]

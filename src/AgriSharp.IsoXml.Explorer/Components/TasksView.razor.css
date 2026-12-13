@@ -1,4 +1,4 @@
-/* Tasks: one row per task, sortable by each column; the chosen task's card below. */
+/* Tasks: one row per task, sortable by each column; the chosen task shows in the details pane. */
 .table-wrap {
     margin-top: var(--space-4);
 }
@@ -58,31 +58,4 @@
 .task-table .badge .icon {
     width: 0.875rem;
     height: 0.875rem;
-}
-
-.task-card {
-    margin-top: var(--space-5);
-}
-
-.task-hint {
-    margin: var(--space-4) 0 0;
-}
-
-/* A box, so that a long status, e.g. one the standard does not define, wraps inside it. */
-.status {
-    display: inline-block;
-    flex: 0 1 auto;
-    text-align: center;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--control-border);
-    border-radius: 0.8em;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    line-height: 1.6;
-}
-
-.task-problems {
-    color: var(--error);
-    font-weight: 600;
 }
