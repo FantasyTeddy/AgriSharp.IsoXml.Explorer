@@ -1,0 +1,42 @@
+@* An icon button with a tooltip that also shows on keyboard focus. The button is named by Label; the tooltip repeats it
+   for sight and is hidden from screen readers; Escape hides it until the pointer or the focus leaves. Further
+   attributes, e.g. aria-expanded, go to the button. *@
+<span class="tip-wrap @(_dismissed ? "tip-dismissed" : null)" @onmouseleave="Reset">
+    <button type="button" class="icon-button @Class" aria-label="@Label" @onclick="OnClick" @onkeydown="OnKeyDown"
+            @onfocusout="Reset" @attributes="Attributes" @ref="_button">
+        <Icon Name="@Icon" />
+    </button>
+    <span class="tip" aria-hidden="true">@Label</span>
+</span>
+
+@code {
+    private ElementReference _button;
+    private bool _dismissed;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = null!;
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IDictionary<string, object>? Attributes { get; set; }
+
+    public ValueTask FocusAsync() => _button.FocusAsync();
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            _dismissed = true;
+        }
+    }
+
+    private void Reset() => _dismissed = false;
+}

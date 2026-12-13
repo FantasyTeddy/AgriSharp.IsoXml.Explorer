@@ -3,37 +3,26 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-@* A button that shows the two ways to download the set: a disclosure, so that the choices are ordinary buttons. *@
-<div class="download" @onkeydown="OnKeyDownAsync">
-    <button type="button" class="button" @ref="_toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? "download-choices" : null)"
-            @onclick="() => _open = !_open">
-        <Icon Name="download" />
-        Download
-    </button>
-    @if (_open)
+@* The two ways to download the set, behind an icon; it stands out while changes are not downloaded. *@
+<IconMenu Id="download-choices" Label="Download" Icon="download" Class="@(Set.HasChangesNotDownloaded ? "icon-button-primary" : null)" @ref="_menu">
+    @if (Set.Changes.Count > 0)
     {
-        <div id="download-choices" class="download-choices">
-            @if (Set.Changes.Count > 0)
-            {
-                <p class="download-note">With the @Counts.Changes(Set.Changes.Count) made in this tab.</p>
-            }
-            <button type="button" class="download-choice" @onclick="() => DownloadAsync(DownloadFormat.Zip)"
-                    aria-disabled="@(Session.Busy ? "true" : "false")">
-                As a zip file
-                <span class="download-hint">@TaskDataDownload.FileName(Set, DownloadFormat.Zip); the list of files says what it holds</span>
-            </button>
-            <button type="button" class="download-choice" @onclick="() => DownloadAsync(DownloadFormat.Xml)"
-                    aria-disabled="@(Session.Busy ? "true" : "false")">
-                Only TASKDATA.XML
-                <span class="download-hint">@XmlHint()</span>
-            </button>
-        </div>
+        <p class="menu-note">With the @Counts.Changes(Set.Changes.Count) made in this tab.</p>
     }
-</div>
+    <button type="button" class="menu-choice" @onclick="() => DownloadAsync(DownloadFormat.Zip)"
+            aria-disabled="@(Session.Busy ? "true" : "false")">
+        As a zip file
+        <span class="menu-hint">@TaskDataDownload.FileName(Set, DownloadFormat.Zip); the list of files says what it holds</span>
+    </button>
+    <button type="button" class="menu-choice" @onclick="() => DownloadAsync(DownloadFormat.Xml)"
+            aria-disabled="@(Session.Busy ? "true" : "false")">
+        Only TASKDATA.XML
+        <span class="menu-hint">@XmlHint()</span>
+    </button>
+</IconMenu>
 
 @code {
-    private bool _open;
-    private ElementReference _toggle;
+    private IconMenu? _menu;
     private IJSObjectReference? _page;
 
     [Parameter, EditorRequired]
@@ -73,9 +62,8 @@
 
         // The choices leave with the list: continue from the button that opened it. The save starts first, so that
         // nothing else can start in between.
-        _open = false;
         var saving = Session.SaveAsync(format);
-        await _toggle.FocusAsync();
+        await _menu!.CloseAsync();
         if (await saving is not { } saved)
         {
             return;
@@ -96,15 +84,6 @@
         {
             // Handing a large file to the browser needs it once more.
             Session.DownloadFailed(ErrorText.For(ex));
-        }
-    }
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs e)
-    {
-        if (_open && e.Key == "Escape")
-        {
-            _open = false;
-            await _toggle.FocusAsync();
         }
     }
 }

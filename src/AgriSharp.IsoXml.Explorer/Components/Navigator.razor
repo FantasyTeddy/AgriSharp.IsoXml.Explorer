@@ -3,6 +3,7 @@
 @inherits PanelBase
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject ShortcutChoice Shortcuts
 
 @* The set and its main elements as a tree, after the ARIA tree pattern: one tab stop, the arrow keys move and expand,
    Enter chooses, typing moves to a name. A search above it narrows it down to the matching elements. *@
@@ -13,7 +14,12 @@
                aria-controls="nav-tree" @bind="_query" @bind:event="oninput" @bind:after="Search" />
     </div>
     <p role="status" class="nav-matches">@Matches()</p>
+    @Notes
 
+    @* The set's actions sit over its row, outside the tree, whose items may not hold buttons; first in the page, as on
+       screen. *@
+    <div class="nav-body">
+    <div class="nav-actions">@Actions</div>
     <ul role="tree" id="nav-tree" aria-label="Elements" class="nav-tree" @onkeydown="OnKeyAsync" @ref="_treeElement">
         @{ var root = _items[0]; }
         <li role="treeitem" id="@Id(root)" aria-level="1" aria-expanded="true" aria-selected="@(Target is null ? "true" : "false")"
@@ -76,6 +82,7 @@
             </ul>
         </li>
     </ul>
+    </div>
 </nav>
 
 @code {
@@ -123,6 +130,31 @@
     [Parameter]
     public EventCallback OnSelectSet { get; set; }
 
+    /// <summary>The set's actions, shown over its row.</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>What to say about the set between the search and the tree, e.g. its changes.</summary>
+    [Parameter]
+    public RenderFragment? Notes { get; set; }
+
+    /// <summary>
+    /// What <see cref="Actions"/> and <see cref="Notes"/> show besides the set, compared with <see cref="object.Equals(object, object)"/>:
+    /// the navigator renders them again when it changes. It does not render on every render of the page.
+    /// </summary>
+    [Parameter]
+    public object? SlotState { get; set; }
+
+    /// <summary>
+    /// Moves the focus into the tree, e.g. once a set is opened: to the row with the tab stop, which is the chosen
+    /// element's if one is chosen, else the set's.
+    /// </summary>
+    public void FocusTree()
+    {
+        _focus = true;
+        StateHasChanged();
+    }
+
     protected override void OnParametersSet()
     {
         // Another revision, e.g. after a conversion or a rename, keeps what is expanded and searched; another set starts
@@ -156,7 +188,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Target, Version];
+    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Target, Version, SlotState];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -291,7 +323,8 @@
                 await ActivateAsync(item);
                 return;
             default:
-                if (e.Key.Length == 1)
+                // While the shortcuts are on, they keep the digits, / and ? (see js/shortcuts.js); letters move to a name.
+                if (e.Key.Length == 1 && !(Shortcuts.On && e.Key is "1" or "2" or "3" or "4" or "5" or "6" or "/" or "?"))
                 {
                     var now = DateTime.UtcNow;
                     _typed = (now - _typedAt).TotalSeconds < 1 ? _typed + e.Key : e.Key;

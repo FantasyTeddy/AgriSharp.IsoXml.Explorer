@@ -167,25 +167,9 @@
     border-top: 1px solid var(--border);
 }
 
-.set-header {
-    margin-bottom: var(--space-4);
-    padding-bottom: var(--space-4);
-    border-bottom: 1px solid var(--border);
-}
-
-.set-header h1 {
-    margin-bottom: var(--space-2);
-    font-size: var(--text-lg);
-    overflow-wrap: anywhere;
-}
-
-.set-header p {
-    margin-bottom: var(--space-2);
+.set-changes {
+    margin: var(--space-2) 0 var(--space-3);
     font-size: var(--text-sm);
-}
-
-.set-header .button-row {
-    margin-top: var(--space-3);
 }
 
 .statusbar {

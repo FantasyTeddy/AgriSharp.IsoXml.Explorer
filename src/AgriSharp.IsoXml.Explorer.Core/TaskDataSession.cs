@@ -37,15 +37,6 @@ public sealed class TaskDataSession
     /// <summary>Why the last preview or conversion could not be done, as sentences for the user, until the next one or set.</summary>
     public string? ConversionFailure { get; private set; }
 
-    /// <summary>
-    /// Whether there is anything about converting the open set to show: a preview, a conversion under way or failed, or
-    /// the conversion that made it.
-    /// </summary>
-    public bool ShowsConversion =>
-        Current is { } current
-        && (current.Conversion is not null || Preview is not null || ConversionFailure is not null
-            || Activity is SessionActivity.Previewing or SessionActivity.Converting);
-
     /// <summary>The name of the last file saved for a download and what saving reported, until the next save, conversion or set.</summary>
     public (string FileName, IReadOnlyList<DiagnosticEntry> Report)? LastSave { get; private set; }
 

@@ -135,7 +135,6 @@ public class TaskDataSessionTests
         var preview = Assert.IsType<ConversionReport>(session.Preview);
         Assert.Equal(("4.3", "3.3", false), (preview.From, preview.ToText, preview.Refused));
         Assert.Equal(Examples.ExampleSet.ConversionToV3.Count, preview.Entries.Count);
-        Assert.True(session.ShowsConversion);
 
         // Converting then reports what the preview said, and the preview goes.
         await session.ConvertAsync(preview.To);
@@ -156,7 +155,7 @@ public class TaskDataSessionTests
         session.CancelPreview();
 
         Assert.Null(session.Preview);
-        Assert.False(session.ShowsConversion);
+        Assert.Null(session.ConversionFailure);
         Assert.Equal(IsoVersion.V4, session.Current!.Set.TaskData.VersionMajor);
 
         // Opening a set closes a preview too.

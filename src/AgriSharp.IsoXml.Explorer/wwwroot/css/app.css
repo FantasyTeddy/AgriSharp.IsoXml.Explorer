@@ -290,6 +290,78 @@ code {
     color: var(--text);
 }
 
+/* An icon button's tooltip: below it, after a moment on hover, at once on keyboard focus; not while its menu is open or
+   after Escape. Hidden, it takes no clicks; shown, it stays while the pointer is on it. */
+.tip-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    padding: 0.125rem var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    color: var(--bg);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.1s, visibility 0.1s;
+}
+
+.tip-wrap:hover .tip {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0.4s;
+}
+
+.tip-wrap:has(:focus-visible) .tip {
+    visibility: visible;
+    opacity: 1;
+}
+
+.tip-wrap:has([aria-expanded="true"]) .tip,
+.tip-wrap.tip-dismissed .tip {
+    visibility: hidden;
+    opacity: 0;
+    transition-delay: 0s;
+}
+
+@media (forced-colors: active) {
+    .tip {
+        border: 1px solid CanvasText;
+        background: Canvas;
+        color: CanvasText;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tip {
+        transition: none;
+    }
+}
+
+/* A button that stands out, e.g. Download while changes are not downloaded. */
+.icon-button.icon-button-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+.icon-button.icon-button-primary:hover {
+    background: var(--accent-hover);
+    color: var(--accent-text);
+}
+
+.icon-button[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: default;
+}
+
 .button-row {
     display: flex;
     flex-wrap: wrap;

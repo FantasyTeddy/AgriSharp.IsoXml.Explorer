@@ -1,0 +1,185 @@
+@inject TaskDataSession Session
+@implements IDisposable
+
+@* Converting the set to another version: what it would change, or why it cannot be done, then Convert or Cancel. The
+   set changes only with Convert; after it the dialog closes and the page shows what changed. Cancelled or closed, the
+   browser gives the focus back to the Convert icon. The status is announced when the preview or conversion starts and ends. *@
+<ModalDialog Id="convert" Title="@Title()" Locked="@(Session.Activity == SessionActivity.Converting)" OnClose="OnClosed" @ref="_dialog">
+    <p role="status" class="visually-hidden">
+        @if (Session.Activity == SessionActivity.Previewing)
+        {
+            @:Working out what converting would change …
+        }
+        else if (Session.Activity == SessionActivity.Converting)
+        {
+            @:Converting …
+        }
+        else if (Session.Preview is { } done)
+        {
+            @ConversionView.Outcome(done, preview: true)
+        }
+    </p>
+
+    @if (Session.Activity == SessionActivity.Previewing)
+    {
+        <p class="reading" aria-hidden="true"><span class="spinner"></span> Working out what converting would change …</p>
+    }
+    else if (Session.Activity == SessionActivity.Converting)
+    {
+        <p class="reading" aria-hidden="true"><span class="spinner"></span> Converting …</p>
+    }
+
+    @if (Session.ConversionFailure is { } failure)
+    {
+        <div role="alert" class="message message-error">@failure</div>
+    }
+
+    @if (Session.Preview is { } preview && !Working)
+    {
+        @if (preview.Refused)
+        {
+            <div class="message message-error" id="convert-message">
+                <strong>The set cannot be converted to version @preview.ToText.</strong>
+                The errors below say why. The other entries are what converting would change once they are resolved.
+            </div>
+        }
+        else
+        {
+            <div class="message message-info" id="convert-message">
+                @if (preview.Entries.Count == 0)
+                {
+                    @:Converting from version @preview.From to @preview.ToText needs no changes to the content.
+                }
+                else
+                {
+                    @:Converting from version @preview.From to @preview.ToText would make the changes listed below.
+                }
+                It changes the set in this tab only; the file or folder you opened stays as it is.
+            </div>
+        }
+
+        @if (preview.Entries.Count > 0)
+        {
+            <ol class="diagnostic-list" role="list">
+                @foreach (var entry in Sorted(preview).Take(_limit))
+                {
+                    <DiagnosticItem Entry="entry" OnShow="ShowAsync" />
+                }
+            </ol>
+            <MoreButton Shown="Math.Min(_limit, preview.Entries.Count)" Total="preview.Entries.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
+        }
+    }
+
+    @* After the list, so that it is read before the choice; the buttons name the message they answer. *@
+    <div class="button-row convert-buttons">
+        @if (Session.Preview is { Refused: false } choice && !Working)
+        {
+            <button type="button" class="button button-primary" aria-describedby="convert-message"
+                    aria-disabled="@(Session.Busy ? "true" : "false")" @onclick="() => ConvertAsync(choice.To)">Convert</button>
+        }
+        @if (Session.Activity != SessionActivity.Converting)
+        {
+            <button type="button" class="button" aria-describedby="@(Session.Preview is null ? null : "convert-message")"
+                    @onclick="() => _dialog!.CloseAsync()">@(Session.Preview is { Refused: false } ? "Cancel" : "Close")</button>
+        }
+    </div>
+</ModalDialog>
+
+@code {
+    private ModalDialog? _dialog;
+    private bool _open;
+    private IsoVersion _to;
+    private ConversionReport? _sortedFor;
+    private IReadOnlyList<DiagnosticEntry> _sorted = [];
+    private int _limit = MoreButton.PageSize;
+
+    /// <summary>Called with the element a change is about, when the user asks to see it; the dialog closes first.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    /// <summary>Called once the set is converted and the dialog closed, to show what changed.</summary>
+    [Parameter]
+    public EventCallback OnConverted { get; set; }
+
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // Only a preview or conversion replaces what the dialog shows; validating or saving meanwhile leaves it in place.
+    private bool Working => Session.Activity is SessionActivity.Previewing or SessionActivity.Converting;
+
+    private string Title() => $"Convert to version {(int)_to}";
+
+    /// <summary>Opens the dialog and works out what converting to <paramref name="version"/> would change.</summary>
+    public async Task OpenAsync(IsoVersion version)
+    {
+        if (Session.Busy || _dialog is null)
+        {
+            return;
+        }
+
+        _to = version;
+        _open = true;
+        StateHasChanged();
+        await _dialog.OpenAsync();
+        await Session.PreviewConversionAsync(version);
+
+        // Closed while it was worked out: the preview is not wanted.
+        if (!_open)
+        {
+            Session.CancelPreview();
+        }
+    }
+
+    // Converted: the dialog closes and the page shows what changed; refused, it stays with the reasons.
+    private async Task ConvertAsync(IsoVersion version)
+    {
+        if (Session.Busy)
+        {
+            return;
+        }
+
+        // The Convert button leaves while it runs, and the dialog cannot be closed: the focus waits on its heading.
+        await _dialog!.FocusTitleAsync();
+        await Session.ConvertAsync(version);
+        if (Session.Preview is null && Session.ConversionFailure is null)
+        {
+            await _dialog.CloseAsync();
+            await OnConverted.InvokeAsync();
+        }
+        else if (!_open)
+        {
+            // Closed all the same (a browser may let Escape through): show why it was not converted.
+            _open = true;
+            await _dialog.OpenAsync();
+        }
+    }
+
+    // However it closed, a preview not acted on is dropped.
+    private void OnClosed()
+    {
+        _open = false;
+        Session.CancelPreview();
+    }
+
+    private async Task ShowAsync(ElementTarget target)
+    {
+        await _dialog!.CloseAsync();
+        await OnShow.InvokeAsync(target);
+    }
+
+    // Errors first; sorted once per report, not on every render.
+    private IReadOnlyList<DiagnosticEntry> Sorted(ConversionReport report)
+    {
+        if (!ReferenceEquals(_sortedFor, report))
+        {
+            _sortedFor = report;
+            _limit = MoreButton.PageSize;
+            _sorted = [.. report.Entries.OrderByDescending(e => e.Diagnostic.Severity)];
+        }
+
+        return _sorted;
+    }
+}

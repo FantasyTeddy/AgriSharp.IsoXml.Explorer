@@ -20,16 +20,17 @@
 }
 else
 {
-    <div class="button-row">
-        <label class="button">
+    <IconMenu Id="open-choices" Label="Open another…" Icon="folder" @ref="_menu">
+        <label class="menu-choice">
             <InputFile @ref="_fileInput" class="visually-hidden" OnChange="OpenFileAsync" accept=".zip,.xml" />
-            <Icon Name="file" />
-            Open file
+            A file
+            <span class="menu-hint">a TASKDATA zip or XML file</span>
         </label>
-        <label class="button">
+        <label class="menu-choice">
             <InputFile @ref="_folderInput" class="visually-hidden" OnChange="OpenFolderAsync" webkitdirectory multiple />
-            <Icon Name="folder" />
-            Open folder
+            An export folder
+            <span class="menu-hint">the folder that holds TASKDATA.XML</span>
         </label>
-    </div>
+    </IconMenu>
 }
+

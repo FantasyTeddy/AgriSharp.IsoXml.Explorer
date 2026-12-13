@@ -44,7 +44,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
 
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("When read: No problems found. (show the problems)");
 
         // It opens on the map; the other views are tabs, which the arrow keys go through.
@@ -169,12 +169,12 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
 
         // A conversion keeps the element; so does reading the original again.
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
+        await ConvertButton(3).ClickAsync();
+        await ConvertDialog(3).GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Converted to version 3" })).ToBeVisibleAsync();
         await Expect(details).ToHaveTextAsync("PFD2 · South field");
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" })).ToBeVisibleAsync();
+        await _page.Locator(".set-changes").GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
+        await Expect(ConvertButton(3)).ToBeVisibleAsync();
         await Expect(details).ToHaveTextAsync("PFD2 · South field");
         await NoErrorsAsync();
     }
@@ -209,7 +209,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
 
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
 
         await Tab("Problems").ClickAsync();
@@ -220,29 +220,79 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Opens_and_closes_the_menus_of_the_set()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var open = _page.GetByRole(AriaRole.Button, new() { Name = "Open another…", Exact = true });
+        var download = _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true });
+        var asZip = _page.GetByRole(AriaRole.Button, new() { Name = "As a zip file" });
+
+        // Escape hides the choices and returns to the button.
+        await open.ClickAsync();
+        await Expect(open).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(_page.GetByText("An export folder")).ToBeVisibleAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(open).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(_page.GetByText("An export folder")).ToBeHiddenAsync();
+        await Expect(open).ToBeFocusedAsync();
+
+        // One menu at a time, and a click elsewhere hides it.
+        await open.ClickAsync();
+        await download.ClickAsync();
+        await Expect(open).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(asZip).ToBeVisibleAsync();
+        await TreeItem("example.zip, version 4.3").ClickAsync();
+        await Expect(download).ToHaveAttributeAsync("aria-expanded", "false");
+
+        // A choice hides the menu and returns to the button.
+        await download.ClickAsync();
+        await _page.RunAndWaitForDownloadAsync(() => asZip.ClickAsync());
+        await Expect(asZip).ToBeHiddenAsync();
+        await Expect(download).ToBeFocusedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Converts_the_example_to_version_3_and_back()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var dialog = ConvertDialog(3);
 
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
+        // First what it would change, in a dialog; cancelling leaves the set as it is and the focus on the icon.
+        await ConvertButton(3).ClickAsync();
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(dialog.Locator(".diagnostic-list li")).ToHaveCountAsync(8);
+        await Expect(_page.Locator(".set-changes")).ToHaveCountAsync(0);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(ConvertButton(3)).ToBeFocusedAsync();
 
-        // First what it would change, with the choice to convert.
+        // Escape closes it too, and the preview goes with it.
+        await ConvertButton(3).ClickAsync();
+        await Expect(dialog.Locator(".diagnostic-list li")).ToHaveCountAsync(8);
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(dialog.Locator(".diagnostic-list")).ToHaveCountAsync(0);
+        await Expect(ConvertButton(3)).ToBeFocusedAsync();
+
+        await ConvertButton(3).ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
+
+        // Converted, the dialog closes and the Changes view shows what changed.
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(Tab("Changes")).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Conversion", Exact = true })).ToBeFocusedAsync();
         await Expect(_page.Locator(".conversion .diagnostic-list li")).ToHaveCountAsync(8);
-        await Expect(Tab("Changes")).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(_page.Locator(".set-header a")).ToHaveCountAsync(0);
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
-
-        await Expect(_page.Locator(".set-header a")).ToHaveTextAsync("Converted from version 4.3 to 3.3: 8 warnings. (go to the conversion)");
+        await Expect(_page.Locator(".set-changes a")).ToHaveTextAsync("Converted from version 4.3 to 3.3: 8 warnings. (go to the changes)");
         await Expect(Tab("Changes")).ToContainTextAsync("1");
         await Expect(Report()).ToHaveTextAsync("After validation: No problems found. (show the problems)");
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Converted to version 3" })).ToHaveAttributeAsync("aria-disabled", "true");
 
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
+        await _page.Locator(".set-changes").GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
 
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeFocusedAsync();
+        await Expect(TreeItem("example.zip, version 4.3")).ToBeFocusedAsync();
         await Expect(Report()).ToHaveTextAsync("When read: No problems found. (show the problems)");
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" })).ToBeVisibleAsync();
+        await Expect(ConvertButton(3)).ToBeVisibleAsync();
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Conversion", Exact = true })).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }
@@ -251,13 +301,16 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async Task Shows_why_converting_the_example_with_problems_is_refused()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+        var dialog = ConvertDialog(3);
 
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
+        await ConvertButton(3).ClickAsync();
 
-        await Expect(_page.GetByText("The set cannot be converted to version 3.3.")).ToBeVisibleAsync();
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true })).ToHaveCountAsync(0);
-        await Expect(_page.Locator(".conversion .diagnostic-list li.severity-error")).ToHaveCountAsync(1);
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" })).ToHaveCountAsync(0);
+        await Expect(dialog.GetByText("The set cannot be converted to version 3.3.")).ToBeVisibleAsync();
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true })).ToHaveCountAsync(0);
+        await Expect(dialog.Locator(".diagnostic-list li.severity-error")).ToHaveCountAsync(1);
+        await dialog.Locator(".convert-buttons").GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(_page.Locator(".set-changes")).ToHaveCountAsync(0);
         await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
         await NoErrorsAsync();
     }
@@ -266,9 +319,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async Task Downloads_the_converted_example_and_its_xml()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 3" }).ClickAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Convert to version 4" })).ToBeVisibleAsync();
+        await ConvertButton(3).ClickAsync();
+        await ConvertDialog(3).GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Converted to version 3" })).ToBeVisibleAsync();
         await Tab("Files").ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Row, new() { Name = "LINKLIST.XML" })).ToContainTextAsync("No: removed by the conversion");
 
@@ -290,7 +343,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // Back to version 4, whose link list a download of only the XML leaves out.
         await Tab("Changes").ClickAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
+        await _page.Locator(".set-changes").GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
         var xml = await _page.RunAndWaitForDownloadAsync(async () =>
         {
             await _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync();
@@ -328,7 +381,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
 
         await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring spraying", Exact = true })).ToBeVisibleAsync();
-        await Expect(_page.Locator(".set-header a")).ToHaveTextAsync("1 change in this tab (go to the changes)");
+        await Expect(_page.Locator(".set-changes a")).ToHaveTextAsync("1 change in this tab, not downloaded (go to the changes)");
         var changes = _page.Locator(".changes");
         await Expect(changes.Locator(".change p")).ToHaveTextAsync("Task Spring spraying: name “Spring fertilizing” → to “Spring spraying”");
         await Expect(details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true })).ToBeFocusedAsync();
@@ -346,8 +399,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
             new FilePayload { Name = "other.xml", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes("<other/>") });
         Assert.Equal("Open other.xml and drop the 1 change made in this tab? No download holds it yet.", await asked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         _page.Dialog -= Decline;
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeVisibleAsync();
-        await Expect(_page.Locator(".set-header a")).ToHaveTextAsync("1 change in this tab (go to the changes)");
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToHaveCountAsync(1);
+        await Expect(_page.Locator(".set-changes a")).ToHaveTextAsync("1 change in this tab, not downloaded (go to the changes)");
 
         // A download with changes is named apart from the file opened.
         var download = await _page.RunAndWaitForDownloadAsync(async () =>
@@ -365,7 +418,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         await Tab("Changes").ClickAsync();
         await changes.GetByRole(AriaRole.Button, new() { Name = "Undo the change of the name of " + new string('x', 40), Exact = true }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeFocusedAsync();
+
+        // The list of changes leaves with it: the focus goes to the chosen task in the navigator.
+        await Expect(TreeItem("Spring fertilizing")).ToBeFocusedAsync();
         await Expect(changes).ToHaveCountAsync(0);
         await Tab("Tasks").ClickAsync();
         await Expect(_page.Locator(".tasks").GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
@@ -377,7 +432,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async Task Shows_views_with_single_keys_that_can_be_switched_off()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeFocusedAsync();
+        await Expect(TreeItem("example.zip, version 4.3")).ToBeFocusedAsync();
 
         // A digit shows a view and moves the focus to its tab.
         await _page.Keyboard.PressAsync("2");
@@ -439,8 +494,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var root = _page.GetByRole(AriaRole.Treeitem, new() { Name = "example.zip, version 4.3" });
         var partfields = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Partfields, 3 elements" });
 
-        // One tab stop: the set, chosen while no element is.
+        // One tab stop, after the set's actions: the set, chosen while no element is.
         await _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" }).FocusAsync();
+        await _page.Keyboard.PressAsync("Tab");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true })).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Tab");
+        await Expect(ConvertButton(3)).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Tab");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Open another…", Exact = true })).ToBeFocusedAsync();
         await _page.Keyboard.PressAsync("Tab");
         await Expect(root).ToBeFocusedAsync();
         await Expect(root).ToHaveAttributeAsync("aria-selected", "true");
@@ -463,18 +524,20 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 4 elements" })).ToBeFocusedAsync();
         await _page.Keyboard.PressAsync("ArrowRight");
         await Expect(TreeItem("Spring fertilizing")).ToBeFocusedAsync();
+        // Digits stay shortcuts in the tree: 2 shows the tasks.
         await _page.Keyboard.PressAsync("2");
-        await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(Tab("Tasks")).ToBeFocusedAsync();
 
-        // Home and Enter choose the set again.
+        // Back in the tree, Home and Enter choose the set again.
+        await TreeItem("Spring fertilizing").FocusAsync();
         await _page.Keyboard.PressAsync("Home");
         await Expect(root).ToBeFocusedAsync();
         await _page.Keyboard.PressAsync("Enter");
         await Expect(root).ToHaveAttributeAsync("aria-selected", "true");
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=map$|/$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks$"));
 
-        // / moves to the search, which narrows the tree down.
-        await Tab("Map").FocusAsync();
+        // / moves from the tree to the search, which narrows the tree down.
         await _page.Keyboard.PressAsync("/");
         var search = _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" });
         await Expect(search).ToBeFocusedAsync();
@@ -495,6 +558,11 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     // An element's row in the navigator tree.
     private ILocator TreeItem(string name) =>
         _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).GetByRole(AriaRole.Treeitem, new() { Name = name, Exact = true });
+
+    // The icon button that opens the dialog, and the dialog.
+    private ILocator ConvertButton(int version) => _page.GetByRole(AriaRole.Button, new() { Name = $"Convert to version {version}…", Exact = true });
+
+    private ILocator ConvertDialog(int version) => _page.GetByRole(AriaRole.Dialog, new() { Name = $"Convert to version {version}" });
 
     private ILocator Tab(string name) => _page.GetByRole(AriaRole.Tablist, new() { Name = "Views" }).GetByRole(AriaRole.Tab, new() { Name = name });
 

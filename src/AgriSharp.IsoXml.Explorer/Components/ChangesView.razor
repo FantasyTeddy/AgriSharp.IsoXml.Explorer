@@ -124,8 +124,8 @@
 
     private static string Now(NameChange change) => change.After is { } after ? $"“{after}”" : "removed";
 
-    // The change leaves the list with its button: continue from the panel's heading, or after the page's heading if the
-    // panel leaves too.
+    // The change leaves the list with its button: continue from the panel's heading, or in the navigator if the panel
+    // leaves too.
     private async Task UndoAsync(NameChange change)
     {
         if (Session.Busy)

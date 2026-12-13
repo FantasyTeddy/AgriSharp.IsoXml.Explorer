@@ -1,0 +1,132 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* An icon button that shows a few choices below it: a disclosure, so that the choices are ordinary buttons and inputs.
+   The choices stay on the page while hidden, so that a file input among them can still be read after its change. They
+   hide with Escape, when the focus or a click goes elsewhere, and when another menu opens. *@
+<div class="icon-menu" @onkeydown="OnKeyDownAsync" @ref="_element">
+    <TipButton Label="@Label" Icon="@Icon" Class="@Class" OnClick="Toggle" @ref="_toggle"
+               aria-expanded="@(_open ? "true" : "false")" aria-controls="@Id" />
+    <div id="@Id" class="icon-menu-choices" hidden="@(!_open)">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    // Raised with the menu that opened, so that the others hide.
+    private static event Action<IconMenu>? Opened;
+
+    private bool _open;
+    private TipButton? _toggle;
+    private ElementReference _element;
+    private IJSObjectReference? _page;
+    private IJSObjectReference? _watch;
+    private DotNetObjectReference<IconMenu>? _self;
+
+    /// <summary>The choices' ID.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = null!;
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() => Opened += OnOtherOpened;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _page = await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            _self = DotNetObjectReference.Create(this);
+            _watch = await _page.InvokeAsync<IJSObjectReference>("watchLeave", _element, _self);
+        }
+        catch (JSException)
+        {
+            // Without the script the choices hide with Escape, a choice or the button only.
+        }
+    }
+
+    /// <summary>Hides the choices and moves the focus back to the button, e.g. after one was chosen.</summary>
+    public async Task CloseAsync()
+    {
+        _open = false;
+        StateHasChanged();
+        if (_toggle is not null)
+        {
+            await _toggle.FocusAsync();
+        }
+    }
+
+    /// <summary>Hides the choices where the focus or a click went elsewhere; the focus stays where it went.</summary>
+    [JSInvokable]
+    public void Leave()
+    {
+        if (_open)
+        {
+            _open = false;
+            StateHasChanged();
+        }
+    }
+
+    private void Toggle()
+    {
+        _open = !_open;
+        if (_open)
+        {
+            Opened?.Invoke(this);
+        }
+    }
+
+    private void OnOtherOpened(IconMenu menu)
+    {
+        if (!ReferenceEquals(menu, this))
+        {
+            Leave();
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (_open && e.Key == "Escape")
+        {
+            await CloseAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Opened -= OnOtherOpened;
+        try
+        {
+            if (_watch is not null)
+            {
+                await _watch.InvokeVoidAsync("stop");
+                await _watch.DisposeAsync();
+            }
+
+            if (_page is not null)
+            {
+                await _page.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        _self?.Dispose();
+    }
+}

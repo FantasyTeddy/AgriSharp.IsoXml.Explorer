@@ -11,7 +11,8 @@ public sealed partial class Home : IAsyncDisposable
 {
     private static readonly WorkspaceView[] Views = Enum.GetValues<WorkspaceView>();
 
-    private ElementReference _setHeading;
+    private Navigator? _navigator;
+    private ConvertDialog? _convert;
     private readonly ElementReference[] _tabs = new ElementReference[Views.Length];
     private ModelView? _model;
     private MapView? _mapView;
@@ -106,7 +107,7 @@ public sealed partial class Home : IAsyncDisposable
             await DdiNames.RestoreAsync();
         }
 
-        // The shortcuts work once a set is open, from the moment its heading has the focus. Renders overlap here, e.g.
+        // The shortcuts work once a set is open, from the moment its row in the navigator has the focus. Renders overlap here, e.g.
         // while the first still reads the kept DDI export: each waits until the page listens.
         if (Session.Current is not null)
         {
@@ -114,11 +115,11 @@ public sealed partial class Home : IAsyncDisposable
         }
 
         // The first open replaces the start page, and with it the input that had the focus: move the focus to the
-        // set's heading, so that keyboard and screen reader users continue from there.
+        // set's row in the navigator, so that keyboard and screen reader users continue from there.
         if (!_wasOpen && Session.Current is not null)
         {
             _wasOpen = true;
-            await _setHeading.FocusAsync();
+            FocusSet();
         }
 
         if (_focusTab is { } tab)
@@ -355,24 +356,34 @@ public sealed partial class Home : IAsyncDisposable
         _ => null,
     };
 
-    // Shows what converting would change, under Changes, and continues there.
-    private async Task PreviewAsync(IsoVersion version)
+    // What the line under the navigator's search says about the conversion and the changes.
+    private static string ChangeText(OpenedTaskData set)
     {
-        // Like the other buttons, it waits for what is running.
-        if (Session.Busy)
+        var parts = new List<string>(2);
+        if (set.Conversion is { } conversion)
         {
-            return;
+            parts.Add(ConversionView.Outcome(conversion));
         }
 
-        await Session.PreviewConversionAsync(version);
-        if (Session.ShowsConversion)
+        if (set.Changes.Count > 0)
         {
-            GoTo(WorkspaceView.Changes, Conversion);
+            parts.Add($"{Counts.Changes(set.Changes.Count)} in this tab{(set.HasChangesNotDownloaded ? ", not downloaded" : "")}");
         }
+
+        // The conversion's outcome ends with a full stop.
+        return string.Join(" ", parts);
     }
 
+    // What the navigator's actions and notes show besides the set: they change with the session, which the navigator
+    // does not watch.
+    private (SessionActivity, bool, object?, string?, bool) SlotState(OpenedTaskData set) =>
+        (Session.Activity, Session.Busy, Session.LastSave, Session.SaveFailure, set.HasChangesNotDownloaded);
+
+    // Moves the focus into the navigator: to the chosen element's row, or else the set's, where the set's name is.
+    private void FocusSet() => _navigator?.FocusTree();
+
     // Reads the opened file or folder again. The button leaves with the conversion or the changes: continue from the
-    // set's heading. It does not ask first, unlike opening another set: dropping them is what it is for, and its hint
+    // set's row in the navigator. It does not ask first, unlike opening another set: dropping them is what it is for, and its hint
     // says so.
     private async Task BackAsync()
     {
@@ -384,7 +395,7 @@ public sealed partial class Home : IAsyncDisposable
 
         if (Session.Current is { } current && await Session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current)))
         {
-            await _setHeading.FocusAsync();
+            FocusSet();
         }
     }
 

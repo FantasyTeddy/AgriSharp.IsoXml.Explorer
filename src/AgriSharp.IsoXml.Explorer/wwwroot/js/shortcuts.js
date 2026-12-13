@@ -38,15 +38,22 @@ export function stop() {
 // The keys, lower case: 1 to 6 for the views, m for the map, / for the search, ? for the list of shortcuts.
 const keys = new Set(['1', '2', '3', '4', '5', '6', 'm', '/', '?']);
 
-// Typing in a field uses the keys itself, and so does a tree, which moves to the name typed; a checkbox, radio button
-// or button does not.
-function typing(target) {
+// The keys a tree leaves to the shortcuts while they are on: it moves to a name typed by its letters only.
+const treeLeaves = new Set(['1', '2', '3', '4', '5', '6', '/', '?']);
+
+// Typing in a field uses the keys itself, and so does a tree, except those it leaves; a checkbox, radio button or
+// button does not.
+function typing(target, pressed) {
     if (!(target instanceof Element)) {
         return false;
     }
 
-    if (target.isContentEditable || target.matches('textarea, select') || target.closest('[role="tree"]')) {
+    if (target.isContentEditable || target.matches('textarea, select')) {
         return true;
+    }
+
+    if (target.closest('[role="tree"]')) {
+        return !treeLeaves.has(pressed);
     }
 
     return target.matches('input')
@@ -76,7 +83,7 @@ addEventListener('keydown', event => {
         ? 'm'
         : typed;
     if (page === null || event.ctrlKey || event.altKey || event.metaKey || !keys.has(pressed) || !isOn()
-        || typing(event.target) || document.querySelector('dialog[open]')) {
+        || typing(event.target, pressed) || document.querySelector('dialog[open]')) {
         return;
     }
 

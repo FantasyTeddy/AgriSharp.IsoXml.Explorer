@@ -271,7 +271,7 @@ public class NameEditsTests
         await session.RenameAsync(Name(session, s => s.TaskData.Tasks[0]), "Spraying");
 
         Assert.Null(session.Preview);
-        Assert.False(session.ShowsConversion);
+        Assert.Null(session.ConversionFailure);
     }
 
     [Fact]

@@ -2,8 +2,9 @@
    tabs. Opened with ?, and from the settings and About. *@
 <ModalDialog Id="shortcuts" Title="Keyboard shortcuts" @ref="_dialog">
     <p id="shortcuts-note" class="muted">
-        The single keys work while the focus is not in a text field or the list of elements and no dialog is open.
-        Switch them off if they get in the way, e.g. of speech input.
+        The single keys work while the focus is not in a text field and no dialog is open; in the list of elements, only
+        the digits, <kbd>/</kbd> and <kbd>?</kbd>, because letters move to a name there. Switch them off if they get in
+        the way, e.g. of speech input; the digits then move to a name too.
     </p>
     <ShortcutSwitch DescribedBy="shortcuts-note" />
 
@@ -45,7 +46,7 @@
             <tr><th scope="row">Right and left arrows</th><td>Open and close a group, or move into and out of it</td></tr>
             <tr><th scope="row"><kbd>Home</kbd> and <kbd>End</kbd></th><td>Move to the first or last row</td></tr>
             <tr><th scope="row"><kbd>Enter</kbd></th><td>Chooses the element or the set, or opens and closes a group</td></tr>
-            <tr><th scope="row">Letters</th><td>Move to the next name that starts with them</td></tr>
+            <tr><th scope="row">Letters</th><td>Move to the next name that starts with them; digits too while the single keys are off</td></tr>
         </tbody>
     </table>
 

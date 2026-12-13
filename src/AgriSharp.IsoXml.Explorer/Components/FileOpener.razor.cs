@@ -14,6 +14,7 @@ public sealed partial class FileOpener : IAsyncDisposable
 
     private InputFile? _fileInput;
     private InputFile? _folderInput;
+    private IconMenu? _menu;
     private IJSObjectReference? _files;
 
     [Inject]
@@ -25,7 +26,10 @@ public sealed partial class FileOpener : IAsyncDisposable
     [Inject]
     private UnsavedChanges Unsaved { get; set; } = null!;
 
-    /// <summary>Whether to show the large drop zone of the start page rather than two buttons.</summary>
+    /// <summary>
+    /// Whether to show the large drop zone of the start page rather than an icon with the two choices in a menu, as
+    /// beside an open set.
+    /// </summary>
     [Parameter]
     public bool Large { get; set; }
 
@@ -54,6 +58,7 @@ public sealed partial class FileOpener : IAsyncDisposable
 
         var file = e.File;
         await ClearAsync(_fileInput);
+        await CloseMenuAsync();
         if (!Session.Busy && !await Unsaved.MayOpenAsync(file.Name))
         {
             return;
@@ -66,6 +71,9 @@ public sealed partial class FileOpener : IAsyncDisposable
             return await TaskDataOpener.OpenFileAsync(file.Name, file.Size, stream);
         });
     }
+
+    // A choice made in the menu: it closes, and the focus goes back to its icon.
+    private Task CloseMenuAsync() => _menu?.CloseAsync() ?? Task.CompletedTask;
 
     private async Task OpenFolderAsync(InputFileChangeEventArgs e)
     {
@@ -86,6 +94,7 @@ public sealed partial class FileOpener : IAsyncDisposable
         var files = e.GetMultipleFiles(MaxFolderFiles);
         var paths = await RelativePathsAsync(files);
         await ClearAsync(_folderInput);
+        await CloseMenuAsync();
         var folderFiles = files
             .Select((file, i) => new FolderFile(paths[i], file.Size, () => file.OpenReadStream(maxAllowedSize: file.Size)))
             .ToList();

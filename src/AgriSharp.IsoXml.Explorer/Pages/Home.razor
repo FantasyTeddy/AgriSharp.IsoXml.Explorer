@@ -40,64 +40,64 @@
 
         <div class="workspace-panes">
             <div class="pane pane-left">
-                <div class="set-header">
-                    <h1 tabindex="-1" @ref="_setHeading">@current.Name</h1>
-                    @if (current.Conversion is { } conversion)
-                    {
-                        <p class="muted">
-                            <a href="#view=changes" @onclick="() => GoTo(WorkspaceView.Changes, Conversion)" @onclick:preventDefault>@ConversionView.Outcome(conversion)<span class="visually-hidden"> (go to the conversion)</span></a>
-                        </p>
-                    }
-                    @if (current.Changes.Count > 0)
-                    {
-                        <p class="muted">
-                            <a href="#view=changes" @onclick="() => GoTo(WorkspaceView.Changes, Changes)" @onclick:preventDefault>@Counts.Changes(current.Changes.Count) in this tab<span class="visually-hidden"> (go to the changes)</span></a>
-                        </p>
-                    }
-                    <div class="button-row">
-                        @if (ConvertTo(current) is { } target)
+                @* The page's heading; the set's row in the navigator shows the name and takes the focus. *@
+                <h1 class="visually-hidden">@current.Name</h1>
+                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" OnSelect="SelectElement"
+                           OnSelectSet="ChooseSet" SlotState="SlotState(current)" @ref="_navigator">
+                    <Notes>
+                        @if (current.Conversion is not null || current.Changes.Count > 0)
                         {
-                            <button type="button" class="button" @onclick="() => PreviewAsync(target)"
-                                    aria-disabled="@(Session.Busy ? "true" : "false")">
-                                <Icon Name="convert" />
-                                Convert to version @((int)target)
-                            </button>
+                            <p class="set-changes">
+                                <a href="#view=changes" @onclick="() => GoTo(WorkspaceView.Changes, current.Changes.Count > 0 ? Changes : Conversion)" @onclick:preventDefault>@ChangeText(current)<span class="visually-hidden"> (go to the changes)</span></a>
+                                ·
+                                <button type="button" class="link-button" @onclick="BackAsync" aria-disabled="@(Session.Busy ? "true" : "false")">Back to the original</button>
+                            </p>
                         }
-                        <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" />
-                        <FileOpener />
+                    @* Announced when a download starts; stays on the page so that the first one is announced too. *@
+                    <div role="status" class="save-status">
+                        @if (Session.Activity == SessionActivity.Saving)
+                        {
+                            <p class="reading"><span class="spinner" aria-hidden="true"></span> Preparing the download …</p>
+                        }
+                        else if (Session.LastSave is { } save)
+                        {
+                            <div class="message @(save.Report.Count == 0 ? "message-info" : "message-warning")">
+                                Downloading @save.FileName.
+                                @if (save.Report.Count > 0)
+                                {
+                                    @:Saving reported @DiagnosticList.Describe(save.Report)
+                                    <details>
+                                        <summary>Show what saving reported</summary>
+                                        <ol class="diagnostic-list" role="list">
+                                            @foreach (var entry in save.Report.OrderByDescending(e => e.Diagnostic.Severity))
+                                            {
+                                                <DiagnosticItem Entry="entry" OnShow="ShowElement" />
+                                            }
+                                        </ol>
+                                    </details>
+                                }
+                            </div>
+                        }
                     </div>
-                </div>
-                @* Announced when a download starts; stays on the page so that the first one is announced too. *@
-                <div role="status" class="save-status">
-                    @if (Session.Activity == SessionActivity.Saving)
+                    @if (Session.SaveFailure is { } saveFailure)
                     {
-                        <p class="reading"><span class="spinner" aria-hidden="true"></span> Preparing the download …</p>
+                        <div role="alert" class="message message-error">@saveFailure</div>
                     }
-                    else if (Session.LastSave is { } save)
-                    {
-                        <div class="message @(save.Report.Count == 0 ? "message-info" : "message-warning")">
-                            Downloading @save.FileName.
-                            @if (save.Report.Count > 0)
-                            {
-                                @:Saving reported @DiagnosticList.Describe(save.Report)
-                                <details>
-                                    <summary>Show what saving reported</summary>
-                                    <ol class="diagnostic-list" role="list">
-                                        @foreach (var entry in save.Report.OrderByDescending(e => e.Diagnostic.Severity))
-                                        {
-                                            <DiagnosticItem Entry="entry" OnShow="ShowElement" />
-                                        }
-                                    </ol>
-                                </details>
-                            }
-                        </div>
-                    }
-                </div>
-                @if (Session.SaveFailure is { } saveFailure)
-                {
-                    <div role="alert" class="message message-error">@saveFailure</div>
-                }
-                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" OnSelect="SelectElement" OnSelectSet="ChooseSet" />
+                    </Notes>
+                    <Actions>
+                        <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" />
+                        @if (current.Conversion is not null)
+                        {
+                            <TipButton Label="@($"Converted to version {(int)current.Set.TaskData.VersionMajor}")" Icon="convert" aria-disabled="true" />
+                        }
+                        else if (ConvertTo(current) is { } target)
+                        {
+                            <TipButton Label="@($"Convert to version {(int)target}…")" Icon="convert" aria-haspopup="dialog"
+                                       aria-disabled="@(Session.Busy ? "true" : "false")" OnClick="() => _convert!.OpenAsync(target)" />
+                        }
+                        <FileOpener />
+                    </Actions>
+                </Navigator>
             </div>
 
             <main class="pane pane-centre">
@@ -122,9 +122,9 @@
                     <SummaryView Summary="current.Summary" />
                 </div>
                 <div role="tabpanel" id="view-changes" aria-labelledby="tab-changes" hidden="@(shownView != WorkspaceView.Changes)">
-                    <ConversionView Set="current" OnShow="ShowElement" OnBack="BackAsync" OnClose="() => _setHeading.FocusAsync()" />
-                    <ChangesView Set="current" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="() => _setHeading.FocusAsync()" />
-                    @if (!Session.ShowsConversion && current.Changes.Count == 0 && Session.Activity != SessionActivity.Editing)
+                    <ConversionView Set="current" OnShow="ShowElement" OnBack="BackAsync" />
+                    <ChangesView Set="current" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="FocusSet" />
+                    @if (current.Conversion is null && current.Changes.Count == 0 && Session.Activity != SessionActivity.Editing)
                     {
                         <section class="panel" aria-labelledby="no-changes-heading">
                             <h2 id="no-changes-heading">Changes</h2>
@@ -155,6 +155,7 @@
     </div>
     <SettingsDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_settings" />
     <HelpDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_help" />
+    <ConvertDialog OnShow="ShowElement" OnConverted="() => GoTo(WorkspaceView.Changes, Conversion)" @ref="_convert" />
     <ShortcutsDialog @ref="_shortcuts" />
 }
 else

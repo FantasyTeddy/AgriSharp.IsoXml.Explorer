@@ -33,6 +33,40 @@
     margin: 0;
 }
 
+.nav-body {
+    position: relative;
+}
+
+/* Across the navigator's width, so that a menu of the actions opens within it; only the buttons take the pointer. */
+.nav-actions {
+    position: absolute;
+    top: var(--space-1);
+    right: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: flex-end;
+    gap: 2px;
+    pointer-events: none;
+}
+
+.nav-actions > ::deep * {
+    pointer-events: auto;
+}
+
+.nav-actions ::deep .icon-menu {
+    position: static;
+}
+
+.nav-actions ::deep .icon-menu-choices {
+    min-width: min(18rem, 100%);
+}
+
+/* Room for the actions beside the set's name. */
+.nav-set {
+    padding-right: 7.25rem;
+}
+
 .nav-tree,
 .nav-tree ul {
     margin: 0;

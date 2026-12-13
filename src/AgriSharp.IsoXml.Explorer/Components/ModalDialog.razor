@@ -2,13 +2,17 @@
 @inject IJSRuntime JS
 
 @* The browser's own modal dialog: it keeps the focus inside, closes with Escape, and gives the focus back to the button
-   that opened it. The close button closes it without a script. *@
-<dialog class="modal" id="@Id" aria-labelledby="@($"{Id}-title")" @ref="_dialog">
+   that opened it. The close button closes it without a script. While locked, it has no close button and Escape does not
+   close it (js/page.js). *@
+<dialog class="modal" id="@Id" aria-labelledby="@($"{Id}-title")" data-locked="@(Locked ? "true" : null)" @onclose="OnClose" @ref="_dialog">
     <div class="modal-head">
-        <h2 id="@($"{Id}-title")">@Title</h2>
-        <form method="dialog">
-            <button type="submit" class="icon-button" aria-label="Close" title="Close"><Icon Name="close" /></button>
-        </form>
+        <h2 id="@($"{Id}-title")" tabindex="-1" @ref="_title">@Title</h2>
+        @if (!Locked)
+        {
+            <form method="dialog">
+                <button type="submit" class="icon-button" aria-label="Close" title="Close"><Icon Name="close" /></button>
+            </form>
+        }
     </div>
     <div class="modal-body">
         @ChildContent
@@ -17,6 +21,7 @@
 
 @code {
     private ElementReference _dialog;
+    private ElementReference _title;
     private IJSObjectReference? _page;
 
     /// <summary>The dialog's ID, also the start of its heading's.</summary>
@@ -29,6 +34,14 @@
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
+    /// <summary>Whether the dialog stays open for now, e.g. while what it started is running.</summary>
+    [Parameter]
+    public bool Locked { get; set; }
+
+    /// <summary>Called when the dialog closed, however: its close button, Escape or <see cref="CloseAsync"/>.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
     /// <summary>Opens the dialog over the page.</summary>
     public async Task OpenAsync()
     {
@@ -40,6 +53,23 @@
         catch (JSException)
         {
             // Without the script the dialog stays closed.
+        }
+    }
+
+    /// <summary>Moves the focus to the dialog's heading, e.g. when the button that had it goes.</summary>
+    public ValueTask FocusTitleAsync() => _title.FocusAsync();
+
+    /// <summary>Closes the dialog; the browser gives the focus back to what opened it.</summary>
+    public async Task CloseAsync()
+    {
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            await _page.InvokeVoidAsync("closeModal", _dialog);
+        }
+        catch (JSException)
+        {
+            // Without the script the dialog stays open; its close button still closes it.
         }
     }
 

@@ -14,10 +14,51 @@ export function keepKeys(element, keys) {
     });
 }
 
+// Tells the component when the focus moves out of the element, or the pointer goes down outside it; a focus that
+// leaves for no element, e.g. for the browser's file picker, does not count. Returns what stops it.
+export function watchLeave(element, component) {
+    const leave = () => component.invokeMethodAsync('Leave').catch(() => {
+        // The component is gone: nothing to do.
+    });
+    const focusOut = event => {
+        if (event.relatedTarget instanceof Node && !element.contains(event.relatedTarget)) {
+            leave();
+        }
+    };
+    const pointerDown = event => {
+        if (event.target instanceof Node && !element.contains(event.target)) {
+            leave();
+        }
+    };
+    element.addEventListener('focusout', focusOut);
+    document.addEventListener('pointerdown', pointerDown);
+    return {
+        stop() {
+            element.removeEventListener('focusout', focusOut);
+            document.removeEventListener('pointerdown', pointerDown);
+        },
+    };
+}
+
 // Opens a <dialog> as a modal dialog; Blazor has no way to call showModal() itself.
 export function showModal(dialog) {
     if (!dialog.open) {
+        if (!dialog.dataset.cancelWatched) {
+            dialog.dataset.cancelWatched = 'true';
+            // Escape does not close a locked dialog.
+            dialog.addEventListener('cancel', event => {
+                if (dialog.dataset.locked === 'true') {
+                    event.preventDefault();
+                }
+            });
+        }
         dialog.showModal();
+    }
+}
+
+export function closeModal(dialog) {
+    if (dialog.open) {
+        dialog.close();
     }
 }
 
