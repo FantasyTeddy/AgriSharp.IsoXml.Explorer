@@ -170,7 +170,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await ChooseNorthFieldOnTheMapAsync();
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d"));
 
-        var topDressing = _page.Locator(".element-list").GetByRole(AriaRole.Button, new() { Name = "TSK4 · Top dressing" });
+        var topDressing = TreeItem("Top dressing");
         await topDressing.ClickAsync();
 
         await Expect(picker).ToHaveValueAsync("1");
@@ -217,7 +217,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
-        await _page.Locator(".element-list").GetByRole(AriaRole.Button, new() { Name = "TSK1 · Spring fertilizing" }).ClickAsync();
+        await TreeItem("Spring fertilizing").ClickAsync();
         await Expect(picker).ToHaveValueAsync("0");
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
         await NoErrorsAsync();
@@ -267,6 +267,10 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("[#&]select=PFD1$"));
         await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated.");
     }
+
+    // An element's row in the navigator tree.
+    private ILocator TreeItem(string name) =>
+        _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).GetByRole(AriaRole.Treeitem, new() { Name = name, Exact = true });
 
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 

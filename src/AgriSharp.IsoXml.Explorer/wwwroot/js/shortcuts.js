@@ -35,16 +35,17 @@ export function stop() {
     page = null;
 }
 
-// The keys, lower case: 1 to 6 for the views, m for the map, ? for the list of shortcuts.
-const keys = new Set(['1', '2', '3', '4', '5', '6', 'm', '?']);
+// The keys, lower case: 1 to 6 for the views, m for the map, / for the search, ? for the list of shortcuts.
+const keys = new Set(['1', '2', '3', '4', '5', '6', 'm', '/', '?']);
 
-// Typing in a field uses the keys itself; a checkbox, radio button or button does not.
+// Typing in a field uses the keys itself, and so does a tree, which moves to the name typed; a checkbox, radio button
+// or button does not.
 function typing(target) {
     if (!(target instanceof Element)) {
         return false;
     }
 
-    if (target.isContentEditable || target.matches('textarea, select')) {
+    if (target.isContentEditable || target.matches('textarea, select') || target.closest('[role="tree"]')) {
         return true;
     }
 

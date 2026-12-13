@@ -2,8 +2,8 @@
    tabs. Opened with ?, and from the settings and About. *@
 <ModalDialog Id="shortcuts" Title="Keyboard shortcuts" @ref="_dialog">
     <p id="shortcuts-note" class="muted">
-        The single keys work while the focus is not in a text field and no dialog is open. Switch them off if they get
-        in the way, e.g. of speech input.
+        The single keys work while the focus is not in a text field or the list of elements and no dialog is open.
+        Switch them off if they get in the way, e.g. of speech input.
     </p>
     <ShortcutSwitch DescribedBy="shortcuts-note" />
 
@@ -18,6 +18,7 @@
                 <tr><th scope="row"><kbd>@((int)view + 1)</kbd></th><td>Shows the @view view</td></tr>
             }
             <tr><th scope="row"><kbd>M</kbd></th><td>Moves to the map</td></tr>
+            <tr><th scope="row"><kbd>/</kbd></th><td>Moves to the search for elements</td></tr>
             <tr><th scope="row"><kbd>?</kbd></th><td>Shows this list</td></tr>
         </tbody>
     </table>
@@ -31,6 +32,20 @@
             <tr><th scope="row">Arrow keys</th><td>Move the map</td></tr>
             <tr><th scope="row"><kbd>+</kbd> and <kbd>-</kbd></th><td>Zoom in and out</td></tr>
             <tr><th scope="row"><kbd>Esc</kbd></th><td>Leaves the map for the view tabs</td></tr>
+        </tbody>
+    </table>
+
+    <h3>In the list of elements</h3>
+    <table>
+        <thead>
+            <tr><th scope="col">Key</th><th scope="col">Does</th></tr>
+        </thead>
+        <tbody>
+            <tr><th scope="row">Up and down arrows</th><td>Move through the list</td></tr>
+            <tr><th scope="row">Right and left arrows</th><td>Open and close a group, or move into and out of it</td></tr>
+            <tr><th scope="row"><kbd>Home</kbd> and <kbd>End</kbd></th><td>Move to the first or last row</td></tr>
+            <tr><th scope="row"><kbd>Enter</kbd></th><td>Chooses the element or the set, or opens and closes a group</td></tr>
+            <tr><th scope="row">Letters</th><td>Move to the next name that starts with them</td></tr>
         </tbody>
     </table>
 

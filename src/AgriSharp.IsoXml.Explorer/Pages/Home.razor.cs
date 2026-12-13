@@ -157,7 +157,7 @@ public sealed partial class Home : IAsyncDisposable
 
     /// <summary>
     /// A single-key shortcut pressed in the workspace, lower case: 1 to 6 show a view and move the focus to its tab,
-    /// m moves the focus to the map, ? lists the shortcuts. js/shortcuts.js sends only these, and only while they are
+    /// m moves the focus to the map, / to the search, ? lists the shortcuts. js/shortcuts.js sends only these, and only while they are
     /// switched on, the focus is not in a text field and no dialog is open.
     /// </summary>
     [JSInvokable("Shortcut")]
@@ -175,6 +175,12 @@ public sealed partial class Home : IAsyncDisposable
                 await _shortcuts.OpenAsync();
             }
 
+            return;
+        }
+
+        if (key == "/")
+        {
+            await FocusAsync("nav-search");
             return;
         }
 
@@ -281,6 +287,13 @@ public sealed partial class Home : IAsyncDisposable
             _mapView?.Follow(target.Element);
             Selection.Select(current, target);
         }
+    }
+
+    // The set itself chosen, e.g. its row in the navigator: no element.
+    private void ChooseSet()
+    {
+        _mapView?.Follow(null);
+        Selection.Select(null);
     }
 
     // Back and forward step through the choices. A choice made by going back or forward is already in the address.

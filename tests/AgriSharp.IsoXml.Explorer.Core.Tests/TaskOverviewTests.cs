@@ -310,7 +310,7 @@ public class TaskOverviewTests
         var miller = ModelTree.Details(set, root.Customers[0]);
         var nitrogen = ModelTree.Details(set, root.Products[0]);
 
-        Assert.Equal([root.Farms[0], root.Partfields[0], root.Partfields[1], root.Tasks[0], root.Tasks[3]], miller.ReferencedBy);
+        Assert.Equal([root.Partfields[0], root.Partfields[1], root.Tasks[0], root.Tasks[3], root.Farms[0]], miller.ReferencedBy);
         // Through the rate of the task's treatment zone, and as part of the tank mix.
         Assert.Equal([root.Tasks[0], root.Products[3]], nitrogen.ReferencedBy);
     }

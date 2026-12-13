@@ -97,7 +97,7 @@
                 {
                     <div role="alert" class="message message-error">@saveFailure</div>
                 }
-                <ElementList Set="current" Target="Selection.In(current)" OnSelect="SelectElement" />
+                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" OnSelect="SelectElement" OnSelectSet="ChooseSet" />
             </div>
 
             <main class="pane pane-centre">

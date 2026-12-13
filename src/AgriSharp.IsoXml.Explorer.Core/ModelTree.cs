@@ -64,19 +64,22 @@ public sealed record ModelDetails(
 /// </summary>
 public static class ModelTree
 {
-    /// <summary>The groups of the set, in a fixed order, including empty ones.</summary>
+    /// <summary>
+    /// The groups of the set, including empty ones, in a fixed order: what is worked on and with first, the people
+    /// last.
+    /// </summary>
     public static IReadOnlyList<ModelGroup> Groups(TaskDataSet set)
     {
         ArgumentNullException.ThrowIfNull(set);
         var root = set.TaskData;
         return
         [
-            new("CTR", "Customers", [.. root.Customers]),
-            new("FRM", "Farms", [.. root.Farms]),
             new("PFD", "Partfields", [.. root.Partfields]),
             new("TSK", "Tasks", [.. root.Tasks]),
             new("DVC", "Devices", [.. root.Devices]),
             new("PDT", "Products", [.. root.Products]),
+            new("FRM", "Farms", [.. root.Farms]),
+            new("CTR", "Customers", [.. root.Customers]),
             new("WKR", "Workers", [.. root.Workers]),
         ];
     }

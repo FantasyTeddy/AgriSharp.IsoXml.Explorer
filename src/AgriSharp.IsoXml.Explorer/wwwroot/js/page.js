@@ -4,6 +4,16 @@ export function focus(id) {
     document.getElementById(id)?.focus();
 }
 
+// Keeps the browser from acting on keys an element handles itself, e.g. the arrow keys of a tree, which would also
+// scroll the page. Blazor can only prevent the default of every key or of none.
+export function keepKeys(element, keys) {
+    element.addEventListener('keydown', event => {
+        if (keys.includes(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            event.preventDefault();
+        }
+    });
+}
+
 // Opens a <dialog> as a modal dialog; Blazor has no way to call showModal() itself.
 export function showModal(dialog) {
     if (!dialog.open) {

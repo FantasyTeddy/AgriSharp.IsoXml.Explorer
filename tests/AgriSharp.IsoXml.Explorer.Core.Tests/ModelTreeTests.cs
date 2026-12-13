@@ -9,10 +9,10 @@ public class ModelTreeTests
     {
         var groups = ModelTree.Groups(await ExampleSet.CreateAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(["CTR", "FRM", "PFD", "TSK", "DVC", "PDT", "WKR"], groups.Select(g => g.Code));
-        Assert.Equal([2, 2, 3, 4, 1, 4, 2], groups.Select(g => g.Elements.Count));
-        Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[3].Elements[0]));
-        Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[0].Elements[0]));
+        Assert.Equal(["PFD", "TSK", "DVC", "PDT", "FRM", "CTR", "WKR"], groups.Select(g => g.Code));
+        Assert.Equal([3, 4, 1, 4, 2, 2, 2], groups.Select(g => g.Elements.Count));
+        Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[1].Elements[0]));
+        Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[5].Elements[0]));
     }
 
     [Fact]

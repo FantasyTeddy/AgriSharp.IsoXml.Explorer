@@ -1,0 +1,408 @@
+@using AgriSharp.IsoXml.Diagnostics
+@using AgriSharp.IsoXml.Model
+@inherits PanelBase
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The set and its main elements as a tree, after the ARIA tree pattern: one tab stop, the arrow keys move and expand,
+   Enter chooses, typing moves to a name. A search above it narrows it down to the matching elements. *@
+<nav class="navigator" aria-label="Set and elements">
+    <div class="nav-search">
+        <Icon Name="search" />
+        <input type="search" id="nav-search" aria-label="Search elements" placeholder="Search by name or ID" autocomplete="off"
+               aria-controls="nav-tree" @bind="_query" @bind:event="oninput" @bind:after="Search" />
+    </div>
+    <p role="status" class="nav-matches">@Matches()</p>
+
+    <ul role="tree" id="nav-tree" aria-label="Elements" class="nav-tree" @onkeydown="OnKeyAsync" @ref="_treeElement">
+        @{ var root = _items[0]; }
+        <li role="treeitem" id="@Id(root)" aria-level="1" aria-expanded="true" aria-selected="@(Target is null ? "true" : "false")"
+            aria-label="@($"{Set.Name}, version {Version}")" tabindex="@TabIndex(root)">
+            <div class="nav-row nav-set" @onclick="() => ActivateAsync(root)">
+                <span class="nav-set-name"><strong>@Set.Name</strong> <small>Version @Version</small></span>
+            </div>
+            <ul role="group">
+                @foreach (var (group, children) in _shown)
+                {
+                    var marks = GroupMarks(group.Group!);
+                    <li role="treeitem" id="@Id(group)" aria-level="2" aria-expanded="@Expanded(group)"
+                        aria-label="@($"{group.Group!.Name}, {Counts.Of(group.Count, "element", "elements")}{marks.Hidden}")" tabindex="@TabIndex(group)">
+                        <div class="nav-row nav-group" @onclick="() => ActivateAsync(group)">
+                            <Icon Name="@(group.Expanded == true ? "expanded" : group.Expanded == false ? "collapsed" : "none")" Class="nav-chevron" />
+                            <Icon Name="@GroupIcon(group.Group!.Code)" Class="nav-kind" />
+                            <span class="nav-label">@group.Group!.Name</span>
+                            @if (marks.Errors > 0)
+                            {
+                                <span class="badge badge-error" aria-hidden="true">@marks.Errors</span>
+                            }
+                            <span class="nav-count" aria-hidden="true">@group.Count</span>
+                        </div>
+                        @if (group.Expanded == true)
+                        {
+                            <ul role="group">
+                                @foreach (var item in children)
+                                {
+                                    @if (item.Kind == NavigatorItemKind.More)
+                                    {
+                                        <li role="treeitem" id="@Id(item)" aria-level="3" tabindex="@TabIndex(item)">
+                                            <div class="nav-row nav-more" @onclick="() => ActivateAsync(item)">
+                                                <span class="nav-label">
+                                                    Show @Math.Min(NavigatorTree.PageSize, item.Count) more
+                                                    <span class="muted">(@Counts.Of(item.Count, "left", "left"))</span>
+                                                </span>
+                                            </div>
+                                        </li>
+                                    }
+                                    else
+                                    {
+                                        var worst = Worst(item.Element!);
+                                        var chosen = ReferenceEquals(item.Element, Target?.Element);
+                                        <li role="treeitem" id="@Id(item)" aria-level="3" aria-selected="@(chosen ? "true" : "false")"
+                                            aria-label="@(worst is { } found ? $"{item.Label}, {found.Text}" : null)" tabindex="@TabIndex(item)">
+                                            <div class="nav-row nav-element" @onclick="() => ActivateAsync(item)">
+                                                <span class="nav-label">@item.Label</span>
+                                                @if (worst is { } marker)
+                                                {
+                                                    <Icon Name="@marker.Icon" Class="@($"nav-marker nav-marker-{marker.Icon}")" />
+                                                }
+                                            </div>
+                                        </li>
+                                    }
+                                }
+                            </ul>
+                        }
+                    </li>
+                }
+            </ul>
+        </li>
+    </ul>
+</nav>
+
+@code {
+    private OpenedTaskData? _shownSet;
+    private int _shownEdits;
+    private IsoElement? _shownElement;
+    private NavigatorTree _tree = null!;
+    private List<NavigatorItem> _items = [];
+    private List<(NavigatorItem Group, List<NavigatorItem> Children)> _shown = [];
+    private string _query = "";
+
+    // The row with the tab stop, and whether the focus is to move to it after the render.
+    private string _active = NavigatorTree.SetKey;
+    private bool _focus;
+
+    // What was typed for type-ahead, and when.
+    private string _typed = "";
+    private DateTime _typedAt;
+
+    private ElementReference _treeElement;
+    private IJSObjectReference? _page;
+    private bool _keysKept;
+
+    private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
+    private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
+        new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
+    private readonly Dictionary<string, int> _groupErrors = [];
+
+    [Parameter, EditorRequired]
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>The set's ISOXML version, e.g. "4.3".</summary>
+    [Parameter, EditorRequired]
+    public string Version { get; set; } = null!;
+
+    /// <summary>The chosen element in <see cref="Set"/>, if any; none means the set is chosen.</summary>
+    [Parameter]
+    public ElementTarget? Target { get; set; }
+
+    /// <summary>Called when the user chooses an element here.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnSelect { get; set; }
+
+    /// <summary>Called when the user chooses the set itself.</summary>
+    [Parameter]
+    public EventCallback OnSelectSet { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // Another revision, e.g. after a conversion or a rename, keeps what is expanded and searched; another set starts
+        // afresh.
+        if (!ReferenceEquals(_shownSet, Set) || _shownEdits != Set.EditCount)
+        {
+            var sameSource = _shownSet is not null && ReferenceEquals(_shownSet.Source, Set.Source);
+            _tree = new NavigatorTree(Set.Name, ModelTree.Groups(Set.Set), sameSource ? _tree : null);
+            if (!sameSource)
+            {
+                _query = "";
+                _active = NavigatorTree.SetKey;
+                _shownElement = null;
+            }
+
+            (_shownSet, _shownEdits) = (Set, Set.EditCount);
+            Rebuild();
+        }
+
+        // An element chosen elsewhere, e.g. on the map, is shown in the tree and has its tab stop.
+        if (!ReferenceEquals(Target?.Element, _shownElement))
+        {
+            _shownElement = Target?.Element;
+            if (_shownElement is { } element && _tree.Reveal(element) is { } key)
+            {
+                _active = key;
+                Rebuild();
+            }
+        }
+
+        base.OnParametersSet();
+    }
+
+    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Target, Version];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            if (!_keysKept)
+            {
+                // The keys the tree uses do not scroll the page.
+                _keysKept = true;
+                await _page.InvokeVoidAsync("keepKeys", _treeElement, new[] { "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", " " });
+            }
+
+            if (_focus)
+            {
+                _focus = false;
+                await _page.InvokeVoidAsync("focus", Id(_items.Find(i => i.Key == _active) ?? _items[0]));
+            }
+        }
+        catch (JSException)
+        {
+            // Without the script the tree still works; the focus stays where it is.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_page is not null)
+        {
+            try
+            {
+                await _page.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    // A search starts at the first page of each group: the chosen element is shown again, if it matches.
+    private void Search()
+    {
+        _tree.Query = _query;
+        if (Target is { } target)
+        {
+            _tree.Reveal(target.Element);
+        }
+
+        Rebuild();
+    }
+
+    private string Matches()
+    {
+        if (_tree.Query.Length == 0)
+        {
+            return "";
+        }
+
+        var count = _tree.MatchCount;
+        return count == 0 ? "No element matches." : $"{Counts.Of(count, "element matches", "elements match")}.";
+    }
+
+    // The rows as shown, and the groups with their rows; the tab stop stays on a row that is still shown, else on the
+    // nearest one above it.
+    private void Rebuild()
+    {
+        var before = _items;
+        _items = [.. _tree.Items()];
+        _shown = [];
+        foreach (var item in _items.Skip(1))
+        {
+            if (item.Level == 2)
+            {
+                _shown.Add((item, []));
+            }
+            else
+            {
+                _shown[^1].Children.Add(item);
+            }
+        }
+
+        var shown = _items.Select(i => i.Key).ToHashSet();
+        if (!shown.Contains(_active))
+        {
+            var index = before.FindIndex(i => i.Key == _active);
+            _active = before.Take(Math.Max(index, 0)).Reverse().Select(i => i.Key).FirstOrDefault(shown.Contains)
+                ?? NavigatorTree.SetKey;
+        }
+    }
+
+    private async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        // With a modifier the keys are the browser's, e.g. Alt and Left to go back.
+        if (e.AltKey || e.CtrlKey || e.MetaKey)
+        {
+            return;
+        }
+
+        var index = Math.Max(_items.FindIndex(i => i.Key == _active), 0);
+        var item = _items[index];
+        int? next = null;
+        var handled = true;
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                next = Math.Min(index + 1, _items.Count - 1);
+                break;
+            case "ArrowUp":
+                next = Math.Max(index - 1, 0);
+                break;
+            case "Home":
+                next = 0;
+                break;
+            case "End":
+                next = _items.Count - 1;
+                break;
+            case "ArrowRight" when item.Expanded == false:
+                _tree.Toggle(item.Group!.Code);
+                Rebuild();
+                break;
+            case "ArrowRight" when item.Expanded == true && index + 1 < _items.Count && _items[index + 1].Level > item.Level:
+                next = index + 1;
+                break;
+            case "ArrowLeft" when item.Kind == NavigatorItemKind.Group && item.Expanded == true && !_tree.Searching:
+                _tree.Toggle(item.Group!.Code);
+                Rebuild();
+                break;
+            case "ArrowLeft":
+                next = NavigatorTree.Parent(_items, index) is var parent and >= 0 ? parent : null;
+                break;
+            case "Enter" or " ":
+                await ActivateAsync(item);
+                return;
+            default:
+                if (e.Key.Length == 1)
+                {
+                    var now = DateTime.UtcNow;
+                    _typed = (now - _typedAt).TotalSeconds < 1 ? _typed + e.Key : e.Key;
+                    _typedAt = now;
+                    next = NavigatorTree.Find(_items, index, _typed) is var found and >= 0 ? found : null;
+                }
+                else
+                {
+                    // E.g. Tab, which leaves the tree.
+                    handled = false;
+                }
+
+                break;
+        }
+
+        if (next is { } chosen)
+        {
+            _active = _items[chosen].Key;
+        }
+
+        _focus = handled;
+    }
+
+    // What a click or Enter does: the set and elements are chosen, groups expand or collapse, "more" shows more and
+    // moves on to the first of them.
+    private async Task ActivateAsync(NavigatorItem item)
+    {
+        _active = item.Key;
+        _focus = true;
+        switch (item.Kind)
+        {
+            case NavigatorItemKind.Set:
+                await OnSelectSet.InvokeAsync();
+                break;
+            case NavigatorItemKind.Group when item.Expanded is not null:
+                _tree.Toggle(item.Group!.Code);
+                Rebuild();
+                break;
+            case NavigatorItemKind.Element:
+                await OnSelect.InvokeAsync(new ElementTarget(item.Element!, null));
+                break;
+            case NavigatorItemKind.More:
+                var index = _items.FindIndex(i => i.Key == item.Key);
+                _tree.ShowMore(item.Group!.Code);
+                Rebuild();
+                _active = _items[index].Key;
+                break;
+        }
+    }
+
+    private static string Id(NavigatorItem item) => "nav-" + item.Key.Replace(':', '-');
+
+    private string TabIndex(NavigatorItem item) => item.Key == _active ? "0" : "-1";
+
+    private static string? Expanded(NavigatorItem item) => item.Expanded switch
+    {
+        true => "true",
+        false => "false",
+        null => null,
+    };
+
+    private static string GroupIcon(string code) => code switch
+    {
+        "PFD" => "partfields",
+        "TSK" => "tasks",
+        "DVC" => "devices",
+        "PDT" => "products",
+        "FRM" => "farms",
+        "CTR" => "customers",
+        _ => "workers",
+    };
+
+    private IReadOnlyList<DiagnosticEntry> Entries(IsoElement element)
+    {
+        Group();
+        return _byElement.TryGetValue(element, out var found) ? found : [];
+    }
+
+    // The diagnostics by element, and the errors by group. Validation replaces the list, so it is grouped again only
+    // then, not on each key.
+    private void Group()
+    {
+        if (ReferenceEquals(_groupedFrom, Set.Diagnostics))
+        {
+            return;
+        }
+
+        _groupedFrom = Set.Diagnostics;
+        _byElement = DiagnosticList.ByElement(Set.Diagnostics);
+        _groupErrors.Clear();
+        foreach (var (element, entries) in _byElement)
+        {
+            _groupErrors[element.ElementCode] = _groupErrors.GetValueOrDefault(element.ElementCode) + DiagnosticList.Count(entries).Errors;
+        }
+    }
+
+    // The worst problem found about an element: its icon, and what was found, for screen readers.
+    private (string Icon, string Text)? Worst(IsoElement element)
+    {
+        var entries = Entries(element);
+        var (errors, warnings, _) = DiagnosticList.Count(entries);
+        return errors > 0 ? ("error", DiagnosticList.Describe(entries))
+            : warnings > 0 ? ("warning", DiagnosticList.Describe(entries))
+            : null;
+    }
+
+    // The errors found about a group's elements.
+    private (int Errors, string Hidden) GroupMarks(ModelGroup group)
+    {
+        Group();
+        var errors = _groupErrors.GetValueOrDefault(group.Code);
+        return (errors, errors == 0 ? "" : $", {Counts.Of(errors, "error", "errors")}");
+    }
+}

@@ -151,7 +151,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var details = _page.Locator(".model-details h2");
 
-        await _page.Locator(".element-list").GetByRole(AriaRole.Button, new() { Name = "PFD2 · South field" }).ClickAsync();
+        await TreeItem("South field").ClickAsync();
         await Expect(details).ToHaveTextAsync("PFD2 · South field");
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD2$"));
         await Expect(_page.Locator(".fields tr[aria-current='true'] th")).ToHaveTextAsync("South field");
@@ -189,10 +189,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(Tab("Devices")).ToHaveAttributeAsync("aria-selected", "true");
 
         // Choosing another element and then the first again names each in the address.
-        var list = _page.Locator(".element-list");
-        await list.GetByRole(AriaRole.Button, new() { Name = "PFD2 · South field" }).ClickAsync();
+        await TreeItem("South field").ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=devices&select=PFD2$"));
-        await list.GetByRole(AriaRole.Button, new() { Name = "PFD3 · Meadow" }).ClickAsync();
+        await TreeItem("Meadow").ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=devices&select=PFD3$"));
 
         // An element the set does not have is not chosen, and the address no longer names it. (A new page: changing
@@ -433,12 +432,69 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await NoErrorsAsync();
     }
 
+    [Fact]
+    public async Task Goes_through_the_navigator_tree_with_the_keyboard_and_searches_it()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var root = _page.GetByRole(AriaRole.Treeitem, new() { Name = "example.zip, version 4.3" });
+        var partfields = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Partfields, 3 elements" });
+
+        // One tab stop: the set, chosen while no element is.
+        await _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" }).FocusAsync();
+        await _page.Keyboard.PressAsync("Tab");
+        await Expect(root).ToBeFocusedAsync();
+        await Expect(root).ToHaveAttributeAsync("aria-selected", "true");
+
+        // Down into the partfields, Enter chooses one.
+        await _page.Keyboard.PressAsync("ArrowDown");
+        await Expect(partfields).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("ArrowDown");
+        await Expect(TreeItem("North field")).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Enter");
+        await Expect(TreeItem("North field")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("PFD1 · North field");
+
+        // Left goes up to the group, again collapses it; letters move to a name, keys are not shortcuts here.
+        await _page.Keyboard.PressAsync("ArrowLeft");
+        await Expect(partfields).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("ArrowLeft");
+        await Expect(partfields).ToHaveAttributeAsync("aria-expanded", "false");
+        await _page.Keyboard.PressAsync("t");
+        await Expect(_page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 4 elements" })).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("ArrowRight");
+        await Expect(TreeItem("Spring fertilizing")).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("2");
+        await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
+
+        // Home and Enter choose the set again.
+        await _page.Keyboard.PressAsync("Home");
+        await Expect(root).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Enter");
+        await Expect(root).ToHaveAttributeAsync("aria-selected", "true");
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=map$|/$"));
+
+        // / moves to the search, which narrows the tree down.
+        await Tab("Map").FocusAsync();
+        await _page.Keyboard.PressAsync("/");
+        var search = _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" });
+        await Expect(search).ToBeFocusedAsync();
+        await _page.Keyboard.TypeAsync("mead");
+        await Expect(_page.Locator(".nav-matches")).ToHaveTextAsync("1 element matches.");
+        await Expect(TreeItem("Meadow")).ToBeVisibleAsync();
+        await Expect(TreeItem("North field")).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
     // The set's report in the status bar, which leads to the problems.
     private ILocator Report() => _page.Locator(".statusbar .status-problems");
 
     // A task chosen in the table of tasks, whose card then shows below it.
     private Task ChooseTaskAsync(string name) =>
         _page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
+
+    // An element's row in the navigator tree.
+    private ILocator TreeItem(string name) =>
+        _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).GetByRole(AriaRole.Treeitem, new() { Name = name, Exact = true });
 
     private ILocator Tab(string name) => _page.GetByRole(AriaRole.Tablist, new() { Name = "Views" }).GetByRole(AriaRole.Tab, new() { Name = name });
 
