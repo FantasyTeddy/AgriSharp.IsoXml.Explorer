@@ -358,6 +358,64 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await NoErrorsAsync();
     }
 
+    [Fact]
+    public async Task Shows_views_with_single_keys_that_can_be_switched_off()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToBeFocusedAsync();
+
+        // A digit shows a view and moves the focus to its tab.
+        await _page.Keyboard.PressAsync("2");
+        await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(Tab("Tasks")).ToBeFocusedAsync();
+
+        // m moves to the map, once it is made, whose keys move it; Escape leaves it for the tabs.
+        await Expect(_page.Locator(".maplibregl-canvas")).ToHaveCountAsync(1);
+        await _page.Keyboard.PressAsync("m");
+        await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(_page.Locator(".maplibregl-canvas")).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(Tab("Map")).ToBeFocusedAsync();
+
+        // ? lists them; while a dialog is open, the keys are the dialog's.
+        await _page.Keyboard.PressAsync("?");
+        var list = _page.GetByRole(AriaRole.Dialog, new() { Name = "Keyboard shortcuts" });
+        await Expect(list).ToContainTextAsync("Shows the Devices view");
+        await _page.Keyboard.PressAsync("3");
+        await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(list).Not.ToBeVisibleAsync();
+
+        // Typing in a field types.
+        await _page.Keyboard.PressAsync("2");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
+        var details = _page.Locator(".model-details");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
+        var name = details.GetByRole(AriaRole.Textbox, new() { Name = "Name (optional)" });
+        await name.PressSequentiallyAsync(" 4");
+        await Expect(name).ToHaveValueAsync("Spring fertilizing 4");
+        await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
+
+        // Switched off in the settings, they do nothing.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Settings" }).ClickAsync();
+        var settings = _page.GetByRole(AriaRole.Dialog, new() { Name = "Settings" });
+        await settings.GetByRole(AriaRole.Switch, new() { Name = "Keyboard shortcuts" }).UncheckAsync();
+        await settings.GetByRole(AriaRole.Button, new() { Name = "the list of shortcuts" }).ClickAsync();
+        await Expect(list.GetByRole(AriaRole.Switch, new() { Name = "Keyboard shortcuts" })).Not.ToBeCheckedAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(settings).ToBeVisibleAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(settings).Not.ToBeVisibleAsync();
+        await _page.Keyboard.PressAsync("4");
+        await _page.Keyboard.PressAsync("?");
+        // Something that is not there can only be checked after a while: long enough for the keys to have been handled.
+        await _page.WaitForTimeoutAsync(1000);
+        await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(list).Not.ToBeVisibleAsync();
+        await NoErrorsAsync();
+    }
+
     // The set's report in the status bar, which leads to the problems.
     private ILocator Report() => _page.Locator(".statusbar .status-problems");
 

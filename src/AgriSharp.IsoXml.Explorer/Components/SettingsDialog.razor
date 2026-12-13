@@ -1,4 +1,5 @@
-@* The workspace's settings: colour scheme, background maps and the DDI export. Each takes effect at once. *@
+@* The workspace's settings: colour scheme, background maps, keyboard shortcuts and the DDI export. Each takes effect
+   at once. *@
 <ModalDialog Id="settings" Title="Settings" @ref="_dialog">
     <section class="setting" aria-labelledby="settings-scheme">
         <h3 id="settings-scheme">Colour scheme</h3>
@@ -14,6 +15,14 @@
         </p>
         <BasemapSwitch DescribedBy="settings-basemap-note" />
     </section>
+    <section class="setting" aria-labelledby="settings-shortcuts">
+        <h3 id="settings-shortcuts">Keyboard shortcuts</h3>
+        <p id="settings-shortcuts-note" class="muted">
+            Single keys show the views and move to the map, e.g. <kbd>1</kbd> for the map view and <kbd>?</kbd> for
+            <button type="button" class="link-button" aria-haspopup="dialog" @onclick="OnShowShortcuts">the list of shortcuts</button>.
+        </p>
+        <ShortcutSwitch DescribedBy="settings-shortcuts-note" />
+    </section>
     <section class="setting" aria-labelledby="settings-ddi">
         <h3 id="settings-ddi">DDI names</h3>
         <DdiNamesView />
@@ -22,6 +31,10 @@
 
 @code {
     private ModalDialog? _dialog;
+
+    /// <summary>Opens the list of keyboard shortcuts, over this dialog.</summary>
+    [Parameter]
+    public EventCallback OnShowShortcuts { get; set; }
 
     public Task OpenAsync() => _dialog?.OpenAsync() ?? Task.CompletedTask;
 }

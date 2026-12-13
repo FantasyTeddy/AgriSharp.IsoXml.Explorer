@@ -7,6 +7,12 @@
     overflow: hidden;
 }
 
+/* The map's canvas takes the focus, e.g. with M; the container clips its outline, so it is drawn around the container. */
+.map:has(.maplibregl-canvas:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
 .map-legend {
     display: flex;
     flex-wrap: wrap;

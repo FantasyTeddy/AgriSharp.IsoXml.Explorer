@@ -1,25 +1,10 @@
-@implements IDisposable
 @inject BasemapChoice Choice
 
-@* A switch, on when background maps are loaded. Every switch on the page shows the same choice (BasemapChoice). *@
-<label class="switch">
-    <input type="checkbox" role="switch" checked="@Choice.On" @onchange="ChangeAsync" aria-describedby="@DescribedBy" />
-    <span class="switch-track" aria-hidden="true"></span>
-    Background maps
-</label>
+@* On when background maps are loaded. *@
+<SettingSwitch Choice="Choice" Label="Background maps" DescribedBy="@DescribedBy" />
 
 @code {
     /// <summary>The ID of the text that says what switching it on sends, if it is next to the switch.</summary>
     [Parameter]
     public string? DescribedBy { get; set; }
-
-    protected override void OnInitialized() => Choice.Changed += OnChanged;
-
-    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Choice.RestoreAsync() : Task.CompletedTask;
-
-    public void Dispose() => Choice.Changed -= OnChanged;
-
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
-
-    private Task ChangeAsync(ChangeEventArgs e) => Choice.SetAsync(e.Value is true);
 }

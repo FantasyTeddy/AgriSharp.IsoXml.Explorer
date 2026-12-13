@@ -1,0 +1,10 @@
+@inject ShortcutChoice Choice
+
+@* On when the workspace's single-key shortcuts work. *@
+<SettingSwitch Choice="Choice" Label="Keyboard shortcuts" DescribedBy="@DescribedBy" />
+
+@code {
+    /// <summary>The ID of the text that says what the shortcuts are, if it is next to the switch.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+}

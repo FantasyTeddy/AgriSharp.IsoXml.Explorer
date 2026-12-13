@@ -1,0 +1,86 @@
+// The workspace's single-key shortcuts. They can be switched off (WCAG 2.1.4); the choice is kept in this browser's
+// local storage only, and if storage is switched off it lasts until the page is closed.
+const key = 'isoxml-explorer.shortcuts';
+let chosen = null;
+
+export function isOn() {
+    try {
+        return localStorage.getItem(key) !== 'off';
+    } catch {
+        return chosen ?? true;
+    }
+}
+
+export function set(on) {
+    chosen = on;
+    try {
+        if (on) {
+            localStorage.removeItem(key);
+        } else {
+            localStorage.setItem(key, 'off');
+        }
+    } catch {
+        // Kept in `chosen` instead.
+    }
+}
+
+// The page that handles the keys while a set is open: it receives Shortcut(key) with the key pressed.
+let page = null;
+
+export function listen(dotnet) {
+    page = dotnet;
+}
+
+export function stop() {
+    page = null;
+}
+
+// The keys, lower case: 1 to 6 for the views, m for the map, ? for the list of shortcuts.
+const keys = new Set(['1', '2', '3', '4', '5', '6', 'm', '?']);
+
+// Typing in a field uses the keys itself; a checkbox, radio button or button does not.
+function typing(target) {
+    if (!(target instanceof Element)) {
+        return false;
+    }
+
+    if (target.isContentEditable || target.matches('textarea, select')) {
+        return true;
+    }
+
+    return target.matches('input')
+        && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color'].includes(target.type);
+}
+
+addEventListener('keydown', event => {
+    // A key held down shows the view once.
+    if (event.defaultPrevented || event.isComposing || event.repeat) {
+        return;
+    }
+
+    // Escape leaves the map, whose arrow keys move it, for the view tabs. Not a single-key shortcut: always on.
+    if (event.key === 'Escape' && event.target instanceof Element && event.target.matches('.maplibregl-canvas')) {
+        const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+        if (tab) {
+            event.preventDefault();
+            tab.focus();
+        }
+        return;
+    }
+
+    // Keys by what they type; digits and ? with Shift where a layout needs it. A letter that is not Latin, e.g. on a
+    // Cyrillic layout, counts as M on M's key.
+    const typed = event.key.length === 1 ? event.key.toLowerCase() : null;
+    const pressed = typed !== null && event.code === 'KeyM' && /^\p{L}$/u.test(typed) && !/^[a-z]$/.test(typed)
+        ? 'm'
+        : typed;
+    if (page === null || event.ctrlKey || event.altKey || event.metaKey || !keys.has(pressed) || !isOn()
+        || typing(event.target) || document.querySelector('dialog[open]')) {
+        return;
+    }
+
+    event.preventDefault();
+    page.invokeMethodAsync('Shortcut', pressed).catch(() => {
+        // The page is gone, e.g. while the app reloads: nothing to do.
+    });
+});

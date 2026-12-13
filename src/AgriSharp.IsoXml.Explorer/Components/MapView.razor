@@ -8,7 +8,7 @@
 <section class="panel map-panel" aria-labelledby="map-heading">
     <div class="panel-header">
         <div>
-            <h2 id="map-heading" tabindex="-1">Map</h2>
+            <h2 id="map-heading" tabindex="-1" @ref="_heading">Map</h2>
             <p class="muted">
                 @if (_state.Extent is null && Set.Tracks.Count == 0)
                 {
@@ -207,6 +207,7 @@
     private readonly MapState _state = new();
     private ElementReference _container;
     private ElementReference _legend;
+    private ElementReference _heading;
     private IJSObjectReference? _module;
     private IJSObjectReference? _map;
     private DotNetObjectReference<MapView>? _self;
@@ -259,6 +260,31 @@
     /// picked; other elements leave the grid as it is. The grid is read when the page renders next.
     /// </summary>
     public void Follow(IsoElement? element) => _state.Follow(element);
+
+    /// <summary>
+    /// Moves the focus to the map, or to the panel's heading while there is no map, which says why, or the map is still
+    /// being made.
+    /// </summary>
+    public async Task FocusAsync()
+    {
+        // The map's script is loaded when the map is made; before that there is no map to focus.
+        if (_state.Extent is not null && _module is not null)
+        {
+            try
+            {
+                if (await _module.InvokeAsync<bool>("focus", _container))
+                {
+                    return;
+                }
+            }
+            catch (JSException)
+            {
+                // Then to the heading.
+            }
+        }
+
+        await _heading.FocusAsync();
+    }
 
     protected override async Task OnParametersSetAsync()
     {

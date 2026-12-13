@@ -24,6 +24,9 @@ builder.Services.AddSingleton<UnsavedChanges>();
 // Whether the map loads its background from OpenFreeMap, shared by the map and every switch for it.
 builder.Services.AddSingleton<BasemapChoice>();
 
+// Whether the single-key shortcuts work, shared by the page that listens for them and every switch for them.
+builder.Services.AddSingleton<ShortcutChoice>();
+
 var host = builder.Build();
 host.Services.GetRequiredService<UnsavedChanges>();
 await host.RunAsync();

@@ -1,0 +1,53 @@
+@* The keys of the workspace: the single-key shortcuts, which can be switched off, and the keys of the map and the view
+   tabs. Opened with ?, and from the settings and About. *@
+<ModalDialog Id="shortcuts" Title="Keyboard shortcuts" @ref="_dialog">
+    <p id="shortcuts-note" class="muted">
+        The single keys work while the focus is not in a text field and no dialog is open. Switch them off if they get
+        in the way, e.g. of speech input.
+    </p>
+    <ShortcutSwitch DescribedBy="shortcuts-note" />
+
+    <h3>In the workspace</h3>
+    <table>
+        <thead>
+            <tr><th scope="col">Key</th><th scope="col">Does</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var view in Enum.GetValues<WorkspaceView>())
+            {
+                <tr><th scope="row"><kbd>@((int)view + 1)</kbd></th><td>Shows the @view view</td></tr>
+            }
+            <tr><th scope="row"><kbd>M</kbd></th><td>Moves to the map</td></tr>
+            <tr><th scope="row"><kbd>?</kbd></th><td>Shows this list</td></tr>
+        </tbody>
+    </table>
+
+    <h3>On the map</h3>
+    <table>
+        <thead>
+            <tr><th scope="col">Key</th><th scope="col">Does</th></tr>
+        </thead>
+        <tbody>
+            <tr><th scope="row">Arrow keys</th><td>Move the map</td></tr>
+            <tr><th scope="row"><kbd>+</kbd> and <kbd>-</kbd></th><td>Zoom in and out</td></tr>
+            <tr><th scope="row"><kbd>Esc</kbd></th><td>Leaves the map for the view tabs</td></tr>
+        </tbody>
+    </table>
+
+    <h3>In the view tabs</h3>
+    <table>
+        <thead>
+            <tr><th scope="col">Key</th><th scope="col">Does</th></tr>
+        </thead>
+        <tbody>
+            <tr><th scope="row">Left and right arrows</th><td>Show the previous or next view</td></tr>
+            <tr><th scope="row"><kbd>Home</kbd> and <kbd>End</kbd></th><td>Show the first or last view</td></tr>
+        </tbody>
+    </table>
+</ModalDialog>
+
+@code {
+    private ModalDialog? _dialog;
+
+    public Task OpenAsync() => _dialog?.OpenAsync() ?? Task.CompletedTask;
+}

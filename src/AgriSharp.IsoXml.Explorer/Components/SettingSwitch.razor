@@ -1,0 +1,30 @@
+@implements IDisposable
+
+@* A switch for a choice kept in the browser. Every switch for the same choice shows the same state. *@
+<label class="switch">
+    <input type="checkbox" role="switch" checked="@Choice.On" @onchange="ChangeAsync" aria-describedby="@DescribedBy" />
+    <span class="switch-track" aria-hidden="true"></span>
+    @Label
+</label>
+
+@code {
+    [Parameter, EditorRequired]
+    public StoredSwitch Choice { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = null!;
+
+    /// <summary>The ID of the text that says more about the choice, if it is next to the switch.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnInitialized() => Choice.Changed += OnChanged;
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Choice.RestoreAsync() : Task.CompletedTask;
+
+    public void Dispose() => Choice.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private Task ChangeAsync(ChangeEventArgs e) => Choice.SetAsync(e.Value is true);
+}

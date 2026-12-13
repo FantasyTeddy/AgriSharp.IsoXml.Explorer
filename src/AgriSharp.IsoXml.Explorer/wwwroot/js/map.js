@@ -134,6 +134,13 @@ function bboxOf(geometry) {
 
 const kinds = ['field', 'area', 'line', 'guidance', 'point'];
 
+// Moves the focus to the map in `container`, whose keys then move and zoom it; false if there is no map yet.
+export function focus(container) {
+    const canvas = container.querySelector('.maplibregl-canvas');
+    canvas?.focus();
+    return canvas !== null && document.activeElement === canvas;
+}
+
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
 // a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, and BasemapFailed() when the
 // background cannot be loaded. `container.dataset.drawn` is 'true'

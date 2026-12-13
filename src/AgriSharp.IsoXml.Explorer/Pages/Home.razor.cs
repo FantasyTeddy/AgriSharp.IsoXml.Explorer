@@ -7,7 +7,7 @@ using Microsoft.JSInterop;
 
 namespace AgriSharp.IsoXml.Explorer.Pages;
 
-public sealed partial class Home : IDisposable
+public sealed partial class Home : IAsyncDisposable
 {
     private static readonly WorkspaceView[] Views = Enum.GetValues<WorkspaceView>();
 
@@ -17,7 +17,13 @@ public sealed partial class Home : IDisposable
     private MapView? _mapView;
     private SettingsDialog? _settings;
     private HelpDialog? _help;
+    private ShortcutsDialog? _shortcuts;
     private IJSObjectReference? _page;
+
+    // The script that listens for the single-key shortcuts while a set is open, and this page, which it tells.
+    private IJSObjectReference? _keys;
+    private DotNetObjectReference<Home>? _self;
+    private Task? _listening;
 
     // The view the user chose, or none for the one the set opens on.
     private WorkspaceView? _view;
@@ -25,6 +31,7 @@ public sealed partial class Home : IDisposable
     // What to focus once the view chosen is shown: a tab, after the arrow keys, or a heading in the view.
     private ElementReference? _focusTab;
     private string? _focusHeading;
+    private bool _focusMap;
 
     // What the address bar names. Blazor does not report a change of only the fragment back to NavigationManager.Uri,
     // so the page keeps track of what it wrote itself.
@@ -57,12 +64,25 @@ public sealed partial class Home : IDisposable
     [Inject]
     private DdiNames DdiNames { get; set; } = null!;
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Session.Changed -= OnChanged;
         Selection.Changed -= OnSelectionChanged;
         DdiNames.Changed -= OnNamesChanged;
         Navigation.LocationChanged -= OnLocationChanged;
+        if (_keys is not null)
+        {
+            try
+            {
+                await _keys.InvokeVoidAsync("stop");
+                await _keys.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        _self?.Dispose();
     }
 
     protected override void OnInitialized()
@@ -86,6 +106,13 @@ public sealed partial class Home : IDisposable
             await DdiNames.RestoreAsync();
         }
 
+        // The shortcuts work once a set is open, from the moment its heading has the focus. Renders overlap here, e.g.
+        // while the first still reads the kept DDI export: each waits until the page listens.
+        if (Session.Current is not null)
+        {
+            await (_listening ??= ListenForShortcutsAsync());
+        }
+
         // The first open replaces the start page, and with it the input that had the focus: move the focus to the
         // set's heading, so that keyboard and screen reader users continue from there.
         if (!_wasOpen && Session.Current is not null)
@@ -104,6 +131,69 @@ public sealed partial class Home : IDisposable
             _focusHeading = null;
             await FocusAsync(heading);
         }
+        else if (_focusMap)
+        {
+            _focusMap = false;
+            if (_mapView is not null)
+            {
+                await _mapView.FocusAsync();
+            }
+        }
+    }
+
+    private async Task ListenForShortcutsAsync()
+    {
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            _keys = await JS.InvokeAsync<IJSObjectReference>("import", "./js/shortcuts.js");
+            await _keys.InvokeVoidAsync("listen", _self);
+        }
+        catch (JSException)
+        {
+            // Without the script there are no shortcuts; the tabs and links do the same.
+        }
+    }
+
+    /// <summary>
+    /// A single-key shortcut pressed in the workspace, lower case: 1 to 6 show a view and move the focus to its tab,
+    /// m moves the focus to the map, ? lists the shortcuts. js/shortcuts.js sends only these, and only while they are
+    /// switched on, the focus is not in a text field and no dialog is open.
+    /// </summary>
+    [JSInvokable("Shortcut")]
+    public async Task ShortcutAsync(string key)
+    {
+        if (Session.Current is null)
+        {
+            return;
+        }
+
+        if (key == "?")
+        {
+            if (_shortcuts is not null)
+            {
+                await _shortcuts.OpenAsync();
+            }
+
+            return;
+        }
+
+        if (key == "m")
+        {
+            ChooseView(WorkspaceView.Map);
+            _focusMap = true;
+        }
+        else if (key.Length == 1 && key[0] - '1' is var index && index >= 0 && index < Views.Length)
+        {
+            ChooseView(Views[index]);
+            _focusTab = _tabs[index];
+        }
+        else
+        {
+            return;
+        }
+
+        StateHasChanged();
     }
 
     private WorkspaceView ShownView(OpenedTaskData set) => _view ?? PageAddress.OpensOn(set);

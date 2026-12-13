@@ -153,8 +153,9 @@
             <span class="status-privacy">Your data stays in this browser</span>
         </footer>
     </div>
-    <SettingsDialog @ref="_settings" />
-    <HelpDialog @ref="_help" />
+    <SettingsDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_settings" />
+    <HelpDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_help" />
+    <ShortcutsDialog @ref="_shortcuts" />
 }
 else
 {
