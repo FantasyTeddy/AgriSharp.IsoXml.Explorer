@@ -16,6 +16,22 @@ public class ModelTreeTests
     }
 
     [Fact]
+    public async Task Shows_the_roots_values_and_what_it_holds()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+
+        var details = ModelTree.Details(set, set.TaskData);
+
+        Assert.Null(details.File);
+        Assert.Empty(details.ReferencedBy);
+        Assert.Equal(
+            ["VersionMajor", "VersionMinor", "ManagementSoftwareManufacturer", "ManagementSoftwareVersion", "DataTransferOrigin"],
+            details.Fields.Select(f => f.Name));
+        Assert.Equal(["4", "3"], details.Fields.Take(2).Select(f => f.Value));
+        Assert.Contains(new ModelChildren("Tasks", "TSK", 4), details.Children);
+    }
+
+    [Fact]
     public async Task Shows_values_references_and_child_counts()
     {
         var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);

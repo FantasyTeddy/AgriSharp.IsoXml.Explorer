@@ -145,7 +145,12 @@
     background: var(--surface);
 }
 
+/* The details scroll on their own above the docked Properties. */
 .pane-right {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
     border-left: 1px solid var(--border);
     background: var(--surface);
 }
@@ -240,6 +245,10 @@
 
     .pane {
         overflow: visible;
+    }
+
+    .pane-right {
+        display: block;
     }
 
     .pane-left,

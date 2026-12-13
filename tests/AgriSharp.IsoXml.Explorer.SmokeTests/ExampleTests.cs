@@ -106,6 +106,74 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Docks_the_properties_under_the_details_and_keeps_their_height()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
+        var toggle = pane.GetByRole(AriaRole.Button, new() { Name = "Properties" });
+        var separator = pane.GetByRole(AriaRole.Separator, new() { Name = "Height of the properties" });
+        var body = pane.Locator("#properties-body");
+
+        // While nothing is chosen, the root's values.
+        await Expect(toggle).ToContainTextAsync("the set · 5 values");
+        await Expect(body).ToContainTextAsync("ManagementSoftwareManufacturer");
+
+        // The arrow keys change the height; it stays when another element is chosen.
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "40");
+        await separator.FocusAsync();
+        await _page.Keyboard.PressAsync("ArrowUp");
+        await _page.Keyboard.PressAsync("ArrowUp");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "50");
+        await _page.Keyboard.PressAsync("Home");
+        await _page.Keyboard.PressAsync("ArrowUp");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "85");
+        await _page.Keyboard.PressAsync("End");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "15");
+
+        // A click steps through set heights; a drag follows the pointer.
+        await separator.ClickAsync();
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
+        var box = (await separator.BoundingBoxAsync())!;
+        var paneBox = (await pane.BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), paneBox.Y + (paneBox.Height / 2), new() { Steps = 5 });
+        await _page.Mouse.UpAsync();
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", new System.Text.RegularExpressions.Regex("^(4[6-9]|5[0-4])$"));
+        await _page.Keyboard.PressAsync("End");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "15");
+        await TreeItem("Spring fertilizing").ClickAsync();
+        await Expect(toggle).ToContainTextAsync("TSK1 · 8 values");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "15");
+
+        // Folded, without a separator, and still folded for the next element.
+        await toggle.ClickAsync();
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(body).ToBeHiddenAsync();
+        await Expect(separator).ToHaveCountAsync(0);
+        await TreeItem("North field").ClickAsync();
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Opens_the_folded_properties_at_a_value_a_problem_marks()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+        var toggle = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" }).GetByRole(AriaRole.Button, new() { Name = "Properties" });
+        await toggle.ClickAsync();
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
+
+        // A problem about a partfield's area: its details, and the value marked in the Properties.
+        await Tab("Problems").ClickAsync();
+        await _page.Locator(".diagnostics").GetByRole(AriaRole.Button, new() { Name = "Show element PFD2 · South field" }).First.ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(_page.Locator("#properties-body .value-problem")).ToBeInViewportAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Shows_a_device_with_its_elements_and_chooses_it()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();

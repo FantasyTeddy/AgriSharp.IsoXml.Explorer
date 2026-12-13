@@ -136,7 +136,7 @@ public static class ModelTree
 
     /// <summary>What the tree shows of an element.</summary>
     /// <param name="set">The set the element belongs to.</param>
-    /// <param name="element">An element the tree shows (see <see cref="Shows"/>).</param>
+    /// <param name="element">An element the tree shows (see <see cref="Shows"/>), or the root of the set.</param>
     /// <param name="diagnostics">
     /// The diagnostics shown for the set. Those about a missing or unreadable value of the element mark that value, as
     /// the model holds a default (or nothing) in its place.
@@ -271,6 +271,36 @@ public static class ModelTree
                 fields.Add(nameof(w.EMail), w.EMail);
                 break;
 
+            // The root, whose values the details show while no element is chosen.
+            case IsoTaskData r:
+                fields.Add(nameof(r.VersionMajor), ((int)r.VersionMajor).ToString(CultureInfo.InvariantCulture));
+                fields.Add(nameof(r.VersionMinor), r.VersionMinor.ToString(CultureInfo.InvariantCulture));
+                fields.Add(nameof(r.ManagementSoftwareManufacturer), r.ManagementSoftwareManufacturer);
+                fields.Add(nameof(r.ManagementSoftwareVersion), r.ManagementSoftwareVersion);
+                fields.Add(nameof(r.TaskControllerManufacturer), r.TaskControllerManufacturer);
+                fields.Add(nameof(r.TaskControllerVersion), r.TaskControllerVersion);
+                fields.Add(nameof(r.DataTransferOrigin), EnumText(r.DataTransferOrigin));
+                fields.Add(nameof(r.Language), r.Language);
+                Count(nameof(r.AttachedFiles), "AFE", r.AttachedFiles.Count);
+                Count(nameof(r.BaseStations), "BSN", r.BaseStations.Count);
+                Count(nameof(r.CodedCommentGroups), "CCG", r.CodedCommentGroups.Count);
+                Count(nameof(r.CodedComments), "CCT", r.CodedComments.Count);
+                Count(nameof(r.ColourLegends), "CLD", r.ColourLegends.Count);
+                Count(nameof(r.CulturalPractices), "CPC", r.CulturalPractices.Count);
+                Count(nameof(r.CropTypes), "CTP", r.CropTypes.Count);
+                Count(nameof(r.Customers), "CTR", r.Customers.Count);
+                Count(nameof(r.Devices), "DVC", r.Devices.Count);
+                Count(nameof(r.Farms), "FRM", r.Farms.Count);
+                Count(nameof(r.OperationTechniques), "OTQ", r.OperationTechniques.Count);
+                Count(nameof(r.Products), "PDT", r.Products.Count);
+                Count(nameof(r.Partfields), "PFD", r.Partfields.Count);
+                Count(nameof(r.ProductGroups), "PGP", r.ProductGroups.Count);
+                Count(nameof(r.TaskControllerCapabilities), "TCC", r.TaskControllerCapabilities.Count);
+                Count(nameof(r.Tasks), "TSK", r.Tasks.Count);
+                Count(nameof(r.ValuePresentations), "VPN", r.ValuePresentations.Count);
+                Count(nameof(r.Workers), "WKR", r.Workers.Count);
+                break;
+
             default:
                 throw new ArgumentException("The model tree does not show this kind of element.", nameof(element));
         }
@@ -282,12 +312,14 @@ public static class ModelTree
         return new ModelDetails(
             element.ElementCode,
             Title(element),
-            set.GetExternalFile(element),
+            element is IsoTaskData ? null : set.GetExternalFile(element),
             fields.List,
             children,
             unknownAttributes,
             unknownElements,
-            [.. Groups(set).SelectMany(g => g.Elements).Where(e => References(e).Any(r => ReferenceEquals(r, element)))]);
+            element is IsoTaskData
+                ? []
+                : [.. Groups(set).SelectMany(g => g.Elements).Where(e => References(e).Any(r => ReferenceEquals(r, element)))]);
     }
 
     // The elements a main element refers to, including through its allocations and treatment zones.

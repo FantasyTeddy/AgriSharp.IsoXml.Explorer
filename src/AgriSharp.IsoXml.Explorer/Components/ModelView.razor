@@ -2,260 +2,204 @@
 @inherits PanelBase
 
 @* The details pane: the set when nothing is chosen, else the chosen element. Each opens with its kind and name, its
-   problems and what can be done with it, then the facts a reader looks for; all values as the file states them
-   follow. *@
-<div class="model-details">
-    @if (_details is not { } details)
-    {
-        <p class="details-kind"><Icon Name="files" /> Set</p>
-        <h2 tabindex="-1" @ref="_detailsHeading">@Set.Name</h2>
-        <ul class="details-stats" role="list">
-            @foreach (var (count, label) in Stats())
-            {
-                <li><b>@count</b> <span>@label</span></li>
-            }
-        </ul>
-        <p class="details-report">
-            <Icon Name="@ReportIcon()" />
-            <span>
-                @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(Set.Diagnostics))
-                @if (Set.Diagnostics.Count > 0)
-                {
-                    <button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Problems)">Show the problems</button>
-                }
-            </span>
-        </p>
-        <dl class="details-facts">
-            @Text("ISOXML version", Set.Summary.Version)
-            @Text("Origin", Set.Summary.Origin)
-            @Text("Software", Set.Summary.ManagementSoftware is { Length: > 0 } software ? software : "Not stated")
-            @Text("Task controller", Set.Summary.TaskController)
-            @Text("Language", Set.Summary.Language)
-            <div class="details-fact">
-                <dt>Files</dt>
-                <dd><button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Files)">@Counts.Of(Set.Summary.Files.Count, "file", "files")</button></dd>
-            </div>
-        </dl>
-        <p class="muted details-hint">Choose a partfield, task or other element in the navigator or on the map to see it here.</p>
-    }
-    else
-    {
-        var element = Target!.Element;
-        <p class="details-kind" id="details-kind">
-            <Icon Name="@KindIcons.Of(details.Code)" />
-            @ModelTree.Kind(element)
-            @if (IdOf(element) is { } id)
-            {
-                <span class="model-code">@id</span>
-            }
-            <span class="details-file">in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")</span>
-        </p>
-        @* Named by the line above it too, so that a jump to the heading also says what and where the element is. *@
-        <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@ModelTree.Name(element)</h2>
-
-        @if (_problems.Count > 0)
+   problems and what can be done with it, then the facts a reader looks for. Below, docked, the Properties: all values
+   as the file states them, folded or as high as the user drags them; the set's root values while nothing is chosen. *@
+<div class="model-details" @ref="_root">
+    <div class="details-scroll">
+        @if (_details is not { } details)
         {
-            <ol class="diagnostic-list details-problems" role="list" aria-label="Problems">
-                @foreach (var entry in _problems.Take(_problemLimit))
+            <p class="details-kind"><Icon Name="files" /> Set</p>
+            <h2 tabindex="-1" @ref="_detailsHeading">@Set.Name</h2>
+            <ul class="details-stats" role="list">
+                @foreach (var (count, label) in Stats())
                 {
-                    <DiagnosticItem Entry="entry" Here="element" OnShow="ShowWithinAsync" />
+                    <li><b>@count</b> <span>@label</span></li>
                 }
-            </ol>
-            <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />
+            </ul>
+            <p class="details-report">
+                <Icon Name="@ReportIcon()" />
+                <span>
+                    @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(Set.Diagnostics))
+                    @if (Set.Diagnostics.Count > 0)
+                    {
+                        <button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Problems)">Show the problems</button>
+                    }
+                </span>
+            </p>
+            <dl class="details-facts">
+                @Text("ISOXML version", Set.Summary.Version)
+                @Text("Origin", Set.Summary.Origin)
+                @Text("Software", Set.Summary.ManagementSoftware is { Length: > 0 } software ? software : "Not stated")
+                @Text("Task controller", Set.Summary.TaskController)
+                @Text("Language", Set.Summary.Language)
+                <div class="details-fact">
+                    <dt>Files</dt>
+                    <dd><button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Files)">@Counts.Of(Set.Summary.Files.Count, "file", "files")</button></dd>
+                </div>
+            </dl>
+            <p class="muted details-hint">Choose a partfield, task or other element in the navigator or on the map to see it here.</p>
         }
         else
         {
-            <p class="details-report"><Icon Name="check" /> @(Set.ValidatedAt is null ? "When read: no problems found." : "After validation: no problems found.")</p>
-        }
+            var element = Target!.Element;
+            <p class="details-kind" id="details-kind">
+                <Icon Name="@KindIcons.Of(details.Code)" />
+                @ModelTree.Kind(element)
+                @if (IdOf(element) is { } id)
+                {
+                    <span class="model-code">@id</span>
+                }
+                <span class="details-file">in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")</span>
+            </p>
+            @* Named by the line above it too, so that a jump to the heading also says what and where the element is. *@
+            <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@ModelTree.Name(element)</h2>
 
-        @if (_names.Count > 0)
-        {
-            @if (_renaming)
+            @if (_problems.Count > 0)
             {
-                <RenameForm Element="element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
+                <ol class="diagnostic-list details-problems" role="list" aria-label="Problems">
+                    @foreach (var entry in _problems.Take(_problemLimit))
+                    {
+                        <DiagnosticItem Entry="entry" Here="element" OnShow="ShowWithinAsync" />
+                    }
+                </ol>
+                <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />
             }
             else
             {
+                <p class="details-report"><Icon Name="check" /> @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(_problems))</p>
+            }
+
+            @if (_names.Count > 0)
+            {
+                @if (_renaming)
+                {
+                    <RenameForm Element="element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
+                }
+                else
+                {
+                    <div class="button-row">
+                        <button type="button" class="button" @ref="_renameButton" @onclick="() => _renaming = true"
+                                aria-describedby="rename-hint">Rename</button>
+                    </div>
+                    <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
+                }
+            }
+            @if (Target is { Within: { } within, WithinText: { } withinText })
+            {
+                <p class="message message-info">
+                    The element chosen is inside this one: @withinText (path <code>@within</code>, counted from 0).
+                    Elements inside are counted below, not shown.
+                </p>
+            }
+
+            @if (_task is { } task)
+            {
+                <dl class="details-facts">
+                    @Text("Status", task.Status)
+                    @Fact("Partfield", task.Field)
+                    @Fact("Farm", task.Farm)
+                    @Fact("Customer", task.Customer)
+                    @Text("Planned", task.Planned)
+                    @Text("Worked", task.Worked)
+                    @Text("Times left out", NotRead(task))
+                    @Lines("Setpoints", task.Rates, "zone values")
+                    @Facts("Products", task.Products)
+                    @Facts("Workers", task.Workers)
+                    @Facts("Devices", task.Devices)
+                    @Text("Data", Data(task))
+                </dl>
+            }
+            else if (_field is { } partfield)
+            {
+                <dl class="details-facts">
+                    @Text("Stated area", partfield.Area)
+                    @Text("Boundary area", partfield.BoundaryArea ?? "No boundary")
+                    @Fact("Part of field", partfield.Field)
+                    @Fact("Farm", partfield.Farm)
+                    @Fact("Customer", partfield.Customer)
+                </dl>
+                <p class="hint">
+                    The stated area is read as square metres, as the implementations we know write it (the schema gives no
+                    unit); the boundary's area is computed on the WGS 84 ellipsoid.
+                </p>
+                <h3>Tasks on this partfield</h3>
+                @if (_fieldTasks.Count == 0)
+                {
+                    <p class="muted">None.</p>
+                }
+                else
+                {
+                    <ul class="details-tasks" role="list">
+                        @foreach (var card in _fieldTasks)
+                        {
+                            <li>
+                                <button type="button" class="link-button" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
+                                <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (partfield.Tasks.Count > _fieldTasks.Count)
+                    {
+                        <p class="muted">@Counts.Of(partfield.Tasks.Count - _fieldTasks.Count, "more task", "more tasks"); the Tasks view lists all tasks.</p>
+                    }
+                }
+            }
+            else if (_device is { } device)
+            {
+                <dl class="details-facts">
+                    @Text("Serial number", device.SerialNumber)
+                    @Text("Software", device.SoftwareVersion)
+                    @Text("Client NAME", device.ClientName)
+                    @Text("Elements", device.Elements.ToString(CultureInfo.InvariantCulture))
+                    @Facts("Used by", device.Tasks)
+                </dl>
                 <div class="button-row">
-                    <button type="button" class="button" @ref="_renameButton" @onclick="() => _renaming = true"
-                            aria-describedby="rename-hint">Rename</button>
+                    <button type="button" class="button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Devices)">
+                        <Icon Name="devices" />
+                        Show in Devices
+                    </button>
                 </div>
-                <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
             }
-        }
-        @if (Target is { Within: { } within, WithinText: { } withinText })
-        {
-            <p class="message message-info">
-                The element chosen is inside this one: @withinText (path <code>@within</code>, counted from 0).
-                Elements inside are counted below, not shown.
-            </p>
-        }
 
-        @if (_task is { } task)
-        {
-            <dl class="details-facts">
-                @Text("Status", task.Status)
-                @Fact("Partfield", task.Field)
-                @Fact("Farm", task.Farm)
-                @Fact("Customer", task.Customer)
-                @Text("Planned", task.Planned)
-                @Text("Worked", task.Worked)
-                @Text("Times left out", NotRead(task))
-                @Lines("Setpoints", task.Rates, "zone values")
-                @Facts("Products", task.Products)
-                @Facts("Workers", task.Workers)
-                @Facts("Devices", task.Devices)
-                @Text("Data", Data(task))
-            </dl>
-        }
-        else if (_field is { } partfield)
-        {
-            <dl class="details-facts">
-                @Text("Stated area", partfield.Area)
-                @Text("Boundary area", partfield.BoundaryArea ?? "No boundary")
-                @Fact("Part of field", partfield.Field)
-                @Fact("Farm", partfield.Farm)
-                @Fact("Customer", partfield.Customer)
-            </dl>
-            <p class="hint">
-                The stated area is read as square metres, as the implementations we know write it (the schema gives no
-                unit); the boundary's area is computed on the WGS 84 ellipsoid.
-            </p>
-            <h3>Tasks on this partfield</h3>
-            @if (_fieldTasks.Count == 0)
+            @if (_referrers.Count > 0)
             {
-                <p class="muted">None.</p>
-            }
-            else
-            {
-                <ul class="details-tasks" role="list">
-                    @foreach (var card in _fieldTasks)
+                <h3>@(_task is null && _field is null && _device is null ? "Referred to by" : "Also referred to by")</h3>
+                <ul class="model-references">
+                    @foreach (var referrer in _referrers.Take(_referrerLimit))
                     {
                         <li>
-                            <button type="button" class="link-button" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
-                            <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
+                            <button type="button" class="link-button" @onclick="() => SelectAsync(referrer)">
+                                @ModelTree.Title(referrer)
+                            </button>
                         </li>
                     }
                 </ul>
-                @if (partfield.Tasks.Count > _fieldTasks.Count)
-                {
-                    <p class="muted">@Counts.Of(partfield.Tasks.Count - _fieldTasks.Count, "more task", "more tasks"); the Tasks view lists all tasks.</p>
-                }
+                <MoreButton Shown="Math.Min(_referrerLimit, _referrers.Count)" Total="_referrers.Count" What="elements" Step="TasksShown" OnMore="() => _referrerLimit += TasksShown" />
             }
         }
-        else if (_device is { } device)
+    </div>
+    @if ((_details ?? _rootDetails) is { } values)
+    {
+        @if (_propertiesOpen)
         {
-            <dl class="details-facts">
-                @Text("Serial number", device.SerialNumber)
-                @Text("Software", device.SoftwareVersion)
-                @Text("Client NAME", device.ClientName)
-                @Text("Elements", device.Elements.ToString(CultureInfo.InvariantCulture))
-                @Facts("Used by", device.Tasks)
-            </dl>
-            <div class="button-row">
-                <button type="button" class="button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Devices)">
-                    <Icon Name="devices" />
-                    Show in Devices
+            <div class="properties-separator" role="separator" aria-orientation="horizontal" aria-controls="properties-body"
+                 aria-label="Height of the properties" aria-valuemin="@MinimumHeight" aria-valuemax="@MaximumHeight"
+                 aria-valuenow="@_propertiesHeight" aria-valuetext="@($"{_propertiesHeight} % of the pane")" tabindex="0"
+                 @onkeydown="OnSeparatorKey"></div>
+        }
+        <section class="properties @(_propertiesOpen ? "properties-open" : null)" aria-labelledby="properties-heading"
+                 style="@(_propertiesOpen ? $"--properties-height: {_propertiesHeight}%" : null)">
+            <h3 class="properties-bar" id="properties-heading">
+                <button type="button" class="properties-toggle" aria-expanded="@(_propertiesOpen ? "true" : "false")" aria-controls="properties-body"
+                        @onclick="() => _propertiesOpen = !_propertiesOpen">
+                    <Icon Name="@(_propertiesOpen ? "expanded" : "collapsed")" />
+                    Properties
+                    <span class="properties-of">@PropertiesOf(values)</span>
                 </button>
+            </h3>
+            <div id="properties-body" class="properties-body" hidden="@(!_propertiesOpen)">
+                @Values(values)
             </div>
-        }
-
-        @if (_referrers.Count > 0)
-        {
-            <h3>@(_task is null && _field is null && _device is null ? "Referred to by" : "Also referred to by")</h3>
-            <ul class="model-references">
-                @foreach (var referrer in _referrers.Take(_referrerLimit))
-                {
-                    <li>
-                        <button type="button" class="link-button" @onclick="() => SelectAsync(referrer)">
-                            @ModelTree.Title(referrer)
-                        </button>
-                    </li>
-                }
-            </ul>
-            <MoreButton Shown="Math.Min(_referrerLimit, _referrers.Count)" Total="_referrers.Count" What="elements" Step="TasksShown" OnMore="() => _referrerLimit += TasksShown" />
-        }
-
-        <section class="details-values" aria-labelledby="details-values-heading">
-            <h3 id="details-values-heading">All values</h3>
-            <dl class="model-fields">
-                @foreach (var field in details.Fields)
-                {
-                    <dt>@field.Name</dt>
-                    <dd>
-                        @if (field.Target is { } target)
-                        {
-                            <button type="button" class="link-button" @onclick="() => SelectAsync(target)">
-                                @ModelTree.Title(target)
-                            </button>
-                        }
-                        else if (field.Problem == ValueProblem.Unreadable)
-                        {
-                            @if (field.Value.Length == 0)
-                            {
-                                <span class="value-problem">(empty)</span>
-                                <span class="muted"> (cannot be read)</span>
-                            }
-                            else
-                            {
-                                <span class="value-problem">@field.Value</span>
-                                <span class="muted"> (as written; cannot be read)</span>
-                            }
-                        }
-                        else if (field.Problem == ValueProblem.Missing)
-                        {
-                            <span class="value-problem">@field.Value</span>
-                            <span class="muted"> (required)</span>
-                        }
-                        else
-                        {
-                            @field.Value
-                        }
-                        @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
-                        {
-                            <ul class="field-problems" role="list">
-                                @foreach (var problem in nameProblems)
-                                {
-                                    <li>@problem</li>
-                                }
-                            </ul>
-                        }
-                    </dd>
-                }
-            </dl>
-
-            @if (details.Children.Count > 0)
-            {
-                <h4>Child elements</h4>
-                <dl class="model-fields">
-                    @foreach (var children in details.Children)
-                    {
-                        <dt>@children.Name <span class="model-code">@children.Code</span></dt>
-                        <dd>@children.Count</dd>
-                    }
-                </dl>
-            }
-
-            @if (details.UnknownAttributes.Count > 0 || details.UnknownElements.Count > 0)
-            {
-                <h4>Not defined by the standard</h4>
-                <p class="hint">Kept as read, e.g. a manufacturer's own content.</p>
-                @if (details.UnknownAttributes.Count > 0)
-                {
-                    <dl class="model-fields">
-                        @foreach (var unknown in details.UnknownAttributes)
-                        {
-                            <dt><code>@unknown.Key</code></dt>
-                            <dd>@unknown.Value</dd>
-                        }
-                    </dl>
-                }
-
-                @foreach (var xml in details.UnknownElements)
-                {
-                    <pre class="model-xml"><code>@xml</code></pre>
-                }
-            }
         </section>
     }
 </div>
@@ -289,7 +233,7 @@
     private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
         @<div class="details-fact"><dt>@label</dt><dd>@value</dd></div>;
 
-    // A prescription may have many zones: the first lines, and how many more All values counts.
+    // A prescription may have many zones: the first lines, and how many more the Properties count.
     private const int MaximumLines = 5;
 
     private static RenderFragment Lines(string label, IReadOnlyList<string> values, string more) => values.Count == 0 ? _ => { } :
@@ -303,5 +247,90 @@
             {
                 <dd class="muted">@Counts.Of(values.Count - MaximumLines, $"more {more[..^1]}", $"more {more}")</dd>
             }
+        </div>;
+}
+
+@code {
+    // The values of an element, or of the set's root, under the library's names.
+    private RenderFragment Values(ModelDetails details) =>
+        @<div>
+                <dl class="model-fields">
+                    @foreach (var field in details.Fields)
+                    {
+                        <dt>@field.Name</dt>
+                        <dd>
+                            @if (field.Target is { } target)
+                            {
+                                <button type="button" class="link-button" @onclick="() => SelectAsync(target)">
+                                    @ModelTree.Title(target)
+                                </button>
+                            }
+                            else if (field.Problem == ValueProblem.Unreadable)
+                            {
+                                @if (field.Value.Length == 0)
+                                {
+                                    <span class="value-problem">(empty)</span>
+                                    <span class="muted"> (cannot be read)</span>
+                                }
+                                else
+                                {
+                                    <span class="value-problem">@field.Value</span>
+                                    <span class="muted"> (as written; cannot be read)</span>
+                                }
+                            }
+                            else if (field.Problem == ValueProblem.Missing)
+                            {
+                                <span class="value-problem">@field.Value</span>
+                                <span class="muted"> (required)</span>
+                            }
+                            else
+                            {
+                                @field.Value
+                            }
+                            @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
+                            {
+                                <ul class="field-problems" role="list">
+                                    @foreach (var problem in nameProblems)
+                                    {
+                                        <li>@problem</li>
+                                    }
+                                </ul>
+                            }
+                        </dd>
+                    }
+                </dl>
+
+                @if (details.Children.Count > 0)
+                {
+                    <h4>Child elements</h4>
+                    <dl class="model-fields">
+                        @foreach (var children in details.Children)
+                        {
+                            <dt>@children.Name <span class="model-code">@children.Code</span></dt>
+                            <dd>@children.Count</dd>
+                        }
+                    </dl>
+                }
+
+                @if (details.UnknownAttributes.Count > 0 || details.UnknownElements.Count > 0)
+                {
+                    <h4>Not defined by the standard</h4>
+                    <p class="hint">Kept as read, e.g. a manufacturer's own content.</p>
+                    @if (details.UnknownAttributes.Count > 0)
+                    {
+                        <dl class="model-fields">
+                            @foreach (var unknown in details.UnknownAttributes)
+                            {
+                                <dt><code>@unknown.Key</code></dt>
+                                <dd>@unknown.Value</dd>
+                            }
+                        </dl>
+                    }
+
+                    @foreach (var xml in details.UnknownElements)
+                    {
+                        <pre class="model-xml"><code>@xml</code></pre>
+                    }
+                }
         </div>;
 }

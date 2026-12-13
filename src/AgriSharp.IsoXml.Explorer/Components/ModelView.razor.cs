@@ -3,18 +3,38 @@ using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Explorer.Core;
 using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 
 namespace AgriSharp.IsoXml.Explorer.Components;
 
 /// <summary>The details of the chosen main element of the open set, or of the set when none is chosen.</summary>
-public sealed partial class ModelView
+public sealed partial class ModelView : IAsyncDisposable
 {
+    // The Properties: the root's values while nothing is chosen; open or folded, and their height as a share of the
+    // pane, kept while moving between elements.
+    private ModelDetails? _rootDetails;
+    private IReadOnlyList<DiagnosticEntry>? _rootFrom;
+    private bool _propertiesOpen = true;
+    private int _propertiesHeight = 40;
+    private const int MinimumHeight = 15;
+    private const int MaximumHeight = 85;
+    private const int HeightStep = 5;
+
+    // The heights a click on the separator steps through, for those who cannot drag it.
+    private static readonly int[] PresetHeights = [25, 50, 75];
+    private ElementReference _root;
+    private IJSObjectReference? _page;
+    private DotNetObjectReference<ModelView>? _self;
+
     private OpenedTaskData? _shownSet;
     private ElementTarget? _shownTarget;
     private ModelDetails? _details;
     private IReadOnlyList<DiagnosticEntry>? _detailsFrom;
     private ElementReference _detailsHeading;
     private bool _focusDetails;
+    private bool _revealMarked;
+    private bool _disposed;
 
     // The chosen element's names that can be changed, and whether they are being changed.
     private IReadOnlyList<NameField> _names = [];
@@ -64,11 +84,60 @@ public sealed partial class ModelView
     [Parameter]
     public IDdiDictionary? Names { get; set; }
 
-    /// <summary>Moves the focus to the chosen element's values once they are shown, e.g. after following a diagnostic.</summary>
+    [Inject]
+    private IJSRuntime JS { get; set; } = null!;
+
+    /// <summary>
+    /// Moves the focus to the chosen element's details once they are shown, e.g. after following a diagnostic. If
+    /// values of the element are marked, e.g. as missing, the Properties open to show them.
+    /// </summary>
     public void FocusDetails()
     {
+        // The element chosen with it reaches the component later, with the page's next render: it is checked then.
         _focusDetails = true;
         StateHasChanged();
+    }
+
+    /// <summary>Sets the height of the Properties, as a share of the pane, once the user dragged their separator.</summary>
+    [JSInvokable]
+    public void SetPropertiesHeight(int percent)
+    {
+        _propertiesHeight = Math.Clamp(percent, MinimumHeight, MaximumHeight);
+        StateHasChanged();
+    }
+
+    // The separator's keys, as for a window splitter: up makes the Properties higher.
+    private void OnSeparatorKey(KeyboardEventArgs e)
+    {
+        _propertiesHeight = e.Key switch
+        {
+            "ArrowUp" => Math.Min(_propertiesHeight + HeightStep, MaximumHeight),
+            "ArrowDown" => Math.Max(_propertiesHeight - HeightStep, MinimumHeight),
+            "Home" => MaximumHeight,
+            "End" => MinimumHeight,
+            _ => _propertiesHeight,
+        };
+    }
+
+    // E.g. "PFD1 · 9 values", or "the set · 8 values" for the root.
+    private string PropertiesOf(ModelDetails values) =>
+        $"{(_details is null ? "the set" : IdOf(Target!.Element) ?? values.Code)} · {Counts.Of(values.Fields.Count, "value", "values")}";
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_page is not null)
+        {
+            try
+            {
+                await _page.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        _self?.Dispose();
     }
 
     protected override void OnParametersSet()
@@ -80,6 +149,14 @@ public sealed partial class ModelView
             _details = null;
             _names = [];
             _renaming = false;
+            _rootDetails = null;
+        }
+
+        // The root's values, while nothing is chosen; validation may mark some of them.
+        if (Target is null && (_rootDetails is null || !ReferenceEquals(_rootFrom, Set.Diagnostics)))
+        {
+            _rootFrom = Set.Diagnostics;
+            _rootDetails = ModelTree.Details(Set.Set, Set.Set.TaskData, Set.Diagnostics.Select(d => d.Diagnostic));
         }
 
         if (Target != _shownTarget || (Target is not null
@@ -90,6 +167,13 @@ public sealed partial class ModelView
             Show(Target);
         }
 
+        // A jump to an element whose values are marked, e.g. as missing, opens the Properties to show them.
+        if (_focusDetails && _details?.Fields.Any(f => f.Problem != ValueProblem.None) == true)
+        {
+            _propertiesOpen = true;
+            _revealMarked = true;
+        }
+
         base.OnParametersSet();
     }
 
@@ -97,12 +181,46 @@ public sealed partial class ModelView
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            try
+            {
+                var page = await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+                if (_disposed)
+                {
+                    // Gone while the script loaded, e.g. another set opened at once.
+                    await page.DisposeAsync();
+                    return;
+                }
+
+                _page = page;
+                _self = DotNetObjectReference.Create(this);
+                await _page.InvokeVoidAsync("dragSeparator", _root, _self, MinimumHeight, MaximumHeight, PresetHeights);
+            }
+            catch (JSException)
+            {
+                // Without the script the separator moves with the arrow keys only.
+            }
+        }
+
         if (_focusDetails)
         {
             _focusDetails = false;
 
-            // Focusing also scrolls the values into view.
+            // Focusing also scrolls the details to their heading; a marked value is scrolled into the Properties' view.
             await _detailsHeading.FocusAsync();
+            if (_revealMarked && _page is not null)
+            {
+                _revealMarked = false;
+                try
+                {
+                    await _page.InvokeVoidAsync("reveal", _root, "#properties-body .value-problem");
+                }
+                catch (JSException)
+                {
+                    // The value stays where the Properties are scrolled.
+                }
+            }
         }
         else if (_focusRename)
         {
@@ -213,7 +331,7 @@ public sealed partial class ModelView
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
-    // A jump from a value, e.g. to the farm of a task, moves the focus to the values of the element it leads to.
+    // A jump from a value, e.g. to the farm of a task, moves the focus to the details of the element it leads to.
     private async Task SelectAsync(IsoElement element)
     {
         await OnSelect.InvokeAsync(new ElementTarget(element, null));

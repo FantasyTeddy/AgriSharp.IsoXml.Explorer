@@ -41,6 +41,60 @@ export function watchLeave(element, component) {
     };
 }
 
+// Lets the pointer drag the separator above the Properties of the details pane: their height follows it as a share
+// of the pane, and the component is told the share when the pointer is released. The keys are the component's own.
+// A click without a drag steps through the preset heights, so that a pointer that cannot drag can change it too.
+export function dragSeparator(pane, component, least, most, presets) {
+    pane.addEventListener('pointerdown', event => {
+        const separator = event.target instanceof Element ? event.target.closest('.properties-separator') : null;
+        const properties = pane.querySelector('.properties');
+        if (!separator || !properties || event.button !== 0) {
+            return;
+        }
+
+        // No text selection while dragging; the separator still takes the focus, for its keys.
+        event.preventDefault();
+        separator.focus();
+        separator.setPointerCapture(event.pointerId);
+        const startY = event.clientY;
+        let share = null;
+        const move = moved => {
+            if (share === null && Math.abs(moved.clientY - startY) < 3) {
+                return;
+            }
+
+            const box = pane.getBoundingClientRect();
+            share = Math.round(Math.min(most, Math.max(least, (box.bottom - moved.clientY) / box.height * 100)));
+            properties.style.setProperty('--properties-height', `${share}%`);
+            separator.setAttribute('aria-valuenow', share);
+            separator.setAttribute('aria-valuetext', `${share} % of the pane`);
+        };
+        const end = ended => {
+            separator.removeEventListener('pointermove', move);
+            separator.removeEventListener('pointerup', end);
+            separator.removeEventListener('pointercancel', end);
+            if (share === null && ended.type === 'pointerup') {
+                const now = Number(separator.getAttribute('aria-valuenow'));
+                share = presets.find(p => p > now) ?? presets[0];
+            }
+
+            if (share !== null) {
+                component.invokeMethodAsync('SetPropertiesHeight', share).catch(() => {
+                    // The component is gone: nothing to keep.
+                });
+            }
+        };
+        separator.addEventListener('pointermove', move);
+        separator.addEventListener('pointerup', end);
+        separator.addEventListener('pointercancel', end);
+    });
+}
+
+// Scrolls the first element the selector finds within the container into view, e.g. a marked value.
+export function reveal(container, selector) {
+    container.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+}
+
 // Opens a <dialog> as a modal dialog; Blazor has no way to call showModal() itself.
 export function showModal(dialog) {
     if (!dialog.open) {

@@ -6,7 +6,124 @@
 }
 
 .model-details {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     min-width: 0;
+    min-height: 0;
+}
+
+.details-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-4);
+}
+
+/* The Properties, docked at the bottom: a bar that folds them, and as high as the separator above them says. */
+.properties {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-height: 0;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.properties-open {
+    flex-basis: var(--properties-height);
+}
+
+.model-details .properties-bar {
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.properties-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    background: var(--surface-sunken);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.properties-toggle:hover {
+    color: var(--accent);
+}
+
+.properties-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.properties-of {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-weight: normal;
+}
+
+.properties-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 var(--space-4) var(--space-4);
+}
+
+/* A band to drag or click, with a grip in the middle; 24 px high to the pointer, half of it over the empty padding at
+   the end of the details. */
+.properties-separator {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    height: 24px;
+    margin-top: -12px;
+    cursor: row-resize;
+    touch-action: none;
+}
+
+.properties-separator::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    width: 2.5rem;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-muted);
+    transform: translateX(-50%);
+}
+
+.properties-separator:hover::after,
+.properties-separator:focus-visible::after {
+    background: var(--accent);
+}
+
+.properties-separator:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+}
+
+/* Narrow windows: the pane is part of the page, and the Properties follow the details. */
+@media (max-width: 62.5rem) {
+    .model-details {
+        display: block;
+    }
+
+    .details-scroll,
+    .properties-body {
+        overflow: visible;
+    }
+
+    .properties-separator {
+        display: none;
+    }
 }
 
 .model-details h2 {
@@ -134,12 +251,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-}
-
-.details-values {
-    margin-top: var(--space-6);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--border);
 }
 
 .model-fields {
