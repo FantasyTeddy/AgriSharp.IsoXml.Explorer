@@ -19,6 +19,10 @@ public sealed record Named(string Text, IsoElement? Target = null);
 /// <param name="Farm">The farm.</param>
 /// <param name="Customer">The customer.</param>
 /// <param name="Planned">When it is planned to start.</param>
+/// <param name="PlannedAt">
+/// The same as a point in time, in ticks since 0001-01-01 UTC, for sorting; a time without an offset is read with the
+/// offset most times of the set state.
+/// </param>
 /// <param name="Worked">When it was worked on, as a period.</param>
 /// <param name="Rates">The values its treatment zones set, one line each.</param>
 /// <param name="Products">The products allocated to it.</param>
@@ -39,6 +43,7 @@ public sealed record TaskCard(
     Named? Farm,
     Named? Customer,
     string? Planned,
+    long? PlannedAt,
     string? Worked,
     IReadOnlyList<string> Rates,
     IReadOnlyList<Named> Products,
@@ -214,6 +219,7 @@ public static class TaskOverview
             products.Add(details.Count == 0 ? product : product with { Text = $"{product.Text}: {string.Join(", ", details)}" });
         }
 
+        var planned = Planned(times, assumed);
         return new TaskCard(
             task,
             ModelTree.Name(task),
@@ -222,7 +228,8 @@ public static class TaskOverview
             field,
             Name(task.Farm),
             Name(task.Customer),
-            Planned(times, assumed),
+            planned is null ? null : Format(planned.Start),
+            planned is null ? null : Instant(planned.Start, assumed),
             Worked(times, assumed),
             Rates(task, names),
             products,
@@ -273,10 +280,8 @@ public static class TaskOverview
     private static string Quantity(IsoDdi ddi, int value, IDdiDictionary? names) =>
         $"{ValueText.Ddi(ddi, names)} = {ValueScale.Of(null, ddi, names).Marked(value)}";
 
-    private static string? Planned(List<IsoTime> times, TimeSpan assumed) =>
-        times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start, assumed)) is { } planned
-            ? Format(planned.Start)
-            : null;
+    private static IsoTime? Planned(List<IsoTime> times, TimeSpan assumed) =>
+        times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start, assumed));
 
     // The effective times: from the first start to the last stop, if every period states its stop. Otherwise the
     // stated durations: the standard does not say that start plus duration is the stop (a duration may leave out

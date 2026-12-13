@@ -12,42 +12,92 @@
 
     @if (_cards.Count > 0)
     {
-        <ul class="task-cards" role="list">
-            @for (var i = 0; i < Math.Min(_limit, _cards.Count); i++)
-            {
-                var card = _cards[i];
-                var headingId = $"task-{i}";
-                var found = Found(card);
-                <li>
-                    <article class="task-card" aria-labelledby="@headingId" aria-current="@(ReferenceEquals(card.Task, Selected) ? "true" : null)">
-                        <header class="task-card-header">
-                            <h3 id="@headingId">@card.Title</h3>
-                            <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
-                        </header>
-                        <dl class="task-facts">
-                            @Fact("Partfield", card.Field)
-                            @Fact("Farm", card.Farm)
-                            @Fact("Customer", card.Customer)
-                            @Text("Planned", card.Planned)
-                            @Text("Worked", card.Worked)
-                            @Text("Times left out", NotRead(card))
-                            @Lines("Setpoints", card.Rates, "zone values")
-                            @Facts("Products", card.Products)
-                            @Facts("Workers", card.Workers)
-                            @Facts("Devices", card.Devices)
-                            @Text("Data", Data(card))
-                        </dl>
-                        <footer class="task-card-footer">
-                            <span class="@(found.Errors > 0 ? "task-problems" : "muted")">@found.Text</span>
-                            <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(card.Task, null))">
-                                Details<span class="visually-hidden">@($" of {card.Title}")</span>
-                            </button>
-                        </footer>
-                    </article>
-                </li>
-            }
-        </ul>
-        <MoreButton Shown="Math.Min(_limit, _cards.Count)" Total="_cards.Count" What="tasks" OnMore="() => _limit += MoreButton.PageSize" />
+        <div class="table-wrap">
+            <table class="task-table">
+                <caption class="visually-hidden">@Caption()</caption>
+                <thead>
+                    <tr>
+                        @foreach (var column in Columns)
+                        {
+                            <th scope="col" aria-sort="@AriaSort(column)" class="@(column == TaskColumn.Problems ? "number" : null)">
+                                <button type="button" class="sort-button" @onclick="() => SortBy(column)">
+                                    @TaskTable.Label(column)
+                                    <Icon Name="@(column != _sortedBy ? "sortable" : _descending ? "sorted-down" : "sorted-up")" />
+                                </button>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _rows.Take(_limit))
+                    {
+                        var chosen = ReferenceEquals(row.Task, Selected);
+                        var entries = Entries(row);
+                        var (errors, warnings, infos) = DiagnosticList.Count(entries);
+                        @* The row answers a click too; the name is its button for the keyboard. *@
+                        <tr @key="row.Task" aria-current="@(chosen ? "true" : null)" @onclick="() => ChooseAsync(row)">
+                            <th scope="row">
+                                <button type="button" class="link-button" @onclick="() => ChooseAsync(row)" @onclick:stopPropagation>@row.Title</button>
+                            </th>
+                            <td><span class="status">@row.Status</span></td>
+                            <td>@Or(TaskTable.Partfield(row))</td>
+                            <td>@Or(row.Farm?.Text)</td>
+                            <td>@Or(row.Planned)</td>
+                            <td>@Or(TaskTable.Data(row))</td>
+                            <td class="number">
+                                @if (errors + warnings + infos == 0)
+                                {
+                                    <span class="muted">0</span>
+                                }
+                                else
+                                {
+                                    <span class="badge @(errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral")" aria-hidden="true">
+                                        <Icon Name="@(errors > 0 ? "error" : warnings > 0 ? "warning" : "info")" />@(errors + warnings + infos)
+                                    </span>
+                                    <span class="visually-hidden">@(Set.ValidatedAt is null ? "When read: " : null)@DiagnosticList.Describe(entries)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <MoreButton Shown="Math.Min(_limit, _rows.Count)" Total="_rows.Count" What="tasks" OnMore="() => _limit += MoreButton.PageSize" />
+
+        @* What the chosen task is for, when and with what. *@
+        @if (_cards.FirstOrDefault(c => ReferenceEquals(c.Task, Selected)) is { } card)
+        {
+            var found = Found(card);
+            <article class="task-card" aria-labelledby="task-chosen">
+                <header class="task-card-header">
+                    <h3 id="task-chosen">@card.Title</h3>
+                    <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
+                </header>
+                <dl class="task-facts">
+                    @Fact("Partfield", card.Field)
+                    @Fact("Farm", card.Farm)
+                    @Fact("Customer", card.Customer)
+                    @Text("Planned", card.Planned)
+                    @Text("Worked", card.Worked)
+                    @Text("Times left out", NotRead(card))
+                    @Lines("Setpoints", card.Rates, "zone values")
+                    @Facts("Products", card.Products)
+                    @Facts("Workers", card.Workers)
+                    @Facts("Devices", card.Devices)
+                    @Text("Data", Data(card))
+                </dl>
+                <footer class="task-card-footer">
+                    <span class="@(found.Errors > 0 ? "task-problems" : "muted")">@found.Text</span>
+                    <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(new ElementTarget(card.Task, null))">
+                        Details<span class="visually-hidden">@($" of {card.Title}")</span>
+                    </button>
+                </footer>
+            </article>
+        }
+        else
+        {
+            <p class="muted task-hint">Choose a task to see what it sets, with what, and when.</p>
+        }
     }
 </section>
 
@@ -55,7 +105,14 @@
     private OpenedTaskData? _shownSet;
     private IReadOnlyList<DiagnosticEntry>? _cardsFrom;
     private List<TaskCard> _cards = [];
+    private IReadOnlyList<TaskCard> _rows = [];
     private int _limit = MoreButton.PageSize;
+
+    private static readonly TaskColumn[] Columns = Enum.GetValues<TaskColumn>();
+
+    // The column sorted by, if any: in the order of the file until one is chosen.
+    private TaskColumn? _sortedBy;
+    private bool _descending;
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -64,7 +121,11 @@
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
 
-    /// <summary>The chosen main element, which the list marks.</summary>
+    /// <summary>Called with a task the user chose in the table.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnSelect { get; set; }
+
+    /// <summary>The chosen main element, which the table marks.</summary>
     [Parameter]
     public IsoElement? Selected { get; set; }
 
@@ -81,6 +142,8 @@
         {
             _shownSet = Set;
             _limit = MoreButton.PageSize;
+            _sortedBy = null;
+            _descending = false;
         }
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
@@ -89,12 +152,35 @@
         {
             (_cardsFrom, _cardsNamedBy, _cardsEdits) = (Set.Diagnostics, Names, Set.EditCount);
             _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Names)];
+            Sort();
         }
 
         base.OnParametersSet();
     }
 
     protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Selected, Names];
+
+    // A column sorts ascending first, descending when chosen again.
+    private void SortBy(TaskColumn column)
+    {
+        _descending = column == _sortedBy && !_descending;
+        _sortedBy = column;
+        Sort();
+    }
+
+    private void Sort() => _rows = TaskTable.Sort(_cards, _sortedBy, _descending, c => DiagnosticList.Count(Entries(c)));
+
+    private string? AriaSort(TaskColumn column) => column != _sortedBy ? null : _descending ? "descending" : "ascending";
+
+    private string Caption() => _sortedBy is { } column
+        ? $"Tasks, sorted by {TaskTable.Label(column)}, {(_descending ? "descending" : "ascending")}"
+        : "Tasks, in the order of the file";
+
+    private Task ChooseAsync(TaskCard card) => OnSelect.InvokeAsync(new ElementTarget(card.Task, null));
+
+    // An empty cell, said as such.
+    private static RenderFragment Or(string? value) => value is not null ? b => b.AddContent(0, value) :
+        @<span><span class="muted" aria-hidden="true">–</span><span class="visually-hidden">none</span></span>;
 
     private string Intro() => _cards.Count == 0
         ? "The set has no tasks."
@@ -108,7 +194,7 @@
         new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
 
     // What the diagnostics say about a task. Validation replaces the list, so it is grouped again only then.
-    private (int Errors, string Text) Found(TaskCard card)
+    private IReadOnlyList<DiagnosticEntry> Entries(TaskCard card)
     {
         if (!ReferenceEquals(_groupedFrom, Set.Diagnostics))
         {
@@ -116,7 +202,12 @@
             _byElement = DiagnosticList.ByElement(Set.Diagnostics);
         }
 
-        var entries = _byElement.TryGetValue(card.Task, out var found) ? found : [];
+        return _byElement.TryGetValue(card.Task, out var found) ? found : [];
+    }
+
+    private (int Errors, string Text) Found(TaskCard card)
+    {
+        var entries = Entries(card);
         var text = DiagnosticList.Describe(entries);
         return (DiagnosticList.Count(entries).Errors, Set.ValidatedAt is null ? $"When read: {text}" : text);
     }

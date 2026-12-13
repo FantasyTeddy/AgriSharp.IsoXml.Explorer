@@ -55,7 +55,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.Keyboard.PressAsync("ArrowRight");
         await Expect(Tab("Tasks")).ToBeFocusedAsync();
         await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks$"));
         await _page.Keyboard.PressAsync("End");
         await Expect(Tab("Changes")).ToBeFocusedAsync();
@@ -63,8 +63,22 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Files").ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Summary", Exact = true })).ToBeVisibleAsync();
 
-        // A task's details, beside the view.
+        // The tasks as a table, in the order of the file until a column is chosen; again for the other way.
         await Tab("Tasks").ClickAsync();
+        var table = _page.Locator(".task-table");
+        var names = table.Locator("tbody th");
+        await Expect(names).ToHaveTextAsync(["Spring fertilizing", "Mowing", "Spraying", "Top dressing"]);
+        var byName = table.GetByRole(AriaRole.Columnheader, new() { Name = "Name" });
+        await byName.GetByRole(AriaRole.Button).ClickAsync();
+        await Expect(byName).ToHaveAttributeAsync("aria-sort", "ascending");
+        await Expect(names).ToHaveTextAsync(["Mowing", "Spraying", "Spring fertilizing", "Top dressing"]);
+        await byName.GetByRole(AriaRole.Button).ClickAsync();
+        await Expect(byName).ToHaveAttributeAsync("aria-sort", "descending");
+        await Expect(names.First).ToHaveTextAsync("Top dressing");
+
+        // A task's details, beside the view, and its facts below the table.
+        await Expect(_page.GetByText("Choose a task to see what it sets, with what, and when.")).ToBeVisibleAsync();
+        await ChooseTaskAsync("Spring fertilizing");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Complementary, new() { Name = "Details" }).GetByRole(AriaRole.Heading, new() { Name = "TSK1 · Spring fertilizing", Exact = true })).ToBeFocusedAsync();
 
@@ -145,6 +159,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Another view takes the place of the step in the history; another element adds one.
         await Tab("Tasks").ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD2$"));
+        await ChooseTaskAsync("Spring fertilizing");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK1$"));
 
@@ -303,6 +318,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Tab("Tasks").ClickAsync();
+        await ChooseTaskAsync("Spring fertilizing");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         var details = _page.Locator(".model-details");
 
@@ -388,6 +404,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // Typing in a field types.
         await _page.Keyboard.PressAsync("2");
+        await ChooseTaskAsync("Spring fertilizing");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Details of Spring fertilizing", Exact = true }).ClickAsync();
         var details = _page.Locator(".model-details");
         await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
@@ -418,6 +435,10 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
     // The set's report in the status bar, which leads to the problems.
     private ILocator Report() => _page.Locator(".statusbar .status-problems");
+
+    // A task chosen in the table of tasks, whose card then shows below it.
+    private Task ChooseTaskAsync(string name) =>
+        _page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
 
     private ILocator Tab(string name) => _page.GetByRole(AriaRole.Tablist, new() { Name = "Views" }).GetByRole(AriaRole.Tab, new() { Name = name });
 

@@ -22,6 +22,7 @@ public class TaskOverviewTests
         Assert.Equal(new Named("Hillside Farm", root.Farms[0]), card.Farm);
         Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
         Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
+        Assert.Equal(new DateTime(2027, 3, 15, 7, 0, 0).Ticks, card.PlannedAt);
         Assert.Equal("2027-03-16 09:00 UTC+01:00 to 2027-03-16 09:38 UTC+01:00", card.Worked);
         Assert.Equal(
             [
