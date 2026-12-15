@@ -1,5 +1,9 @@
-.map {
-    height: min(32rem, 70vh);
+/* The map with what is drawn over it: the layers at the top left, the buttons at the top right, the legend at the
+   bottom left, scale and attribution at the bottom right. */
+.map-frame {
+    position: relative;
+    container-type: size;
+    height: min(36rem, 72vh);
     margin-top: var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -7,10 +11,194 @@
     overflow: hidden;
 }
 
-/* The map's canvas takes the focus, e.g. with M; the container clips its outline, so it is drawn around the container. */
-.map:has(.maplibregl-canvas:focus-visible) {
+.map-frame:fullscreen {
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+}
+
+.map {
+    position: absolute;
+    inset: 0;
+    background: var(--surface-sunken);
+}
+
+/* The map's canvas takes the focus, e.g. with M; the frame clips its outline, so it is drawn around the frame. */
+.map-frame:has(.maplibregl-canvas:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
+}
+
+/* Filling the screen, the frame has no room around it for the outline. */
+.map-frame:fullscreen:has(.maplibregl-canvas:focus-visible) {
+    outline-offset: -2px;
+}
+
+.map-chips {
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-3);
+    right: 4rem;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.map-chips-outside {
+    position: static;
+}
+
+.map-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.map-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2rem;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--control-border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--text-sm);
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+}
+
+.map-chip:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+
+.map-chip select {
+    max-width: 14rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+/* The chip draws the focus for its control. */
+.map-chip select:focus-visible,
+.map-chip ::deep input:focus-visible + .switch-track {
+    outline: none;
+}
+
+.map-chip ::deep .switch {
+    font-size: var(--text-sm);
+}
+
+.map-tools {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 2;
+    display: grid;
+    gap: var(--space-1);
+}
+
+.map-tools ::deep .map-tool {
+    border-color: var(--control-border);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.map-tools ::deep .map-tool:hover {
+    background: var(--surface-sunken);
+}
+
+.map-tools ::deep .map-tool:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+
+/* The buttons are stacked: their tooltips go to the left. */
+.map-tools ::deep .tip {
+    top: 50%;
+    right: calc(100% + 6px);
+    translate: 0 -50%;
+}
+
+/* What a click found, above the legend; both clear of the scale and attribution at the bottom right, which a narrow map
+   puts on lines of their own, and of the layers at the top. */
+.map-overlay {
+    position: absolute;
+    bottom: var(--space-3);
+    left: var(--space-3);
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    /* The attribution of the background maps takes about 25rem. */
+    width: min(22rem, calc(100% - 26rem));
+    max-height: calc(100% - 7rem);
+    pointer-events: none;
+}
+
+@container (max-width: 40rem) {
+    .map-overlay {
+        bottom: 4.5rem;
+        width: calc(100% - 1.5rem);
+        max-height: calc(100% - 12rem);
+    }
+}
+
+.map-readout:has(p),
+.map-legends {
+    flex: none;
+    min-height: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    font-size: var(--text-sm);
+    pointer-events: auto;
+}
+
+.map-readout p {
+    margin: 0;
+}
+
+.map-readout p + p {
+    margin-top: var(--space-1);
+}
+
+.map-legends {
+    flex: 0 1 auto;
+    overflow: auto;
+}
+
+.map-legends[hidden] {
+    display: none;
+}
+
+.map-legends summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.map-legends summary:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.map-legends .map-legend {
+    display: grid;
+    gap: var(--space-1) var(--space-3);
+    margin-top: var(--space-2);
+}
+
+.map-legends .map-legend-features {
+    display: flex;
+    flex-wrap: wrap;
 }
 
 .map-legend {
@@ -107,13 +295,8 @@
     outline: 1px solid var(--text);
 }
 
-.map-chosen,
-.map-cell {
-    margin: var(--space-3) 0 0;
-}
-
 .map-grid-caption {
-    margin: var(--space-3) 0 0;
+    margin: var(--space-2) 0 0;
     font-size: var(--text-sm);
 }
 
@@ -123,19 +306,6 @@
     gap: var(--space-2);
     margin: var(--space-2) 0 0;
     font-size: var(--text-sm);
-}
-
-.map-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-4);
-}
-
-.map-grid-choice {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
 }
 
 /* MapLibre's attribution and scale, in the page's colours. */

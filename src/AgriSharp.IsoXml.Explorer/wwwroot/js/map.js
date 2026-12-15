@@ -141,12 +141,20 @@ export function focus(container) {
     return canvas !== null && document.activeElement === canvas;
 }
 
+// Moves the focus to `element` if it was lost, e.g. with the element that had it, which the page replaced.
+export function focusIfLost(element) {
+    if (!document.activeElement || document.activeElement === document.body) {
+        element?.focus();
+    }
+}
+
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
-// a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, and BasemapFailed() when the
-// background cannot be loaded. `container.dataset.drawn` is 'true'
-// once the partfields are drawn on the current background, and `container.dataset.selected` names the marked
-// partfield, `container.dataset.grid` the rows and columns of the grid shown ('' for none), `container.dataset.track`
-// the number of positions of the track shown ('' for none).
+// a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, BasemapFailed() when the
+// background cannot be loaded, and FullscreenChanged(full) when the map's frame fills the screen or leaves it.
+// `container.dataset.drawn` is 'true' once the partfields are drawn on the current background, and
+// `container.dataset.selected` names the marked partfield, `container.dataset.grid` the rows and columns of the grid
+// shown ('' for none), `container.dataset.track` the number of positions of the track shown ('' for none),
+// `container.dataset.zoom` the zoom level.
 export async function create(container, legend, geoJson, bounds, dotnet) {
     const maplibregl = await load();
     let data = JSON.parse(geoJson);
@@ -238,8 +246,13 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
     });
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    // The page draws its own buttons to zoom, fit and fill the screen over the map, and the legend at the bottom left.
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+    // The frame around the map, with the page's buttons and legend, fills the screen as one.
+    const frame = container.closest('.map-frame') ?? container;
+    const onFullscreen = () => tell('FullscreenChanged', document.fullscreenElement === frame);
+    document.addEventListener('fullscreenchange', onFullscreen);
     map.on('style.load', () => {
         styleLoaded = true;
         const own = overlay();
@@ -300,6 +313,10 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
             tell('Choose', address);
         }
     });
+    // The zoom level, for tests: the canvas does not say how near it shows the partfields.
+    const showZoom = () => { container.dataset.zoom = map.getZoom().toFixed(2); };
+    map.on('load', showZoom);
+    map.on('moveend', showZoom);
     map.on('mousemove', (event) => {
         map.getCanvas().style.cursor = at(event.point, ['field-fill']).length > 0 ? 'pointer' : '';
     });
@@ -418,8 +435,30 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
             withBasemap = on;
             applyStyle();
         },
+        zoomIn() {
+            map.zoomIn({ duration: reducedMotion() ? 0 : 250 });
+        },
+        zoomOut() {
+            map.zoomOut({ duration: reducedMotion() ? 0 : 250 });
+        },
+        // Shows all of `bounds`, [west, south, east, north].
+        fit([west, south, east, north]) {
+            map.fitBounds([[west, south], [east, north]], { padding: 32, maxZoom: 18, duration: reducedMotion() ? 0 : 400 });
+        },
+        // Whether the browser lets the page fill the screen with an element; e.g. Safari on the iPhone does not.
+        canFillScreen() {
+            return Boolean(document.fullscreenEnabled && frame.requestFullscreen);
+        },
+        async fillScreen() {
+            if (document.fullscreenElement === frame) {
+                await document.exitFullscreen();
+            } else {
+                await frame.requestFullscreen();
+            }
+        },
         dispose() {
             disposed = true;
+            document.removeEventListener('fullscreenchange', onFullscreen);
             media.removeEventListener('change', onSystemScheme);
             observer.disconnect();
             map.remove();

@@ -138,6 +138,40 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Zooms_fits_and_fills_the_screen_with_the_buttons_over_the_map()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var region = _page.Locator(".map-frame");
+        var map = _page.Locator(".map");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(map).ToHaveAttributeAsync("data-zoom", new Regex(@"^\d"));
+        var fitted = double.Parse((await map.GetAttributeAsync("data-zoom"))!, System.Globalization.CultureInfo.InvariantCulture);
+
+        // The layers, the buttons and the legend are part of the map.
+        await Expect(region.GetByRole(AriaRole.Group, new() { Name = "Map layers" }).GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToBeVisibleAsync();
+        await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeVisibleAsync();
+
+        await region.GetByRole(AriaRole.Button, new() { Name = "Zoom in" }).ClickAsync();
+        await Expect(map).Not.ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
+        await region.GetByRole(AriaRole.Button, new() { Name = "Show everything" }).ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
+
+        await region.GetByRole(AriaRole.Button, new() { Name = "Full screen" }).ClickAsync();
+        await Expect(region.GetByRole(AriaRole.Button, new() { Name = "Exit full screen" })).ToBeVisibleAsync();
+        Assert.True(await _page.EvaluateAsync<bool>("() => document.fullscreenElement?.classList.contains('map-frame') === true"));
+        await region.GetByRole(AriaRole.Button, new() { Name = "Exit full screen" }).ClickAsync();
+        await Expect(region.GetByRole(AriaRole.Button, new() { Name = "Full screen" })).ToBeVisibleAsync();
+
+        // The legend folds.
+        await region.GetByText("Legend", new() { Exact = true }).ClickAsync();
+        await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeHiddenAsync();
+        await NoErrorsAsync();
+
+        static string ZoomText(double zoom) => zoom.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
     public async Task Marks_a_partfield_chosen_in_the_list_and_shows_both_areas()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
@@ -161,7 +195,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Grid" });
         await Expect(picker).ToHaveValueAsync("");
 
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing" });
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Grid: Spring fertilizing" });
 
         await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
@@ -177,14 +211,14 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
 
-        // "None", then the same task again: its grid comes back.
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
+        // "No grid", then the same task again: its grid comes back.
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "No grid" });
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
         await topDressing.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
 
         // Picking a grid chooses its task on the page.
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing" });
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Grid: Spring fertilizing" });
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
         await NoErrorsAsync();
     }
@@ -198,7 +232,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Track" });
         await Expect(picker).ToHaveValueAsync("");
 
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing" });
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Track: Spring fertilizing" });
 
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
@@ -213,8 +247,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
-        // "None", then the task again: its track comes back.
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "None" });
+        // "No track", then the task again: its track comes back.
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "No track" });
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
         await TreeItem("Spring fertilizing").ClickAsync();

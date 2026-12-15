@@ -53,47 +53,50 @@
                 </p>
             }
         </div>
-        @if (_state.Extent is not null || Set.Tracks.Count > 0)
+        @* Before there is a map, e.g. a set with only TimeLogs, the choices wait above where it will be. *@
+        @if (_state.Extent is null && Set.Tracks.Count > 0)
         {
-            <div class="map-controls">
-                @if (Set.Grids.Count > 0)
-                {
-                    <label class="map-grid-choice">
-                        Grid
-                        <select value="@GridValue" @onchange="ChooseGridAsync">
-                            <option value="">None</option>
-                            @for (var i = 0; i < Set.Grids.Count; i++)
-                            {
-                                <option value="@i">@Set.Grids[i].Title</option>
-                            }
-                        </select>
-                    </label>
-                }
-                @if (Set.Tracks.Count > 0)
-                {
-                    <label class="map-grid-choice">
-                        Track
-                        <select value="@TrackValue" @onchange="ChooseTrackAsync">
-                            <option value="">None</option>
-                            @for (var i = 0; i < Set.Tracks.Count; i++)
-                            {
-                                <option value="@i">@Set.Tracks[i].Title</option>
-                            }
-                        </select>
-                    </label>
-                }
-                <BasemapSwitch />
-            </div>
+            <div class="map-chips map-chips-outside">@Layers</div>
         }
     </div>
 
     @if (_state.Extent is not null)
     {
-        @* The map is drawn by js/map.js; the page renders its container once and leaves it alone. The script reads the
-           colours of the legends' swatches. *@
-        <div class="map" @ref="_container"></div>
-        <div class="map-legends" @ref="_legend">
-        <ul class="map-legend" role="list" aria-label="Legend">
+        @* The map is drawn by js/map.js; the page renders its container once and leaves it alone. Over it: the layers,
+           the buttons that move it, what a click found, and the legend, whose swatches' colours the script reads. The
+           frame fills the screen as one. The map comes last, so that Tab reaches what is over it first. *@
+        <div class="map-frame" @ref="_frame">
+        <div class="map-chips">@Layers</div>
+        <div class="map-tools" role="group" aria-label="Map view">
+            <TipButton Label="Zoom in" Icon="zoom-in" Class="map-tool" OnClick='() => ViewAsync("zoomIn")' />
+            <TipButton Label="Zoom out" Icon="zoom-out" Class="map-tool" OnClick='() => ViewAsync("zoomOut")' />
+            <TipButton Label="Show everything" Icon="fit" Class="map-tool" OnClick="FitAsync" />
+            @if (_canFillScreen)
+            {
+                <TipButton Label="@(_fullScreen ? "Exit full screen" : "Full screen")" Icon="@(_fullScreen ? "exit-full-screen" : "full-screen")"
+                           Class="map-tool" OnClick='() => ViewAsync("fillScreen")' />
+            }
+        </div>
+        <div class="map-overlay">
+        @* Stays on the page, so that a partfield or cell clicked on the map is announced. *@
+        <div class="map-readout" aria-live="polite">
+            @if (_state.Chosen is { } chosen)
+            {
+                var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
+                <p class="map-chosen">
+                    <strong>@ModelTree.Name(chosen)</strong>: stated area @stated;
+                    @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
+                </p>
+            }
+            @if (_state.CellText(Names) is { } cell)
+            {
+                <p class="map-cell">@cell</p>
+            }
+        </div>
+        @* Hidden while it has nothing to show; the script still reads its swatches. *@
+        <details class="map-legends" open hidden="@(!HasLegend)" @ref="_legend">
+        <summary>Legend</summary>
+        <ul class="map-legend map-legend-features" role="list" aria-label="Legend">
             <li hidden="@(!Has("field"))"><span class="map-key map-key-area-fill" data-key="field"></span> Partfield</li>
             <li hidden="@(!Has("field"))"><span class="map-key map-key-area-fill" data-key="selected"></span> Chosen partfield</li>
             <li hidden="@(!Has("area"))"><span class="map-key map-key-dashed" data-key="area"></span> Other area or hole</li>
@@ -113,21 +116,9 @@
                 }
             </ul>
         }
+        </details>
         </div>
-        @* Stays on the page, so that a partfield clicked on the map is announced. *@
-        <div aria-live="polite">
-            @if (_state.Chosen is { } chosen)
-            {
-                var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
-                <p class="map-chosen">
-                    <strong>@ModelTree.Name(chosen)</strong>: stated area @stated;
-                    @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
-                </p>
-            }
-            @if (_state.CellText(Names) is { } cell)
-            {
-                <p class="map-cell">@cell</p>
-            }
+        <div class="map" @ref="_container"></div>
         </div>
     }
 
@@ -219,7 +210,47 @@
 </section>
 
 @code {
+    // The layers the map can show: a grid and a track to choose, and the background maps.
+    private RenderFragment Layers =>
+        @<div class="map-chip-row" role="group" aria-label="Map layers">
+            @if (Set.Grids.Count > 0)
+            {
+                <label class="map-chip">
+                    <Icon Name="grid" />
+                    <select value="@GridValue" @onchange="ChooseGridAsync" aria-label="Grid">
+                        <option value="">No grid</option>
+                        @for (var i = 0; i < Set.Grids.Count; i++)
+                        {
+                            <option value="@i">Grid: @Set.Grids[i].Title</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (Set.Tracks.Count > 0)
+            {
+                <label class="map-chip">
+                    <Icon Name="track" />
+                    <select value="@TrackValue" @onchange="ChooseTrackAsync" aria-label="Track" @ref="_trackSelect">
+                        <option value="">No track</option>
+                        @for (var i = 0; i < Set.Tracks.Count; i++)
+                        {
+                            <option value="@i">Track: @Set.Tracks[i].Title</option>
+                        }
+                    </select>
+                </label>
+            }
+            <span class="map-chip"><BasemapSwitch /></span>
+        </div>;
+
     private readonly MapState _state = new();
+    private ElementReference _frame;
+    private bool _canFillScreen;
+    private bool _fullScreen;
+
+    // A track chosen before there was a map: once it is read, the map appears with the choices on it, and the focus
+    // follows the choice there.
+    private ElementReference _trackSelect;
+    private bool _refocusTrack;
     private ElementReference _container;
     private ElementReference _legend;
     private ElementReference _heading;
@@ -258,6 +289,8 @@
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
+    private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.Track is { Points: > 0 } || _state.GridMap is not null;
+
     private string GridValue => _state.GridIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
 
     private string TrackValue => _state.TrackIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
@@ -271,7 +304,7 @@
     }
 
     /// <summary>
-    /// An element was chosen on the page, also one chosen already: a task shows its grid, e.g. again after "None" was
+    /// An element was chosen on the page, also one chosen already: a task shows its grid, e.g. again after "No grid" was
     /// picked; other elements leave the grid as it is. The grid is read when the page renders next.
     /// </summary>
     public void Follow(IsoElement? element) => _state.Follow(element);
@@ -335,6 +368,7 @@
 
     private async Task ChooseTrackAsync(ChangeEventArgs e)
     {
+        _refocusTrack = _state.Extent is null;
         _state.ChooseTrack(int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1);
         // The track's task becomes the page's choice, so that the address names it; the page then reads the track.
         if (_state.TrackChoice is { } chosen)
@@ -390,6 +424,17 @@
                 _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
                 _self ??= DotNetObjectReference.Create(this);
                 _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, Set.Fields.GeoJson, Bounds(bounds), _self);
+                if (await _map.InvokeAsync<bool>("canFillScreen") != _canFillScreen)
+                {
+                    _canFillScreen = !_canFillScreen;
+                    StateHasChanged();
+                }
+
+                if (_refocusTrack)
+                {
+                    _refocusTrack = false;
+                    await _module.InvokeVoidAsync("focusIfLost", _trackSelect);
+                }
             }
             else if (changes.Fields)
             {
@@ -447,6 +492,45 @@
                 StateHasChanged();
             }
         }
+    }
+
+    // Zooms, or fills the screen with the map or leaves it.
+    private async Task ViewAsync(string action)
+    {
+        if (_map is not null)
+        {
+            try
+            {
+                await _map.InvokeVoidAsync(action);
+            }
+            catch (JSException)
+            {
+                // E.g. the browser refused to fill the screen: the map stays as it is.
+            }
+        }
+    }
+
+    // Shows the partfields, and the grid and track shown, all of them.
+    private async Task FitAsync()
+    {
+        if (_map is not null && MapBounds.Around([_state.Extent, _state.GridMap?.Bounds, _state.Track?.Bounds]) is { } bounds)
+        {
+            try
+            {
+                await _map.InvokeVoidAsync("fit", Bounds(bounds));
+            }
+            catch (JSException)
+            {
+            }
+        }
+    }
+
+    /// <summary>The map filled the screen or left it, also with Escape.</summary>
+    [JSInvokable]
+    public void FullscreenChanged(bool full)
+    {
+        _fullScreen = full;
+        StateHasChanged();
     }
 
     /// <summary>A partfield was clicked on the map.</summary>
@@ -541,6 +625,8 @@
         }
 
         _map = null;
+        // Leaving the screen the frame filled is told after the map is gone.
+        _fullScreen = false;
         _state.MapRemoved();
     }
 }
