@@ -67,6 +67,11 @@
     padding: var(--space-3) var(--space-5) var(--space-4);
 }
 
+/* Inside, where the dock does not cut it off. */
+.timelog-body:focus-visible {
+    outline-offset: -2px;
+}
+
 .timelog-body > p:first-child {
     margin-top: 0;
 }

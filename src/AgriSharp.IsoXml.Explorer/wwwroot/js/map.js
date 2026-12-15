@@ -239,6 +239,8 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
         bounds: [[bounds[0], bounds[1]], [bounds[2], bounds[3]]],
         fitBoundsOptions: { padding: 32, maxZoom: 18 },
         attributionControl: { compact: false },
+        // The canvas is a region; the section around it is already called "Map".
+        locale: { 'Map.Title': 'Interactive map' },
         // On a long page, the mouse wheel scrolls; Ctrl and the wheel, or two fingers, move the map.
         cooperativeGestures: true,
         dragRotate: false,

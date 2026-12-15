@@ -262,11 +262,13 @@
                 <button type="button" class="properties-toggle" aria-expanded="@(_propertiesOpen ? "true" : "false")" aria-controls="properties-body"
                         @onclick="() => _propertiesOpen = !_propertiesOpen">
                     <Icon Name="@(_propertiesOpen ? "expanded" : "collapsed")" />
-                    Properties
+                    Properties<span class="visually-hidden">,</span>
                     <span class="properties-of">@PropertiesOf(values)</span>
                 </button>
             </h3>
-            <div id="properties-body" class="properties-body" hidden="@(!_propertiesOpen)">
+            @* It scrolls: in the tab order, so that the keys scroll it even when it holds no link. *@
+            <div id="properties-body" class="properties-body" hidden="@(!_propertiesOpen)" tabindex="0" role="group"
+                 aria-label="Properties">
                 @Values(values)
             </div>
         </section>

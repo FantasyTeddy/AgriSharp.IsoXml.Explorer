@@ -123,6 +123,21 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Keeps_the_colours_of_the_map_in_forced_colours()
+    {
+        // Windows High Contrast replaces the page's colours; the map takes its own from the legend's swatches.
+        await _page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
+
+        // The partfield colour of the light scheme.
+        await Expect(_page.Locator(".map-key[data-key=field]")).ToHaveCSSAsync("background-color", "rgb(46, 139, 87)");
+        await ChooseNorthFieldOnTheMapAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Shows_the_partfields_when_the_map_was_made_in_a_hidden_view()
     {
         await _page.GotoAsync(site.Address + "#view=tasks");

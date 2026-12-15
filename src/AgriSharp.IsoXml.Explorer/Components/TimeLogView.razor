@@ -39,7 +39,8 @@
         }
     </div>
 
-    <div id="timelog-body" class="timelog-body" hidden="@(!_open)">
+    @* It scrolls: in the tab order, so that the keys scroll it; the charts in it take no focus. *@
+    <div id="timelog-body" class="timelog-body" hidden="@(!_open)" tabindex="0" role="group" aria-label="Values">
         @if (Track is null)
         {
             <p class="muted">Choose a task with a TimeLog, or a track on the map, to see the values the TimeLog recorded.</p>

@@ -52,8 +52,9 @@
         </ul>
     }
 
-    <h3>Files</h3>
-    <div class="table-wrap">
+    <h3 id="files-heading">Files</h3>
+    @* It scrolls sideways in narrow windows: in the tab order, so that the keys scroll it; nothing in it is focusable. *@
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="files-heading">
         <table class="files">
             <thead>
                 <tr>

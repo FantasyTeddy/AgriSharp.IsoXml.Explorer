@@ -8,10 +8,10 @@
     @* Below 1000 px the navigator and the details are drawers: one is open at a time, modal over the rest. *@
     var drawer = _narrow ? _drawer : Drawer.None;
     <div class="workspace" data-drawer="@(drawer == Drawer.None ? null : drawer.ToString().ToLowerInvariant())" data-narrow="@(_narrow ? "true" : null)">
-        @* The page's heading, outside the navigator, which is a drawer in narrow windows; the set's row in the navigator
-           shows the name. *@
-        <h1 class="visually-hidden">@current.Name</h1>
         <header class="topbar" inert="@(drawer != Drawer.None)">
+            @* The page's heading, outside the navigator, which is a drawer in narrow windows; the set's row in the
+               navigator shows the name. *@
+            <h1 class="visually-hidden">@current.Name</h1>
             <button type="button" class="icon-button narrow-only" aria-label="Navigator" title="Navigator" aria-controls="navigator-pane"
                     aria-haspopup="dialog" @onclick="() => OpenDrawer(Drawer.Navigator)" @ref="_navigatorToggle">
                 <Icon Name="navigator" />
@@ -179,15 +179,16 @@
                 </div>
             </main>
 
-            <aside class="pane pane-right" id="details-pane" aria-label="Details" inert="@(drawer == Drawer.Navigator)"
-                   role="@(drawer == Drawer.Details ? "dialog" : null)" aria-modal="@(drawer == Drawer.Details ? "true" : null)">
+            @* Not an aside: in a drawer it is a dialog, which an aside may not be. *@
+            <div class="pane pane-right" id="details-pane" aria-label="Details" inert="@(drawer == Drawer.Navigator)"
+                 role="@(drawer == Drawer.Details ? "dialog" : "complementary")" aria-modal="@(drawer == Drawer.Details ? "true" : null)">
                 <div class="drawer-head narrow-only">
                     <button type="button" class="icon-button" aria-label="Close the details" title="Close" @onclick="CloseDrawer">
                         <Icon Name="close" />
                     </button>
                 </div>
                 <ModelView Set="current" Target="Selection.In(current)" Names="DdiNames.Dictionary" OnSelect="SelectElement" OnView="ShowView" @ref="_model" />
-            </aside>
+            </div>
         </div>
 
         @if (drawer != Drawer.None)

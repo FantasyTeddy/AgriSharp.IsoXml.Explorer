@@ -200,8 +200,9 @@
 @container (max-width: 40rem) {
     .map-overlay {
         bottom: 4.5rem;
-        width: calc(100% - 1.5rem);
-        /* Across the whole width, it leaves most of the map's height to the map. */
+        /* Beside the column of buttons, which reaches this far down in a short map. */
+        width: calc(100% - 2.25rem - var(--control-height) - var(--space-2));
+        /* Across most of the width, it leaves most of the map's height to the map. */
         max-height: min(calc(100% - 12rem), 40%);
     }
 }
@@ -282,6 +283,8 @@
 .map-key {
     display: inline-block;
     width: 1.25rem;
+    /* Its colours are data: forced colours (Windows High Contrast) keep them, and the map draws with them. */
+    forced-color-adjust: none;
 }
 
 .map-key[data-key="field"] { background-color: var(--map-field); }
@@ -350,6 +353,13 @@
     height: 0.625rem;
     border-radius: 50%;
     outline: 1px solid var(--text);
+}
+
+/* The swatch keeps its colours in forced colours; its edge takes the theme's text colour, as the legend around it. */
+@media (forced-colors: active) {
+    .map-key-point {
+        outline-color: CanvasText;
+    }
 }
 
 .map-grid-caption {

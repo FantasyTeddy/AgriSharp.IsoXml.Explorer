@@ -76,6 +76,11 @@
     padding: 0 var(--space-4) var(--space-4);
 }
 
+/* Inside, where the pane does not cut it off. */
+.properties-body:focus-visible {
+    outline-offset: -2px;
+}
+
 /* The pictures above the facts: a partfield's outline, its areas, a task's status line. */
 .details-visual {
     display: flex;
