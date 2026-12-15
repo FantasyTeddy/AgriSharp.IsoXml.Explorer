@@ -24,7 +24,7 @@
         @{ var root = _items[0]; }
         <li role="treeitem" id="@Id(root)" aria-level="1" aria-expanded="true" aria-selected="@(Target is null ? "true" : "false")"
             aria-label="@($"{Set.Name}, version {Version}")" tabindex="@TabIndex(root)">
-            <div class="nav-row nav-set" @onclick="() => ActivateAsync(root)">
+            <div class="nav-row nav-set" title="@Set.Name" @onclick="() => ActivateAsync(root)">
                 <span class="nav-set-name"><strong>@Set.Name</strong> <small>Version @Version</small></span>
             </div>
             <ul role="group">

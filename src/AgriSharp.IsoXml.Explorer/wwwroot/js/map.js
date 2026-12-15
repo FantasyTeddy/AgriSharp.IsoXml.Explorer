@@ -164,6 +164,10 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
     let styleLoaded = false;
     let palette = colours(container, legend);
     let disposed = false;
+    // In a window as narrow as a phone the open legend covers most of the map: there it starts folded.
+    if (matchMedia('(max-width: 37.5rem)').matches) {
+        legend.open = false;
+    }
     // The grid shown, if any: { colours (one byte per cell, row by row from the south), rows, columns, bounds, url }.
     let grid = null;
     // A grid to bring into view once the style has loaded.

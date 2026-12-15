@@ -62,8 +62,8 @@
     min-width: min(18rem, 100%);
 }
 
-/* Room for the actions beside the set's name. */
-.nav-set {
+/* Room for the actions beside the set's name; more specific than the rows' padding below. */
+.nav-row.nav-set {
     padding-right: 7.25rem;
 }
 
@@ -114,6 +114,21 @@
     [role="treeitem"][aria-selected="true"] > .nav-row {
         border-left-color: Highlight;
     }
+}
+
+/* The name, ending in an ellipsis before the actions if long (the row's title shows it whole), with the version on a
+   line of its own under it. */
+.nav-set-name {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nav-set-name strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .nav-set-name small {

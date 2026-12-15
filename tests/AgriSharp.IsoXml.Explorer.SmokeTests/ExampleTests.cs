@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.RegularExpressions;
 using AgriSharp.IsoXml.Explorer.TestData;
 using Microsoft.Playwright;
 
@@ -94,8 +95,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // The report leads to the problems, and the page's own script moves the focus there.
         await Report().ClickAsync();
         await Expect(Tab("Problems")).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Problems", Exact = true })).ToBeFocusedAsync();
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=problems&select=TSK1$"));
+        // The view's heading; the details have one of the same name over an element's problems.
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Problems", Exact = true, Level = 2 })).ToBeFocusedAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#view=problems&select=TSK1$"));
 
         // About the app, in a dialog that gives the focus back when it closes.
         await _page.GetByRole(AriaRole.Button, new() { Name = "About ISOXML Explorer" }).ClickAsync();
@@ -366,9 +368,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
 
-        // An element's details list its problems, without a button that leads to it again.
+        // An element's details list its problems after its facts, without a button that leads to it again; a line
+        // under its heading counts them and leads there.
         await TreeItem("South field, 1 error.").ClickAsync();
-        var problems = _page.Locator(".model-details").GetByRole(AriaRole.List, new() { Name = "Problems" });
+        var details = _page.Locator(".model-details");
+        await Expect(details.Locator(".details-report")).ToHaveTextAsync(new Regex(@"^\s*When read: 1 error\.\s*See them below$"));
+        await details.GetByRole(AriaRole.Button, new() { Name = "See them below" }).ClickAsync();
+        await Expect(details.GetByRole(AriaRole.Heading, new() { Name = "Problems", Level = 3 })).ToBeFocusedAsync();
+        var problems = details.GetByRole(AriaRole.List, new() { Name = "Problems" });
         await Expect(problems.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
         await Expect(problems).ToContainTextAsync("'8.25 ha'");
         await Expect(problems.GetByRole(AriaRole.Button, new() { Name = "Show element" })).ToHaveCountAsync(0);

@@ -2,9 +2,10 @@
 @using AgriSharp.IsoXml.Model
 @inherits PanelBase
 
-@* The details pane: the set when nothing is chosen, else the chosen element. Each opens with its kind and name, its
-   problems and what can be done with it, then the facts a reader looks for. Below, docked, the Properties: all values
-   as the file states them, folded or as high as the user drags them; the set's root values while nothing is chosen. *@
+@* The details pane: the set when nothing is chosen, else the chosen element. Each opens with its kind and name, a
+   line that counts its problems and what can be done with it, then the facts a reader looks for, its problems last.
+   Below, docked, the Properties: all values as the file states them, folded or as high as the user drags them; the
+   set's root values while nothing is chosen. *@
 <div class="model-details" @ref="_root">
     <div class="details-scroll">
         @if (_details is not { } details)
@@ -18,7 +19,7 @@
                 }
             </ul>
             <p class="details-report">
-                <Icon Name="@ReportIcon()" />
+                <Icon Name="@ReportIcon(Set.Diagnostics)" />
                 <span>
                     @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(Set.Diagnostics))
                     @if (Set.Diagnostics.Count > 0)
@@ -55,20 +56,17 @@
             @* Named by the line above it too, so that a jump to the heading also says what and where the element is. *@
             <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@ModelTree.Name(element)</h2>
 
-            @if (_problems.Count > 0)
-            {
-                <ol class="diagnostic-list details-problems" role="list" aria-label="Problems">
-                    @foreach (var entry in _problems.Take(_problemLimit))
+            @* The element's problems follow its facts, so that these stay in view; this line says how many there are. *@
+            <p class="details-report">
+                <Icon Name="@ReportIcon(_problems)" />
+                <span>
+                    @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(_problems))
+                    @if (_problems.Count > 0)
                     {
-                        <DiagnosticItem Entry="entry" Here="element" OnShow="ShowWithinAsync" />
+                        <button type="button" class="link-button" @onclick="ShowProblemsAsync">See them below</button>
                     }
-                </ol>
-                <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />
-            }
-            else
-            {
-                <p class="details-report"><Icon Name="check" /> @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(_problems))</p>
-            }
+                </span>
+            </p>
 
             @if (_names.Count > 0)
             {
@@ -246,6 +244,18 @@
                     }
                 </ul>
                 <MoreButton Shown="Math.Min(_referrerLimit, _referrers.Count)" Total="_referrers.Count" What="elements" Step="TasksShown" OnMore="() => _referrerLimit += TasksShown" />
+            }
+
+            @if (_problems.Count > 0)
+            {
+                <h3 id="details-problems-heading" tabindex="-1" @ref="_problemsHeading">Problems</h3>
+                <ol class="diagnostic-list details-problems" role="list" aria-labelledby="details-problems-heading">
+                    @foreach (var entry in _problems.Take(_problemLimit))
+                    {
+                        <DiagnosticItem Entry="entry" Here="element" OnShow="ShowWithinAsync" />
+                    }
+                </ol>
+                <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />
             }
         }
     </div>

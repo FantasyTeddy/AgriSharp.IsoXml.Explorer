@@ -30,6 +30,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private ModelDetails? _details;
     private IReadOnlyList<DiagnosticEntry>? _detailsFrom;
     private ElementReference _detailsHeading;
+    private ElementReference _problemsHeading;
     private bool _focusDetails;
     private bool _revealMarked;
     private bool _disposed;
@@ -244,6 +245,9 @@ public sealed partial class ModelView : IAsyncDisposable
         }
     }
 
+    // The line under the heading moves to the element's problems after its facts; the focus scrolls them into view.
+    private async Task ShowProblemsAsync() => await _problemsHeading.FocusAsync();
+
     private void Show(ElementTarget? target)
     {
         if (target?.Element != _shownTarget?.Element)
@@ -332,7 +336,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
     }
 
-    private string ReportIcon() => DiagnosticList.Count(Set.Diagnostics) switch
+    private static string ReportIcon(IEnumerable<DiagnosticEntry> entries) => DiagnosticList.Count(entries) switch
     {
         { Errors: > 0 } => "error",
         { Warnings: > 0 } => "warning",
