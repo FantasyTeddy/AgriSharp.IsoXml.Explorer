@@ -150,12 +150,13 @@ export function focusIfLost(element) {
 
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
 // a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, BasemapFailed() when the
-// background cannot be loaded, and FullscreenChanged(full) when the map's frame fills the screen or leaves it.
+// background cannot be loaded, FullscreenChanged(full) when the map's frame fills the screen or leaves it, and Dismiss()
+// when a click finds no partfield. `popup`, which the page shows for a clicked partfield, is kept beside the point clicked.
 // `container.dataset.drawn` is 'true' once the partfields are drawn on the current background, and
 // `container.dataset.selected` names the marked partfield, `container.dataset.grid` the rows and columns of the grid
 // shown ('' for none), `container.dataset.track` the number of positions of the track shown ('' for none),
 // `container.dataset.zoom` the zoom level.
-export async function create(container, legend, geoJson, bounds, dotnet) {
+export async function create(container, legend, popup, geoJson, bounds, dotnet) {
     const maplibregl = await load();
     let data = JSON.parse(geoJson);
     let selected = null;
@@ -310,13 +311,51 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
         const hit = at(near, ['point', 'guidance', 'line', 'area'])[0] ?? at(event.point, ['field-fill'])[0];
         const address = hit?.properties?.address;
         if (address) {
+            anchor = event.lngLat;
+            placePopup();
             tell('Choose', address);
+        } else {
+            anchor = null;
+            tell('Dismiss');
         }
     });
     // The zoom level, for tests: the canvas does not say how near it shows the partfields.
     const showZoom = () => { container.dataset.zoom = map.getZoom().toFixed(2); };
     map.on('load', showZoom);
     map.on('moveend', showZoom);
+    // The popup stays beside the point clicked as the map moves, inside the frame; it is hidden while the point is out
+    // of view. The page shows and hides it: a popup just shown is placed when its size changes from nothing, before it
+    // is painted (the ResizeObserver); one shown already moves at once to the next partfield clicked.
+    let anchor = null;
+    const placePopup = () => {
+        if (!anchor || !popup || popup.hidden) {
+            return;
+        }
+
+        const point = map.project(anchor);
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        const gap = 8;
+        const inView = point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height;
+        const left = Math.max(gap, Math.min(point.x + gap, width - popup.offsetWidth - gap));
+        const above = point.y - popup.offsetHeight - gap;
+        const top = above >= gap ? above : Math.min(point.y + gap, height - popup.offsetHeight - gap);
+        popup.style.left = `${left}px`;
+        popup.style.top = `${Math.max(gap, top)}px`;
+        popup.style.visibility = inView ? '' : 'hidden';
+    };
+    map.on('move', placePopup);
+    // Escape on the map closes the popup first; without one, it leaves the map for the view tabs (shortcuts.js).
+    map.getCanvas().addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && popup && !popup.hidden) {
+            event.preventDefault();
+            anchor = null;
+            tell('Dismiss');
+        }
+    });
+    const popupSize = popup ? new ResizeObserver(placePopup) : null;
+    popupSize?.observe(popup);
+
     map.on('mousemove', (event) => {
         map.getCanvas().style.cursor = at(event.point, ['field-fill']).length > 0 ? 'pointer' : '';
     });
@@ -459,6 +498,7 @@ export async function create(container, legend, geoJson, bounds, dotnet) {
         dispose() {
             disposed = true;
             document.removeEventListener('fullscreenchange', onFullscreen);
+            popupSize?.disconnect();
             media.removeEventListener('change', onSystemScheme);
             observer.disconnect();
             map.remove();

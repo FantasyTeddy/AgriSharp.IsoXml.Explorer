@@ -102,7 +102,7 @@
 
             <main class="pane pane-centre">
                 <div role="tabpanel" id="view-map" aria-labelledby="tab-map" hidden="@(shownView != WorkspaceView.Map)">
-                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" OnSelect="SelectElement" OnTrack="t => _track = t" @ref="_mapView" />
+                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" OnSelect="SelectElement" OnDetails="() => _model?.FocusDetails()" OnTrack="t => _track = t" @ref="_mapView" />
                     @if (current.Tracks.Count > 0)
                     {
                         <TimeLogView Names="DdiNames.Dictionary" EditCount="current.EditCount" Track="@(_track is { } track && ReferenceEquals(track.Set, current) ? track : null)" />

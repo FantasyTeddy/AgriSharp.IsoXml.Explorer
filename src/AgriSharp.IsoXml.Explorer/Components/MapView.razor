@@ -83,9 +83,14 @@
             @if (_state.Chosen is { } chosen)
             {
                 var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
-                <p class="map-chosen">
+                @* Announced; shown too while there is no popup, e.g. for a partfield chosen in the list. *@
+                <p class="map-chosen @(ReferenceEquals(_popupFor, chosen) ? "visually-hidden" : null)">
                     <strong>@ModelTree.Name(chosen)</strong>: stated area @stated;
                     @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
+                    @if (ReferenceEquals(_popupFor, chosen))
+                    {
+                        @:Its details are a button away, after the map.
+                    }
                 </p>
             }
             @if (_state.CellText(Names) is { } cell)
@@ -119,6 +124,25 @@
         </details>
         </div>
         <div class="map" @ref="_container"></div>
+        @* A partfield clicked on the map, with the way to its details. The script keeps it beside the point clicked. It
+           follows the map, so that Tab reaches it from the map, where the click left the focus. *@
+        <div class="map-popup" role="group" aria-labelledby="map-popup-title" hidden="@(_popupFor is null)" @ref="_popup"
+             @onkeydown="OnPopupKeyAsync">
+            @if (_popupFor is { } field)
+            {
+                <div class="map-popup-head">
+                    <strong id="map-popup-title">@ModelTree.Name(field)</strong>
+                    <button type="button" class="icon-button map-popup-close" aria-label="Close" @onclick="ClosePopupAsync">
+                        <Icon Name="close" />
+                    </button>
+                </div>
+                @foreach (var fact in PopupFacts(field))
+                {
+                    <p>@fact</p>
+                }
+                <button type="button" class="button" @onclick="DetailsAsync">Details</button>
+            }
+        </div>
         </div>
     }
 
@@ -244,6 +268,10 @@
 
     private readonly MapState _state = new();
     private ElementReference _frame;
+    private ElementReference _popup;
+
+    // The partfield whose popup is shown: one clicked on the map, until it is closed or another element is chosen.
+    private IsoPartfield? _popupFor;
     private bool _canFillScreen;
     private bool _fullScreen;
 
@@ -278,6 +306,10 @@
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
 
+    /// <summary>Called when the user asks for the details of the partfield chosen on the map.</summary>
+    [Parameter]
+    public EventCallback OnDetails { get; set; }
+
     /// <summary>Called with the track read for the map once it is read, or none.</summary>
     [Parameter]
     public EventCallback<ShownTrack?> OnTrack { get; set; }
@@ -299,6 +331,12 @@
 
     protected override void OnParametersSet()
     {
+        // Another element chosen elsewhere, or another set: the popup goes.
+        if (_popupFor is not null && (!ReferenceEquals(Selected, _popupFor) || !ReferenceEquals(Set, _state.Set)))
+        {
+            _popupFor = null;
+        }
+
         _state.Show(Set, Selected);
         base.OnParametersSet();
     }
@@ -423,7 +461,7 @@
             {
                 _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
                 _self ??= DotNetObjectReference.Create(this);
-                _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, Set.Fields.GeoJson, Bounds(bounds), _self);
+                _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, _popup, Set.Fields.GeoJson, Bounds(bounds), _self);
                 if (await _map.InvokeAsync<bool>("canFillScreen") != _canFillScreen)
                 {
                     _canFillScreen = !_canFillScreen;
@@ -533,7 +571,7 @@
         StateHasChanged();
     }
 
-    /// <summary>A partfield was clicked on the map.</summary>
+    /// <summary>A partfield was clicked on the map: it is chosen, and its popup shown.</summary>
     [JSInvokable]
     public async Task Choose(string address)
     {
@@ -541,6 +579,49 @@
         {
             _state.Clicked(address);
             await OnSelect.InvokeAsync(target);
+            _popupFor = target.Element as IsoPartfield;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>A click on the map found no partfield: the popup goes.</summary>
+    [JSInvokable]
+    public void Dismiss()
+    {
+        if (_popupFor is not null)
+        {
+            _popupFor = null;
+            StateHasChanged();
+        }
+    }
+
+    // E.g. "Stated area 12.5 ha", "Boundary 12.5413 ha, 0.3 % more than stated", "1 task".
+    private IEnumerable<string> PopupFacts(IsoPartfield field)
+    {
+        var (stated, boundary) = TaskOverview.Areas(field, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
+        yield return $"Stated area {stated}";
+        yield return boundary is null ? "No boundary" : $"Boundary {boundary}";
+        yield return Counts.Of(Set.Set.TaskData.Tasks.Count(t => ReferenceEquals(t.Partfield?.Target, field)), "task", "tasks");
+    }
+
+    private async Task DetailsAsync()
+    {
+        _popupFor = null;
+        await OnDetails.InvokeAsync();
+    }
+
+    // Closed with its button or Escape: the focus goes back to the map, from which the partfield was clicked.
+    private async Task ClosePopupAsync()
+    {
+        _popupFor = null;
+        await FocusAsync();
+    }
+
+    private async Task OnPopupKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await ClosePopupAsync();
         }
     }
 

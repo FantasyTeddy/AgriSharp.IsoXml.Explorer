@@ -172,6 +172,52 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Shows_a_clicked_partfield_in_a_popup_that_leads_to_its_details()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var popup = _page.GetByRole(AriaRole.Group, new() { Name = "North field" });
+
+        await ChooseNorthFieldOnTheMapAsync();
+        await Expect(popup).ToBeVisibleAsync();
+        await Expect(popup.Locator("p")).ToHaveTextAsync(["Stated area 12.5 ha", "Boundary 12.5413 ha, 0.3 % more than stated", "1 task"]);
+        // Tab goes on from the map, where the click left the focus, to the popup.
+        await _page.Keyboard.PressAsync("Tab");
+        await Expect(popup.GetByRole(AriaRole.Button, new() { Name = "Close" })).ToBeFocusedAsync();
+        // Beside the point clicked, inside the map.
+        var map = (await _page.Locator(".map").BoundingBoxAsync())!;
+        var box = (await popup.BoundingBoxAsync())!;
+        Assert.InRange(box.X, map.X, map.X + map.Width - box.Width);
+        Assert.InRange(box.Y, map.Y, map.Y + map.Height - box.Height);
+
+        // Details: the focus moves to the partfield's details, and the popup goes.
+        await popup.GetByRole(AriaRole.Button, new() { Name = "Details" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeFocusedAsync();
+        await Expect(popup).ToBeHiddenAsync();
+
+        // Escape on the map closes it, and leaves the focus there.
+        await ChooseNorthFieldOnTheMapAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(popup).ToBeHiddenAsync();
+        await Expect(_page.Locator(".map canvas")).ToBeFocusedAsync();
+
+        // So does Escape in the popup, which returns to the map.
+        await ChooseNorthFieldOnTheMapAsync();
+        await popup.GetByRole(AriaRole.Button, new() { Name = "Close" }).FocusAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(popup).ToBeHiddenAsync();
+        await Expect(_page.Locator(".map canvas")).ToBeFocusedAsync();
+
+        // Choosing another element elsewhere also closes it.
+        await ChooseNorthFieldOnTheMapAsync();
+        await TreeItem("South field").ClickAsync();
+        await Expect(popup).ToBeHiddenAsync();
+        // Without a popup, the map shows the chosen partfield's areas.
+        await Expect(_page.Locator(".map-chosen")).ToBeVisibleAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Marks_a_partfield_chosen_in_the_list_and_shows_both_areas()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
@@ -299,7 +345,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("[#&]select=PFD1$"));
-        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated.");
+        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated. Its details are a button away, after the map.");
     }
 
     // An element's row in the navigator tree.
