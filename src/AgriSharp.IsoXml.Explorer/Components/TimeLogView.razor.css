@@ -1,8 +1,82 @@
-/* TimeLog values: one chart per value, one below the other. */
+/* The map's dock: a bar that folds it, and as high as the separator at its top says. */
+.timelog {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-height: 0;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+/* The map keeps its least height (MapView's), whatever share the separator says. */
+.timelog-sized {
+    flex-basis: var(--timelog-height);
+    max-height: calc(100% - 20rem);
+}
+
+.timelog-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    padding-right: var(--space-3);
+    background: var(--surface-sunken);
+    font-size: var(--text-sm);
+}
+
+.timelog-heading {
+    margin: 0;
+    font-size: inherit;
+}
+
+.timelog-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.timelog-toggle:hover {
+    color: var(--accent);
+}
+
+.timelog-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.timelog-of {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timelog-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-3) var(--space-5) var(--space-4);
+}
+
+.timelog-body > p:first-child {
+    margin-top: 0;
+}
+
+/* One chart per value, side by side where there is room. */
 .timelog-charts {
     display: grid;
-    gap: var(--space-4);
-    margin: var(--space-4) 0 0;
+    grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+    gap: var(--space-4) var(--space-5);
+    margin: 0;
     padding: 0;
     list-style: none;
 }
@@ -20,4 +94,16 @@
 .timelog-chart {
     height: 10rem;
     margin-top: var(--space-2);
+}
+
+/* Narrow windows: the dock follows the map on the page, as high as its charts. */
+@media (max-width: 62.5rem) {
+    .timelog-sized {
+        flex-basis: auto;
+        max-height: none;
+    }
+
+    .timelog-body {
+        overflow: visible;
+    }
 }

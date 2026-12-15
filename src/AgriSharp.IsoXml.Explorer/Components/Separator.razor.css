@@ -1,0 +1,39 @@
+/* A band to drag or click, with a grip in the middle; 24 px high to the pointer, half of it over what is above. */
+.separator {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    height: 24px;
+    margin-top: -12px;
+    cursor: row-resize;
+    touch-action: none;
+}
+
+.separator::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    width: 2.5rem;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-muted);
+    transform: translateX(-50%);
+}
+
+.separator:hover::after,
+.separator:focus-visible::after {
+    background: var(--accent);
+}
+
+.separator:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+}
+
+/* Narrow windows: the panels follow one another on the page, at their own height. */
+@media (max-width: 62.5rem) {
+    .separator {
+        display: none;
+    }
+}

@@ -3,86 +3,108 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<section class="panel timelog" aria-labelledby="timelog-heading">
-    <div class="panel-header">
-        <div>
-            <div class="panel-title">
-                <h2 id="timelog-heading" tabindex="-1">TimeLog values</h2>
-                @if (Track is { } explained)
-                {
-                    <HelpButton Id="timelog-help" Title="About the charts">
-                        <p>
-                            Values are in the device's units where the device states them, else in the data dictionary's
-                            if you loaded it.
-                        </p>
-                        <p>
-                            Each chart shows the least and the most value in each step of @Step(explained.Track.Series.Step);
-                            a value stays as last recorded until a record holds another, and the line breaks where no
-                            record was made. Times are as the TimeLog writes them, which states no time zone.
-                        </p>
-                        <p>Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.</p>
-                    </HelpButton>
-                }
-            </div>
-            <p class="muted">
-                @if (Track is not { } shown)
-                {
-                    @:Choose a task with a TimeLog, or a track on the map, to see the values the TimeLog recorded.
-                }
-                else
-                {
-                    var series = shown.Track.Series;
-                    @:The values the TimeLog of @shown.Choice.Title recorded from @Time(series.Start) to @Time(series.End).
-                }
-            </p>
-        </div>
+@* The map's dock: a bar that folds it, and with a TimeLog chosen as high as the separator at its top says, a share
+   of the map view. *@
+<section class="timelog @(Sized ? "timelog-sized" : null)" aria-labelledby="timelog-heading" @ref="_dock"
+         style="@(Sized ? $"--timelog-height: {_height}%" : null)">
+    @if (Sized)
+    {
+        <Separator Controls="timelog-body" Label="Height of the TimeLog values" Of="the map view" Minimum="MinimumHeight"
+                   Maximum="MaximumHeight" @bind-Value="_height" />
+    }
+    <div class="timelog-bar">
+        <h2 id="timelog-heading" class="timelog-heading">
+            <button type="button" class="timelog-toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="timelog-body"
+                    @onclick="() => _open = !_open">
+                <Icon Name="@(_open ? "expanded" : "collapsed")" />
+                TimeLog values
+            </button>
+        </h2>
+        @if (Track is { } shown)
+        {
+            var series = shown.Track.Series;
+            <span class="timelog-of">@shown.Choice.Title · @Span(series.Start, series.End) · @Counts.Of(_values.Count, "value", "values")</span>
+            <HelpButton Id="timelog-help" Title="About the charts">
+                <p>
+                    Values are in the device's units where the device states them, else in the data dictionary's
+                    if you loaded it.
+                </p>
+                <p>
+                    Each chart shows the least and the most value in each step of @Step(series.Step);
+                    a value stays as last recorded until a record holds another, and the line breaks where no
+                    record was made. Times are as the TimeLog writes them, which states no time zone.
+                </p>
+                <p>Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.</p>
+            </HelpButton>
+        }
     </div>
 
-    @if (Track is { } track)
-    {
-        var series = track.Track.Series;
-        var values = _values;
-        @if (values.Count == 0)
+    <div id="timelog-body" class="timelog-body" hidden="@(!_open)">
+        @if (Track is null)
         {
-            <p>@(track.Track.Records == 0 ? "The TimeLog has no records." : "No record holds a value.")</p>
+            <p class="muted">Choose a task with a TimeLog, or a track on the map, to see the values the TimeLog recorded.</p>
         }
-        else
+        else if (Track is { } track)
         {
-            <ul class="timelog-charts" role="list" @ref="_list">
-                @for (var i = 0; i < Math.Min(_limit, values.Count); i++)
-                {
-                    var value = values[i];
-                    var headingId = $"timelog-value-{i}";
-                    <li>
-                        <h3 id="@headingId" class="timelog-title">@value.Title</h3>
-                        <p class="muted timelog-detail">@value.Detail; @value.Range.</p>
-                        <div class="timelog-chart" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
-                    </li>
-                }
-            </ul>
-            <MoreButton Shown="Math.Min(_limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
+            var series = track.Track.Series;
+            var values = _values;
+            @if (values.Count == 0)
+            {
+                <p>@(track.Track.Records == 0 ? "The TimeLog has no records." : "No record holds a value.")</p>
+            }
+            else
+            {
+                <ul class="timelog-charts" role="list" @ref="_list">
+                    @for (var i = 0; i < Math.Min(_limit, values.Count); i++)
+                    {
+                        var value = values[i];
+                        var headingId = $"timelog-value-{i}";
+                        <li>
+                            <h3 id="@headingId" class="timelog-title">@value.Title</h3>
+                            <p class="muted timelog-detail">@value.Detail; @value.Range.</p>
+                            <div class="timelog-chart" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
+                        </li>
+                    }
+                </ul>
+                <MoreButton Shown="Math.Min(_limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
+            }
+
+            @if (series.NotLogged > 0)
+            {
+                <p class="muted">
+                    @(series.NotLogged == 1 ? "One further value the TimeLog lists is" : $"{series.NotLogged.ToString(CultureInfo.InvariantCulture)} further values the TimeLog lists are")
+                    never recorded.
+                </p>
+            }
         }
 
-        @if (series.NotLogged > 0)
-        {
-            <p class="muted">
-                @(series.NotLogged == 1 ? "One further value the TimeLog lists is" : $"{series.NotLogged.ToString(CultureInfo.InvariantCulture)} further values the TimeLog lists are")
-                never recorded.
-            </p>
-        }
-    }
-
-    <div role="status">
-        @if (_failure is not null)
-        {
-            <div class="message message-warning">The charts could not be shown. @_failure</div>
-        }
+        <div role="status">
+            @if (_failure is not null)
+            {
+                <div class="message message-warning">The charts could not be shown. @_failure</div>
+            }
+        </div>
     </div>
 </section>
 
 @code {
     // Charts are drawn in pages: each takes some time and memory.
     private const int PageSize = 6;
+
+    // The dock's height as a share of the map view, and whether it is open: kept while moving between tasks.
+    private const int MinimumHeight = 15;
+    private const int MaximumHeight = 75;
+    // The heights a click on the separator steps through, for those who cannot drag it.
+    private static readonly int[] PresetHeights = [25, 40, 60];
+    private bool _open = true;
+
+    // Waiting for a TimeLog, the dock is as high as the sentence that says so.
+    private bool Sized => _open && Track is not null;
+    private int _height = 30;
+    private ElementReference _dock;
+    private IJSObjectReference? _page;
+    private DotNetObjectReference<TimeLogView>? _self;
+    private bool _disposed;
 
     private ElementReference _list;
     private IJSObjectReference? _module;
@@ -125,8 +147,40 @@
 
     protected override object?[] Shows() => [Track, Names, EditCount];
 
+    /// <summary>Sets the height of the dock, as a share of the map view, once the user dragged its separator.</summary>
+    [JSInvokable]
+    public void SetHeight(int percent)
+    {
+        _height = Math.Clamp(percent, MinimumHeight, MaximumHeight);
+        StateHasChanged();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            try
+            {
+                var page = await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+                if (_disposed)
+                {
+                    // Gone while the script loaded, e.g. a set without TimeLogs opened at once.
+                    await page.DisposeAsync();
+                    return;
+                }
+
+                _page = page;
+                _self = DotNetObjectReference.Create(this);
+                await _page.InvokeVoidAsync(
+                    "dragSeparator", _dock, ".timelog", "--timelog-height", _self, nameof(SetHeight),
+                    MinimumHeight, MaximumHeight, PresetHeights);
+            }
+            catch (JSException)
+            {
+                // Without the script the separator moves with the arrow keys only.
+            }
+        }
+
         var shown = _values.Count > 0 ? Track : null;
         var values = _values;
         if (ReferenceEquals(_drawn.Track, shown) && ReferenceEquals(_drawn.Values, values) && _drawn.Limit == _limit)
@@ -171,7 +225,9 @@
         }
     }
 
-    private static string Time(DateTime time) => time.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+    // E.g. "2027-03-16 09:00:00–09:39:12", with the date once when both times are on it.
+    private static string Span(DateTime start, DateTime end) =>
+        $"{start.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}–{end.ToString(start.Date == end.Date ? "HH:mm:ss" : "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}";
 
     private static string Step(TimeSpan step) => step.TotalSeconds switch
     {
@@ -182,6 +238,19 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+        _self?.Dispose();
+        if (_page is not null)
+        {
+            try
+            {
+                await _page.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
         if (_module is null)
         {
             return;

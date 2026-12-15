@@ -3,7 +3,6 @@ using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Explorer.Core;
 using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 namespace AgriSharp.IsoXml.Explorer.Components;
@@ -19,7 +18,6 @@ public sealed partial class ModelView : IAsyncDisposable
     private int _propertiesHeight = 40;
     private const int MinimumHeight = 15;
     private const int MaximumHeight = 85;
-    private const int HeightStep = 5;
 
     // The heights a click on the separator steps through, for those who cannot drag it.
     private static readonly int[] PresetHeights = [25, 50, 75];
@@ -117,19 +115,6 @@ public sealed partial class ModelView : IAsyncDisposable
         StateHasChanged();
     }
 
-    // The separator's keys, as for a window splitter: up makes the Properties higher.
-    private void OnSeparatorKey(KeyboardEventArgs e)
-    {
-        _propertiesHeight = e.Key switch
-        {
-            "ArrowUp" => Math.Min(_propertiesHeight + HeightStep, MaximumHeight),
-            "ArrowDown" => Math.Max(_propertiesHeight - HeightStep, MinimumHeight),
-            "Home" => MaximumHeight,
-            "End" => MinimumHeight,
-            _ => _propertiesHeight,
-        };
-    }
-
     // E.g. "PFD1 · 9 values", or "the set · 8 values" for the root.
     private string PropertiesOf(ModelDetails values) =>
         $"{(_details is null ? "the set" : IdOf(Target!.Element) ?? values.Code)} · {Counts.Of(values.Fields.Count, "value", "values")}";
@@ -223,7 +208,9 @@ public sealed partial class ModelView : IAsyncDisposable
 
                 _page = page;
                 _self = DotNetObjectReference.Create(this);
-                await _page.InvokeVoidAsync("dragSeparator", _root, _self, MinimumHeight, MaximumHeight, PresetHeights);
+                await _page.InvokeVoidAsync(
+                    "dragSeparator", _root, ".properties", "--properties-height", _self, nameof(SetPropertiesHeight),
+                    MinimumHeight, MaximumHeight, PresetHeights);
             }
             catch (JSException)
             {

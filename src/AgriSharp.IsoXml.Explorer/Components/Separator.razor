@@ -1,0 +1,52 @@
+@* A band above a docked panel that sets its height as a share of the area they are in: the keys are a window
+   splitter's, up makes the panel higher. Pointers drag it or click through preset heights with page.js
+   dragSeparator. *@
+
+<div class="separator" role="separator" aria-orientation="horizontal" aria-controls="@Controls" aria-label="@Label"
+     aria-valuemin="@Minimum" aria-valuemax="@Maximum" aria-valuenow="@Value" aria-valuetext="@($"{Value} % of {Of}")"
+     tabindex="0" @onkeydown="OnKeyAsync"></div>
+
+@code {
+    private const int Step = 5;
+
+    /// <summary>The ID of the panel whose height it sets.</summary>
+    [Parameter, EditorRequired]
+    public string Controls { get; set; } = "";
+
+    /// <summary>Its accessible name, e.g. "Height of the properties".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>What the share is of, as read out after it, e.g. "the pane".</summary>
+    [Parameter, EditorRequired]
+    public string Of { get; set; } = "";
+
+    /// <summary>The panel's height, in percent.</summary>
+    [Parameter]
+    public int Value { get; set; }
+
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+
+    [Parameter]
+    public int Minimum { get; set; }
+
+    [Parameter]
+    public int Maximum { get; set; } = 100;
+
+    private async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        var value = e.Key switch
+        {
+            "ArrowUp" => Math.Min(Value + Step, Maximum),
+            "ArrowDown" => Math.Max(Value - Step, Minimum),
+            "Home" => Maximum,
+            "End" => Minimum,
+            _ => Value,
+        };
+        if (value != Value)
+        {
+            await ValueChanged.InvokeAsync(value);
+        }
+    }
+}

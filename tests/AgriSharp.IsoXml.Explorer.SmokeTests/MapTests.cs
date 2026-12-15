@@ -287,10 +287,50 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // Picking a track chooses its task on the page.
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
 
-        // Its values, charted below the map.
-        var values = _page.Locator(".timelog");
+        // Its values, charted in the dock below the map.
+        var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog values" });
+        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex("^Spring fertilizing · .+ · 2 values$"));
         await Expect(values.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToHaveTextAsync(["Total area", "Rate"]);
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
+        await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
+
+        // The map takes the height the dock leaves; the separator changes it, and the bar folds it.
+        var frame = _page.Locator(".map-frame");
+        var mapHeight = (await frame.BoundingBoxAsync())!.Height;
+        var separator = values.GetByRole(AriaRole.Separator, new() { Name = "Height of the TimeLog values" });
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "30");
+        await separator.FocusAsync();
+        await _page.Keyboard.PressAsync("ArrowDown");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
+        await _page.Keyboard.PressAsync("End");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "15");
+        for (var tries = 0; tries < 50 && (await frame.BoundingBoxAsync())!.Height <= mapHeight + 50; tries++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True((await frame.BoundingBoxAsync())!.Height > mapHeight + 50);
+        await separator.ClickAsync();
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
+        // Dragged up by a tenth of the map view, the dock is higher by as much.
+        var view = (await _page.Locator(".view-map").BoundingBoxAsync())!;
+        var grip = (await separator.BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(grip.X + (grip.Width / 2), grip.Y + (grip.Height / 2));
+        await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(grip.X + (grip.Width / 2), grip.Y + (grip.Height / 2) - (view.Height / 10), new() { Steps = 5 });
+        await _page.Mouse.UpAsync();
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", new Regex("^(3[3-7])$"));
+        await separator.FocusAsync();
+        await _page.Keyboard.PressAsync("End");
+        await separator.ClickAsync();
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
+        var fold = values.GetByRole(AriaRole.Button, new() { Name = "TimeLog values" });
+        await fold.ClickAsync();
+        await Expect(fold).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(values.Locator(".timelog-charts")).ToBeHiddenAsync();
+        await Expect(separator).ToHaveCountAsync(0);
+        await fold.ClickAsync();
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
         // "No track", then the task again: its track comes back.

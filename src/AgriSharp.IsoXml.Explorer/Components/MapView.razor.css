@@ -11,6 +11,22 @@
     overflow: hidden;
 }
 
+/* In the map view, the map takes the height the TimeLog's dock leaves; its least height is also the dock's limit. */
+@media (width > 62.5rem) {
+    .map-panel:has(.map-frame) {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 20rem;
+    }
+
+    .map-frame {
+        flex: 1;
+        height: auto;
+        min-height: 16rem;
+    }
+}
+
 .map-frame:fullscreen {
     height: 100%;
     margin: 0;
@@ -192,7 +208,8 @@
     .map-overlay {
         bottom: 4.5rem;
         width: calc(100% - 1.5rem);
-        max-height: calc(100% - 12rem);
+        /* Across the whole width, it leaves most of the map's height to the map. */
+        max-height: min(calc(100% - 12rem), 40%);
     }
 }
 

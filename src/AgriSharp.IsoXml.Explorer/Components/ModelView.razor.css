@@ -76,40 +76,6 @@
     padding: 0 var(--space-4) var(--space-4);
 }
 
-/* A band to drag or click, with a grip in the middle; 24 px high to the pointer, half of it over the empty padding at
-   the end of the details. */
-.properties-separator {
-    position: relative;
-    z-index: 1;
-    flex: none;
-    height: 24px;
-    margin-top: -12px;
-    cursor: row-resize;
-    touch-action: none;
-}
-
-.properties-separator::after {
-    content: "";
-    position: absolute;
-    bottom: 4px;
-    left: 50%;
-    width: 2.5rem;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--text-muted);
-    transform: translateX(-50%);
-}
-
-.properties-separator:hover::after,
-.properties-separator:focus-visible::after {
-    background: var(--accent);
-}
-
-.properties-separator:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 0;
-}
-
 /* The pictures above the facts: a partfield's outline, its areas, a task's status line. */
 .details-visual {
     display: flex;
@@ -428,10 +394,6 @@
     .details-scroll,
     .properties-body {
         overflow: visible;
-    }
-
-    .properties-separator {
-        display: none;
     }
 }
 

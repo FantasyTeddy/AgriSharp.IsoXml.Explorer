@@ -41,14 +41,16 @@ export function watchLeave(element, component) {
     };
 }
 
-// Lets the pointer drag the separator above the Properties of the details pane: their height follows it as a share
-// of the pane, and the component is told the share when the pointer is released. The keys are the component's own.
-// A click without a drag steps through the preset heights, so that a pointer that cannot drag can change it too.
-export function dragSeparator(pane, component, least, most, presets) {
-    pane.addEventListener('pointerdown', event => {
-        const separator = event.target instanceof Element ? event.target.closest('.properties-separator') : null;
-        const properties = pane.querySelector('.properties');
-        if (!separator || !properties || event.button !== 0) {
+// Lets the pointer drag a separator within the element, e.g. the one above the Properties of the details pane: the
+// height of the panel the selector finds (the element itself, or one in it) follows it as a share of the panel's
+// parent, set as the CSS property, and the component's method is told the share when the pointer is released. The keys
+// are the Separator component's own. A click without a drag steps through the preset heights, so that a pointer that
+// cannot drag can change it too.
+export function dragSeparator(element, panelSelector, property, component, method, least, most, presets) {
+    element.addEventListener('pointerdown', event => {
+        const separator = event.target instanceof Element ? event.target.closest('.separator') : null;
+        const panel = element.matches(panelSelector) ? element : element.querySelector(panelSelector);
+        if (!separator || !panel?.parentElement || event.button !== 0) {
             return;
         }
 
@@ -63,11 +65,12 @@ export function dragSeparator(pane, component, least, most, presets) {
                 return;
             }
 
-            const box = pane.getBoundingClientRect();
+            const box = panel.parentElement.getBoundingClientRect();
             share = Math.round(Math.min(most, Math.max(least, (box.bottom - moved.clientY) / box.height * 100)));
-            properties.style.setProperty('--properties-height', `${share}%`);
+            panel.style.setProperty(property, `${share}%`);
             separator.setAttribute('aria-valuenow', share);
-            separator.setAttribute('aria-valuetext', `${share} % of the pane`);
+            // E.g. "40 % of the pane": the same words with the new share.
+            separator.setAttribute('aria-valuetext', separator.getAttribute('aria-valuetext').replace(/^\d+/, share));
         };
         const end = ended => {
             separator.removeEventListener('pointermove', move);
@@ -79,7 +82,7 @@ export function dragSeparator(pane, component, least, most, presets) {
             }
 
             if (share !== null) {
-                component.invokeMethodAsync('SetPropertiesHeight', share).catch(() => {
+                component.invokeMethodAsync(method, share).catch(() => {
                     // The component is gone: nothing to keep.
                 });
             }

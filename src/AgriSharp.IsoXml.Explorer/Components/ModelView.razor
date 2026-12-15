@@ -253,10 +253,8 @@
     {
         @if (_propertiesOpen)
         {
-            <div class="properties-separator" role="separator" aria-orientation="horizontal" aria-controls="properties-body"
-                 aria-label="Height of the properties" aria-valuemin="@MinimumHeight" aria-valuemax="@MaximumHeight"
-                 aria-valuenow="@_propertiesHeight" aria-valuetext="@($"{_propertiesHeight} % of the pane")" tabindex="0"
-                 @onkeydown="OnSeparatorKey"></div>
+            <Separator Controls="properties-body" Label="Height of the properties" Of="the pane" Minimum="MinimumHeight"
+                       Maximum="MaximumHeight" @bind-Value="_propertiesHeight" />
         }
         <section class="properties @(_propertiesOpen ? "properties-open" : null)" aria-labelledby="properties-heading"
                  style="@(_propertiesOpen ? $"--properties-height: {_propertiesHeight}%" : null)">
