@@ -4,8 +4,28 @@
 <section class="panel tasks" aria-labelledby="tasks-heading">
     <div class="panel-header">
         <div>
-            <h2 id="tasks-heading" tabindex="-1">Tasks</h2>
-            <p class="muted">@Intro()</p>
+            <div class="panel-title">
+                <h2 id="tasks-heading" tabindex="-1">Tasks</h2>
+                @if (_cards.Count > 0)
+                {
+                    <HelpButton Id="tasks-help" Title="About the tasks">
+                        <p>What each task is for, when and with what, as the file states it.</p>
+                        <p>
+                            Setpoints and quantities are shown with their DDI, in the unit of their value presentation if
+                            they have one, else in the data dictionary's unit if you loaded it (marked so), else as raw
+                            values.
+                        </p>
+                        <p>
+                            Areas are read as square metres and durations as seconds, as the implementations we know write
+                            them; the schema gives no unit. Times are shown as written.
+                        </p>
+                    </HelpButton>
+                }
+            </div>
+            @if (_cards.Count == 0)
+            {
+                <p class="muted">The set has no tasks.</p>
+            }
         </div>
     </div>
 
@@ -141,13 +161,6 @@
     // An empty cell, said as such.
     private static RenderFragment Or(string? value) => value is not null ? b => b.AddContent(0, value) :
         @<span><span class="muted" aria-hidden="true">–</span><span class="visually-hidden">none</span></span>;
-
-    private string Intro() => _cards.Count == 0
-        ? "The set has no tasks."
-        : "What each task is for, when and with what, as the file states it. Setpoints and quantities are shown with their "
-          + "DDI, in the unit of their value presentation if they have one, else in the data dictionary's unit if you loaded "
-          + "it (marked so), else as raw values; areas are read as square metres, as the implementations we know write them (the schema "
-          + "gives no unit) and durations as seconds, as the implementations we know write them. Times are shown as written.";
 
     private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
     private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =

@@ -5,15 +5,28 @@
 <section class="panel devices" aria-labelledby="devices-heading">
     <div class="panel-header">
         <div>
-            <h2 id="devices-heading" tabindex="-1">Devices</h2>
-            <p class="muted">
-                @(_cards.Count == 0 ? "The set has no devices." :
-                    "Each device with the tasks that use it and its elements: the process data each element can record, "
-                    + "with the unit the device shows them in, and its properties with their values in the device's units. "
-                    + (Names is null
-                        ? "Values without a usable value presentation are shown raw. DDIs are shown by number; load the DDI export to see their names."
-                        : "Values without a usable value presentation are scaled by the data dictionary, marked so, where it has the DDI, otherwise raw. DDIs it lists are shown by name."))
-            </p>
+            <div class="panel-title">
+                <h2 id="devices-heading" tabindex="-1">Devices</h2>
+                @if (_cards.Count > 0)
+                {
+                    <HelpButton Id="devices-help" Title="About the devices">
+                        <p>
+                            Each device with the tasks that use it and its elements: the process data each element can
+                            record, with the unit the device shows them in, and its properties with their values in the
+                            device's units.
+                        </p>
+                        <p>
+                            @(Names is null
+                                ? "Values without a usable value presentation are shown raw. DDIs are shown by number; load the DDI export to see their names."
+                                : "Values without a usable value presentation are scaled by the data dictionary, marked so, where it has the DDI, otherwise raw. DDIs it lists are shown by name.")
+                        </p>
+                    </HelpButton>
+                }
+            </div>
+            @if (_cards.Count == 0)
+            {
+                <p class="muted">The set has no devices.</p>
+            }
         </div>
     </div>
 

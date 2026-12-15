@@ -9,17 +9,24 @@
             <h2 id="diagnostics-heading" tabindex="-1">Problems</h2>
             <p class="muted">@Origin()</p>
         </div>
-        <button type="button" class="button button-primary" @onclick="ValidateAsync" aria-describedby="validate-hint"
-                aria-disabled="@(Session.Busy ? "true" : "false")">
-            <Icon Name="check" />
-            @(Set.ValidatedAt is null ? "Validate" : "Validate again")
-        </button>
+        <div class="panel-title">
+            <button type="button" class="button button-primary" @onclick="ValidateAsync" aria-describedby="@HelpButton.TextIdOf("validation-help")"
+                    aria-disabled="@(Session.Busy ? "true" : "false")">
+                <Icon Name="check" />
+                @(Set.ValidatedAt is null ? "Validate" : "Validate again")
+            </button>
+            <HelpButton Id="validation-help" Title="About validation">
+                <p>
+                    Validation checks the data as it is against the standard's schema, the references, and rules about
+                    meaning such as stated areas and the rings of polygons.
+                </p>
+                <p>
+                    What only reading the files can find, such as preserved unknown content or files that are not part of
+                    the set, stays in the list, marked "Found when read".
+                </p>
+            </HelpButton>
+        </div>
     </div>
-    <p id="validate-hint" class="hint">
-        Validation checks the data as it is against the standard's schema, the references, and rules about meaning such
-        as stated areas and the rings of polygons. What only reading the files can find, such as preserved unknown content
-        or files that are not part of the set, stays in the list, marked "Found when read".
-    </p>
 
     @* Announced when validation starts and ends; the list itself is not a live region. *@
     <p role="status" class="@(Session.Activity == SessionActivity.Validating ? "reading" : "visually-hidden")">

@@ -1,0 +1,32 @@
+@* A "?" button beside what it explains: it opens a popover with a title and the explanation, which Escape, a click
+   elsewhere or the button closes. The browser handles it (the popover API) and keeps the focus on the button; js/page.js
+   places it under the button. The explanation also describes the button, so that it is read with it. *@
+<span class="help">
+    <button type="button" class="icon-button help-button" popovertarget="@Id" aria-label="@Title"
+            aria-describedby="@TextId">
+        <Icon Name="help" />
+    </button>
+    <div id="@Id" class="help-popover" popover="auto">
+        <p class="help-title">@Title</p>
+        <div id="@TextId" class="help-text">@ChildContent</div>
+    </div>
+</span>
+
+@code {
+    /// <summary>The popover's ID, unique on the page.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = null!;
+
+    /// <summary>What the explanation is about, e.g. "About the tasks": the button's name and the popover's title.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+
+    /// <summary>The ID of the explanation, e.g. to describe a control it is about.</summary>
+    public string TextId => TextIdOf(Id);
+
+    /// <summary>The ID of the explanation of the HelpButton with the ID, e.g. for aria-describedby.</summary>
+    public static string TextIdOf(string id) => $"{id}-text";
+}

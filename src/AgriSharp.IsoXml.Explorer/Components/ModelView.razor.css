@@ -163,6 +163,18 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 35%, transparent);
 }
 
+.zone-rates .panel-title {
+    margin: var(--space-5) 0 var(--space-2);
+}
+
+.zone-rates .panel-title h3 {
+    margin: 0;
+}
+
+.details-visual ::deep .help {
+    align-self: flex-start;
+}
+
 .area-bars {
     display: grid;
     flex: 1 1 12rem;

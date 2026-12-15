@@ -166,16 +166,19 @@
                         @AreaBar("Stated area", partfield.Area, partfield.StatedSquareMetres, partfield)
                         @AreaBar("Boundary area", partfield.BoundaryArea ?? "No boundary", partfield.BoundarySquareMetres, partfield)
                     </dl>
+                    <HelpButton Id="areas-help" Title="About the areas">
+                        <p>
+                            The stated area is read as square metres, as the implementations we know write it; the schema
+                            gives no unit. The boundary's area is computed on the WGS 84 ellipsoid.
+                        </p>
+                        <p>The bars compare the two when both are known; a stated area of 0 may mean not known.</p>
+                    </HelpButton>
                 </div>
                 <dl class="details-facts">
                     @Fact("Part of field", partfield.Field)
                     @Fact("Farm", partfield.Farm)
                     @Fact("Customer", partfield.Customer)
                 </dl>
-                <p class="hint">
-                    The stated area is read as square metres, as the implementations we know write it (the schema gives no
-                    unit); the boundary's area is computed on the WGS 84 ellipsoid.
-                </p>
                 <h3>Tasks on this partfield</h3>
                 @if (_fieldTasks.Count == 0)
                 {
@@ -373,11 +376,19 @@
     // The zones' values as bars by rate, in the colours of the task's grid on the map once its cells are read.
     private RenderFragment ZoneBars(IReadOnlyList<ZoneRate> zones) =>
         @<section class="zone-rates" aria-labelledby="setpoints-heading">
-            <h3 id="setpoints-heading">Setpoints</h3>
-            @if (_zoneKeys.Count > 0)
-            {
-                <p class="hint">In the colours of the task's grid on the map; grey for a zone the grid does not use.</p>
-            }
+            <div class="panel-title">
+                <h3 id="setpoints-heading">Setpoints</h3>
+                <HelpButton Id="setpoints-help" Title="About the setpoints">
+                    <p>
+                        The values the task's treatment zones set, the default zone first. Each bar compares a value with
+                        the largest the zones set for the same DDI; a value without another of its DDI has no bar.
+                    </p>
+                    @if (_zoneKeys.Count > 0)
+                    {
+                        <p>The colours are those of the task's grid on the map; grey for a zone the grid does not use.</p>
+                    }
+                </HelpButton>
+            </div>
             <ul class="zone-bars @(_zoneKeys.Count > 0 ? "zone-bars-keyed" : null)" role="list">
                 @foreach (var zone in zones.Take(MaximumLines))
                 {

@@ -106,6 +106,45 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Explains_a_view_in_a_popover_that_leaves_the_focus_on_its_button()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Tab("Tasks").ClickAsync();
+        var help = _page.GetByRole(AriaRole.Button, new() { Name = "About the tasks" });
+        var popover = _page.Locator("#tasks-help");
+        await Expect(popover).ToBeHiddenAsync();
+        // The explanation is read with the button.
+        await Expect(help).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^What each task is for"));
+
+        await help.FocusAsync();
+        await _page.Keyboard.PressAsync("Enter");
+        await Expect(popover).ToBeVisibleAsync();
+        await Expect(popover).ToContainTextAsync("Areas are read as square metres");
+        await Expect(help).ToBeFocusedAsync();
+        // Under its button.
+        var button = (await help.BoundingBoxAsync())!;
+        var box = (await popover.BoundingBoxAsync())!;
+        Assert.InRange(box.Y - (button.Y + button.Height), 0, 10);
+
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(popover).ToBeHiddenAsync();
+        await Expect(help).ToBeFocusedAsync();
+
+        // A click elsewhere closes it too.
+        await help.ClickAsync();
+        await Expect(popover).ToBeVisibleAsync();
+        await _page.GetByRole(AriaRole.Heading, new() { Name = "Tasks", Level = 2 }).ClickAsync();
+        await Expect(popover).ToBeHiddenAsync();
+
+        // So does moving the focus on with the keyboard.
+        await help.ClickAsync();
+        await Expect(popover).ToBeVisibleAsync();
+        await _page.Keyboard.PressAsync("Tab");
+        await Expect(popover).ToBeHiddenAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Pictures_a_task_partfield_and_device_above_their_facts()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();

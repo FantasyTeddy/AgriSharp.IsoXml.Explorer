@@ -6,7 +6,24 @@
 <section class="panel timelog" aria-labelledby="timelog-heading">
     <div class="panel-header">
         <div>
-            <h2 id="timelog-heading" tabindex="-1">TimeLog values</h2>
+            <div class="panel-title">
+                <h2 id="timelog-heading" tabindex="-1">TimeLog values</h2>
+                @if (Track is { } explained)
+                {
+                    <HelpButton Id="timelog-help" Title="About the charts">
+                        <p>
+                            Values are in the device's units where the device states them, else in the data dictionary's
+                            if you loaded it.
+                        </p>
+                        <p>
+                            Each chart shows the least and the most value in each step of @Step(explained.Track.Series.Step);
+                            a value stays as last recorded until a record holds another, and the line breaks where no
+                            record was made. Times are as the TimeLog writes them, which states no time zone.
+                        </p>
+                        <p>Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.</p>
+                    </HelpButton>
+                }
+            </div>
             <p class="muted">
                 @if (Track is not { } shown)
                 {
@@ -15,11 +32,7 @@
                 else
                 {
                     var series = shown.Track.Series;
-                    @:The values the TimeLog of @shown.Choice.Title recorded from @Time(series.Start) to @Time(series.End),
-                    @:in the device's units where the device states them, else in the data dictionary's if you loaded it. Each chart shows the least and the most value in
-                    @:each step of @Step(series.Step); a value stays as last recorded until a record holds another, and the
-                    @:line breaks where no record was made. Times are as the TimeLog writes them, which states no time zone.
-                    @:Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.
+                    @:The values the TimeLog of @shown.Choice.Title recorded from @Time(series.Start) to @Time(series.End).
                 }
             </p>
         </div>

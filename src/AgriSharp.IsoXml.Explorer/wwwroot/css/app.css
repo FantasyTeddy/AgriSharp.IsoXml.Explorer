@@ -481,6 +481,18 @@ code {
     margin-bottom: var(--space-1);
 }
 
+/* A heading with the "?" that explains what is below it. */
+.panel-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.panel-title h2,
+.panel-title h3 {
+    margin-bottom: 0;
+}
+
 .hint {
     max-width: 48rem;
     color: var(--text-muted);

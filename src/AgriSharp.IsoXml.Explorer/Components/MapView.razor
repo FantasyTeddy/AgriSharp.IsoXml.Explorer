@@ -8,35 +8,50 @@
 <section class="panel map-panel" aria-labelledby="map-heading">
     <div class="panel-header">
         <div>
-            <h2 id="map-heading" tabindex="-1" @ref="_heading">Map</h2>
-            <p class="muted">
-                @if (_state.Extent is null && Set.Tracks.Count == 0)
+            <div class="panel-title">
+                <h2 id="map-heading" tabindex="-1" @ref="_heading">Map</h2>
+                @if (_state.Extent is not null || Set.Tracks.Count > 0)
                 {
-                    @:No partfield of the set has a boundary, line or point to show, and no task a grid with a complete layout or a TimeLog.
+                    <HelpButton Id="map-help" Title="About the map">
+                        @if (Set.Fields.Bounds is not null)
+                        {
+                            <p>
+                                The partfields' boundaries, lines and points. Click a partfield to choose it; the list of
+                                elements offers the same.
+                            </p>
+                        }
+                        @if (_state.Extent is not null && Set.Grids.Count > 0 && Set.Tracks.Count > 0)
+                        {
+                            <p>
+                                Choosing a task shows its grid and the track of its TimeLog, where the machine recorded its
+                                positions; click a cell to see what it holds.
+                            </p>
+                        }
+                        else if (_state.Extent is not null && Set.Grids.Count > 0)
+                        {
+                            <p>Choosing a task shows its grid; click a cell to see what it holds.</p>
+                        }
+                        else if (Set.Tracks.Count > 0)
+                        {
+                            <p>Choosing a task shows the track of its TimeLog, where the machine recorded its positions.</p>
+                        }
+                    </HelpButton>
                 }
-                else if (Set.Fields.Bounds is null)
-                {
+            </div>
+            @* What the map lacks stays in view. *@
+            @if (_state.Extent is null && Set.Tracks.Count == 0)
+            {
+                <p class="muted">
+                    No partfield of the set has a boundary, line or point to show, and no task a grid with a complete
+                    layout or a TimeLog.
+                </p>
+            }
+            else if (Set.Fields.Bounds is null)
+            {
+                <p class="muted">
                     @($"No partfield of the set has a boundary, line or point to show; the map shows the chosen {(Set.Grids.Count > 0 && Set.Tracks.Count > 0 ? "grid and track" : Set.Grids.Count > 0 ? "grid" : "track")}.")
-                }
-                else
-                {
-                    @:The partfields' boundaries, lines and points. Click a partfield to choose it; the list of elements
-                    @:offers the same.
-                }
-                @if (_state.Extent is not null && Set.Grids.Count > 0 && Set.Tracks.Count > 0)
-                {
-                    @:Choosing a task shows its grid and the track of its TimeLog, where the machine recorded its
-                    @:positions; click a cell to see what it holds.
-                }
-                else if (_state.Extent is not null && Set.Grids.Count > 0)
-                {
-                    @:Choosing a task shows its grid; click a cell to see what it holds.
-                }
-                else if (Set.Tracks.Count > 0)
-                {
-                    @:Choosing a task shows the track of its TimeLog, where the machine recorded its positions.
-                }
-            </p>
+                </p>
+            }
         </div>
         @if (_state.Extent is not null || Set.Tracks.Count > 0)
         {

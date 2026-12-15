@@ -149,3 +149,53 @@ export function keepOnLeaving(value) {
 export function ask(question) {
     return confirm(question);
 }
+
+// Help popovers (HelpButton) open under their button, moved left near the window's edge, or above it where there is
+// no room below; one higher than the window is scrolled within itself. They sit in the top layer, so they do not scroll
+// with the pane: scrolling elsewhere, resizing the window or moving the focus elsewhere closes them. They stay invisible
+// until placed; without this script the browser shows them in the middle of the window.
+document.addEventListener("beforetoggle", event => {
+    if (event.target instanceof HTMLElement && event.target.classList.contains("help-popover") && event.newState === "open") {
+        event.target.style.visibility = "hidden";
+    }
+}, true);
+
+document.addEventListener("toggle", event => {
+    const popover = event.target;
+    if (!(popover instanceof HTMLElement) || !popover.classList.contains("help-popover") || event.newState !== "open") {
+        return;
+    }
+
+    const button = popover.previousElementSibling;
+    if (!button) {
+        return;
+    }
+
+    const edge = 8;
+    const gap = 4;
+    const around = button.getBoundingClientRect();
+    const width = popover.offsetWidth;
+    const height = popover.offsetHeight;
+    const left = Math.max(edge, Math.min(around.left, innerWidth - width - edge));
+    const below = around.bottom + gap;
+    const top = below + height > innerHeight - edge && around.top - gap - height >= edge ? around.top - gap - height : below;
+    popover.style.inset = "auto";
+    popover.style.left = `${left}px`;
+    popover.style.top = `${Math.max(edge, Math.min(top, innerHeight - height - edge))}px`;
+    popover.style.visibility = "visible";
+}, true);
+
+// Closes the open help popovers, except one the event happens in or, when the focus moves, at its own button.
+function closeHelp(event) {
+    for (const popover of document.querySelectorAll(".help-popover:popover-open")) {
+        const target = event.target instanceof Node ? event.target : null;
+        const own = target && (popover.contains(target) || (event.type === "focusin" && target === popover.previousElementSibling));
+        if (!own) {
+            popover.hidePopover();
+        }
+    }
+}
+
+document.addEventListener("scroll", closeHelp, true);
+document.addEventListener("focusin", closeHelp);
+addEventListener("resize", closeHelp);

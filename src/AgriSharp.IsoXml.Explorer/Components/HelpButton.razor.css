@@ -1,0 +1,50 @@
+.help {
+    display: inline-flex;
+    vertical-align: middle;
+}
+
+.help-button {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.help-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+
+.help:has(.help-popover:popover-open) .help-button {
+    background: var(--surface-sunken);
+    color: var(--accent);
+}
+
+/* In the middle of the window until the script places it under its button. */
+.help-popover {
+    width: max-content;
+    max-width: min(28rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    margin: auto;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+    font-size: var(--text-sm);
+    font-weight: normal;
+    line-height: 1.5;
+    text-align: left;
+}
+
+.help-title {
+    margin: 0 0 var(--space-1);
+    font-weight: 600;
+}
+
+.help-text ::deep p {
+    margin: 0 0 var(--space-2);
+}
+
+.help-text ::deep p:last-child {
+    margin-bottom: 0;
+}
