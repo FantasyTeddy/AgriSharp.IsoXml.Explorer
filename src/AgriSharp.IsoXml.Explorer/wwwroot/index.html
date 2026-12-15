@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ISOXML Explorer – view ISOXML task data in your browser</title>
-    <meta name="description" content="Browser-based ISOXML viewer and explorer. Your files never leave your computer." />
+    <meta name="description" content="See ISOXML task data (ISO 11783-10) on a map, find what is wrong with a file, and convert it between versions 3 and 4, in your browser. Your files never leave your computer." />
     <!-- The deployment workflow rewrites this to the repository's path on GitHub Pages. -->
     <base href="/" />
     <link rel="preload" id="webassembly" />
@@ -13,8 +13,8 @@
     <link rel="icon" type="image/svg+xml" href="icon.svg" />
     <!-- The font, early: the first text is shown in it rather than swapped. -->
     <link rel="preload" href="lib/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- Applies the colour scheme the user chose before the app starts, so that the page does not flash in the other
-         one. The same key is used by js/theme.js. -->
+    <!-- Applies the colour scheme the user chose before the page is shown, so that it does not flash in the other one.
+         The same key is used by js/theme.js. -->
     <script>
         try {
             const theme = localStorage.getItem('isoxml-explorer.theme');
@@ -22,27 +22,271 @@
         } catch { }
     </script>
     <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="css/home.css" />
     <!-- Each component's own styles (its .razor.css), bundled by the build. -->
     <link rel="stylesheet" href="AgriSharp.IsoXml.Explorer.styles.css" />
     <script type="importmap"></script>
 </head>
 
 <body>
-    <div id="app">
-        <svg class="loading-progress" aria-hidden="true">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+    <!-- The icons the homepage uses, from Lucide (ISC) as in the app's Icon component, and GitHub's mark from
+         @primer/octicons (MIT), unchanged, as a link to the source code. -->
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+        <symbol id="i-logo" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8.6L20 7.4V20a2 2 0 0 1-2 2z" fill="var(--accent)" stroke="var(--accent)" />
+        <path d="M14.6 2v4.4a1 1 0 0 0 1 1H20z" fill="var(--logo-fold)" stroke="var(--logo-fold)" />
+        <g transform="translate(4.4 7.4) scale(.62)" stroke="var(--accent-text)" stroke-width="3.2">
+        <path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3" />
+        <path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4" />
+        </g></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12" />
+        <path d="m17 8-5-5-5 5" />
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+        <path d="M10 9H8" />
+        <path d="M16 13H8" />
+        <path d="M16 17H8" /></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+        <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" />
+        <path d="M15 5.764v15" />
+        <path d="M9 3.236v15" /></symbol>
+        <symbol id="i-problems" viewBox="0 0 24 24"><path d="M13 5h8" />
+        <path d="M13 12h8" />
+        <path d="M13 19h8" />
+        <path d="m3 17 2 2 4-4" />
+        <path d="m3 7 2 2 4-4" /></symbol>
+        <symbol id="i-devices" viewBox="0 0 24 24"><path d="m10 11 11 .9a1 1 0 0 1 .8 1.1l-.665 4.158a1 1 0 0 1-.988.842H20" />
+        <path d="M16 18h-5" />
+        <path d="M18 5a1 1 0 0 0-1 1v5.573" />
+        <path d="M3 4h8.129a1 1 0 0 1 .99.863L13 11.246" />
+        <path d="M4 11V4" />
+        <path d="M7 15h.01" />
+        <path d="M8 10.1V4" />
+        <circle cx="18" cy="18" r="2" />
+        <circle cx="7" cy="15" r="5" /></symbol>
+        <symbol id="i-convert" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4" />
+        <path d="M4 7h16" />
+        <path d="m16 21 4-4-4-4" />
+        <path d="M20 17H4" /></symbol>
+        <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" />
+        <line x1="8" x2="16" y1="21" y2="21" />
+        <line x1="12" x2="12" y1="17" y2="21" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2" />
+        <path d="M12 20v2" />
+        <path d="m4.93 4.93 1.41 1.41" />
+        <path d="m17.66 17.66 1.41 1.41" />
+        <path d="M2 12h2" />
+        <path d="M20 12h2" />
+        <path d="m6.34 17.66-1.41 1.41" />
+        <path d="m19.07 4.93-1.41 1.41" /></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol>
+        <symbol id="i-expanded" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6" /><path d="m8 6-6 6 6 6" /></symbol>
+        <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></symbol>
+    </svg>
+
+    <!-- The workspace, once a set is open; and pages the app shows instead of the homepage. -->
+    <div id="app"></div>
+
+    <!-- The homepage is plain HTML, shown at once and readable by search engines while the app loads; js/home.js makes
+         it work, and hands a file or example chosen early to the app once it is ready. -->
+    <div class="home" id="home">
+        <header class="home-header">
+            <span class="home-brand"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-logo" /></svg>ISOXML Explorer</span>
+            <nav class="home-nav" aria-label="Homepage">
+                <a href="#features">Features</a>
+                <a href="#privacy">Privacy</a>
+            </nav>
+            <button type="button" class="icon-button" id="theme-button" popovertarget="theme-menu" aria-haspopup="menu"
+                    aria-label="Colour scheme" title="Colour scheme">
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-monitor" /></svg>
+            </button>
+            <div id="theme-menu" class="home-menu" popover="auto" role="menu" aria-label="Colour scheme">
+                <button type="button" role="menuitemradio" tabindex="-1" data-theme-choice="system"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-monitor" /></svg><span>System</span><svg class="icon home-menu-check" aria-hidden="true" focusable="false"><use href="#i-check" /></svg></button>
+                <button type="button" role="menuitemradio" tabindex="-1" data-theme-choice="light"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-sun" /></svg><span>Light</span><svg class="icon home-menu-check" aria-hidden="true" focusable="false"><use href="#i-check" /></svg></button>
+                <button type="button" role="menuitemradio" tabindex="-1" data-theme-choice="dark"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-moon" /></svg><span>Dark</span><svg class="icon home-menu-check" aria-hidden="true" focusable="false"><use href="#i-check" /></svg></button>
+            </div>
+        </header>
+
+        <main class="home-main">
+            <section class="hero">
+                <h1>Look inside ISOXML task data, in your browser</h1>
+                <p class="hero-lead">
+                    See fields, grids and tracks on a map, find what is wrong with a file, and convert it between
+                    versions 3 and 4, without uploading anything.
+                </p>
+                <ul class="hero-facts" aria-label="At a glance">
+                    <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield-check" /></svg>Nothing uploaded</li>
+                    <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file" /></svg>ISOXML versions 3 and 4</li>
+                    <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code" /></svg>Open source</li>
+                </ul>
+                <div class="hero-actions">
+                    <span class="split-button">
+                        <button type="button" class="button button-primary" data-example="plain">Try an example</button>
+                        <button type="button" class="button button-primary split-more" popovertarget="example-menu"
+                                aria-haspopup="menu" aria-label="More examples" title="More examples">
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-expanded" /></svg>
+                        </button>
+                    </span>
+                    <div id="example-menu" class="home-menu" popover="auto" role="menu" aria-label="Examples">
+                        <button type="button" role="menuitem" tabindex="-1" data-example="plain"
+                                aria-labelledby="example-plain" aria-describedby="example-plain-hint">
+                            <strong id="example-plain">Example</strong>
+                            <small id="example-plain-hint">Three partfields, four tasks, two grids and a TimeLog</small>
+                        </button>
+                        <button type="button" role="menuitem" tabindex="-1" data-example="problems"
+                                aria-labelledby="example-problems" aria-describedby="example-problems-hint">
+                            <strong id="example-problems">Example with problems</strong>
+                            <small id="example-problems-hint">The same set with problems as they occur in real files</small>
+                        </button>
+                    </div>
+                    <p class="hero-note">Both are made up and built in this tab.</p>
+                </div>
+            </section>
+
+            <section class="opener" aria-labelledby="open-heading">
+                <h2 id="open-heading">Open your task data</h2>
+                <div class="drop" id="drop" role="group" aria-labelledby="drop-title" aria-describedby="drop-hint">
+                    <span class="drop-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload" /></svg></span>
+                    <p class="drop-title" id="drop-title">Drop a TASKDATA zip or XML file here</p>
+                    <p class="drop-hint" id="drop-hint">The file is read in this tab and never uploaded.</p>
+                    <div class="drop-buttons">
+                        <label class="button button-primary">
+                            <input type="file" class="visually-hidden" id="home-file" accept=".zip,.xml" />
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file" /></svg>Choose a file
+                        </label>
+                        <label class="button button-outline">
+                            <input type="file" class="visually-hidden" id="home-folder" webkitdirectory multiple />
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-folder" /></svg>Choose a folder
+                        </label>
+                    </div>
+                </div>
+                <!-- What happens to a file chosen while the app still loads, and a dropped folder. -->
+                <p class="home-note" id="home-note" role="status"></p>
+                <!-- The app's part of the homepage: what it reads, and the inputs a chosen file is handed to. -->
+                <div id="start-app"></div>
+                <div class="basemap-line">
+                    <label class="switch">
+                        <input type="checkbox" role="switch" id="home-basemap" checked aria-describedby="home-basemap-note" />
+                        <span class="switch-track" aria-hidden="true"></span>
+                        <span class="switch-label">Background maps</span>
+                    </label>
+                    <span id="home-basemap-note">
+                        from <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>,
+                        which receives your IP address and the area in view. <a href="#privacy">More</a>
+                    </span>
+                </div>
+            </section>
+
+            <section class="home-section" id="features" aria-labelledby="features-heading">
+                <h2 id="features-heading">What it does</h2>
+                <p class="home-section-lead">Open a set and look around: everything runs in this browser tab.</p>
+                <ul class="features" role="list">
+                    <li class="feature">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-map" /></svg>
+                        <h3>See it on the map</h3>
+                        <p>
+                            Partfield boundaries with their stated and computed areas, guidance lines and points, grids
+                            as coloured cells with their rates, and the track a machine recorded.
+                        </p>
+                    </li>
+                    <li class="feature">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-problems" /></svg>
+                        <h3>Find the problems</h3>
+                        <p>
+                            What reading the files found, and a check against the standard's schema, the references
+                            and rules about meaning, each with a link to the element.
+                        </p>
+                    </li>
+                    <li class="feature">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-devices" /></svg>
+                        <h3>Devices and TimeLogs</h3>
+                        <p>
+                            Each device's elements and values in its own units, and the values a TimeLog recorded over
+                            time. Load the DDI export from isobus.net in the settings to see their names.
+                        </p>
+                    </li>
+                    <li class="feature">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-convert" /></svg>
+                        <h3>Convert, rename, download</h3>
+                        <p>
+                            See what converting between versions 3 and 4 changes, change names such as those of
+                            customers, partfields or tasks, then download a zip or a single TASKDATA.XML.
+                        </p>
+                    </li>
+                </ul>
+            </section>
+
+            <section class="home-section" id="privacy" aria-labelledby="privacy-heading">
+                <div class="privacy">
+                    <div class="privacy-lead">
+                        <h2 id="privacy-heading"><span class="privacy-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield-check" /></svg></span>Your files stay on your computer</h2>
+                        <p>
+                            ISOXML Explorer is a static web page. The files you open are read by code running in this
+                            browser tab; there is no server that receives them.
+                        </p>
+                    </div>
+                    <ul class="privacy-facts" role="list">
+                        <li>
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload" /></svg>
+                            <div><strong>Nothing is uploaded</strong><span>Not your files, not what is in them, not even their names.</span></div>
+                        </li>
+                        <li>
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-map" /></svg>
+                            <div>
+                                <strong>Background maps are the exception</strong>
+                                <span>
+                                    <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>
+                                    receives your IP address and the area in view, so roughly where your fields lie.
+                                    Switch them off under the drop zone.
+                                </span>
+                            </div>
+                        </li>
+                        <li>
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code" /></svg>
+                            <div>
+                                <strong>Check it yourself</strong>
+                                <span>
+                                    The <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer">source code</a>
+                                    is public, so anyone can see what this page does with your files.
+                                </span>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+        </main>
+
+        <footer class="home-footer">
+            <div class="footer-own">
+                <span class="footer-name"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-logo" /></svg>ISOXML Explorer</span>
+                <span>Free and open source, Apache-2.0</span>
+                <a class="footer-github" href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer">
+                    <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-github" /></svg>Source code on GitHub
+                </a>
+            </div>
+            <div class="footer-credits">
+                <span id="library-credit">Built on <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml">AgriSharp.IsoXml</a></span>
+                <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a>
+            </div>
+        </footer>
     </div>
-    <noscript>ISOXML Explorer needs JavaScript and WebAssembly to read files in your browser.</noscript>
+
+    <noscript>
+        <p class="home-noscript">ISOXML Explorer needs JavaScript and WebAssembly to read files in your browser.</p>
+    </noscript>
 
     <div id="blazor-error-ui">
         An unhandled error has occurred.
         <a href="." class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <!-- Both run once the page is parsed, the homepage's first: it works while the app still loads. -->
+    <script type="module" src="js/home.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" defer></script>
 </body>
 
 </html>

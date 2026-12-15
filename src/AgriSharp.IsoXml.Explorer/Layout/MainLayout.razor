@@ -2,34 +2,12 @@
 @implements IDisposable
 @inject TaskDataSession Session
 
-@* With a set open, the page is the workspace, with its own top bar, main area and status bar. The element around the
-   page stays the same either way, so that the page is not made anew when a set opens. *@
-@if (Session.Current is null)
-{
-    <header class="app-header">
-        <a class="brand" href="">
-            <Icon Name="logo" />
-            <span>ISOXML Explorer</span>
-        </a>
-        <ThemeSwitch />
-        <span class="tagline">ISOXML task data, read in your browser</span>
-    </header>
-}
-
-<div class="@(Session.Current is null ? "app-main" : "app-workspace")" role="@(Session.Current is null ? "main" : null)">
+@* With a set open, the page is the workspace, with its own top bar, main area and status bar. Without one the static
+   homepage of index.html shows, beside which the app shows nothing but other pages, e.g. "Not found". The element
+   around the page stays the same either way, so that the page is not made anew when a set opens. *@
+<div class="@(Session.Current is null ? "app-page" : "app-workspace")">
     @Body
 </div>
-
-@if (Session.Current is null)
-{
-    <footer class="app-footer">
-        <p>
-            Your files are read inside this browser tab. They are never uploaded.
-            <a href="https://github.com/FantasyTeddy/AgriSharp.IsoXml.Explorer">Source code</a>
-            · Built on <a href="@LibraryInfo.RepositoryUrl">AgriSharp.IsoXml</a> @LibraryInfo.Version
-        </p>
-    </footer>
-}
 
 @code {
     protected override void OnInitialized() => Session.Changed += OnChanged;

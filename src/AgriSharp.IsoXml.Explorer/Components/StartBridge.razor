@@ -1,0 +1,70 @@
+@implements IAsyncDisposable
+@inject TaskDataSession Session
+@inject BasemapChoice Basemap
+@inject IJSRuntime JS
+
+@* The app's part of the static homepage (index.html), mounted in it: what is being read and why it failed, and the file
+   inputs js/home.js hands a chosen file or folder to. Once a set is open the homepage is hidden and the workspace says
+   what it reads. *@
+@* For sight only: the page's own status (Home) is what screen readers hear, before and after the set opens. *@
+@if (Session.Current is null)
+{
+    <div class="start-status" aria-hidden="true">
+        <ReadingStatus />
+    </div>
+}
+<FileOpener Handover="true" />
+
+@code {
+    private IJSObjectReference? _home;
+    private DotNetObjectReference<StartBridge>? _self;
+
+    protected override void OnInitialized() => Session.Changed += OnChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            _home = await JS.InvokeAsync<IJSObjectReference>("import", "./js/home.js");
+            await _home.InvokeVoidAsync("ready", _self);
+        }
+        catch (JSException)
+        {
+            // Without the homepage's script its buttons do nothing; the page says nothing else can be done.
+        }
+    }
+
+    /// <summary>An example chosen on the homepage, maybe before the app was ready.</summary>
+    [JSInvokable]
+    public Task TryExample(bool withProblems) =>
+        Session.OpenAsync(Examples.ExampleFiles.Name(withProblems), () => TaskDataOpener.OpenExampleAsync(withProblems));
+
+    /// <summary>The homepage's switch for the background maps, which the app's switches follow.</summary>
+    [JSInvokable]
+    public Task SetBasemap(bool on) => Basemap.SetAsync(on);
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.Changed -= OnChanged;
+        if (_home is not null)
+        {
+            try
+            {
+                await _home.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        _self?.Dispose();
+    }
+}

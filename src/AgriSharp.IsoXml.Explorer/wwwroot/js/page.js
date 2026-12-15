@@ -208,11 +208,11 @@ export function ask(question) {
     return confirm(question);
 }
 
-// Help popovers (HelpButton) and the View menu open under their button, moved left near the window's edge, or above
+// Help popovers (HelpButton) and the menus (the View menu, the homepage's) open under their button, moved left near the window's edge, or above
 // it where there is no room below; one higher than the window is scrolled within itself. They sit in the top layer, so
 // they do not scroll with the pane: scrolling elsewhere, resizing the window or moving the focus elsewhere closes them.
 // They stay invisible until placed; without this script the browser shows them in the middle of the window.
-const placed = ".help-popover, .view-menu-list";
+const placed = ".help-popover, .view-menu-list, .home-menu";
 
 document.addEventListener("beforetoggle", event => {
     if (event.target instanceof HTMLElement && event.target.matches(placed) && event.newState === "open") {
@@ -226,7 +226,7 @@ document.addEventListener("toggle", event => {
         return;
     }
 
-    const button = popover.previousElementSibling;
+    const button = invokerOf(popover);
     if (!button) {
         return;
     }
@@ -277,11 +277,16 @@ document.addEventListener("click", event => {
     }
 });
 
+// The button that opens the popover, e.g. a split button's arrow beside it.
+function invokerOf(popover) {
+    return document.querySelector(`[popovertarget="${popover.id}"]`) ?? popover.previousElementSibling;
+}
+
 // Closes the open help popovers and menu, except one the event happens in or, when the focus moves, at its own button.
 function closeHelp(event) {
-    for (const popover of document.querySelectorAll(".help-popover:popover-open, .view-menu-list:popover-open")) {
+    for (const popover of document.querySelectorAll(".help-popover:popover-open, .view-menu-list:popover-open, .home-menu:popover-open")) {
         const target = event.target instanceof Node ? event.target : null;
-        const own = target && (popover.contains(target) || (event.type === "focusin" && target === popover.previousElementSibling));
+        const own = target && (popover.contains(target) || (event.type === "focusin" && target === invokerOf(popover)));
         if (!own) {
             popover.hidePopover();
         }

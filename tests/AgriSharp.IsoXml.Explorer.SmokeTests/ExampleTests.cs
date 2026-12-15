@@ -231,7 +231,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     [Fact]
     public async Task Opens_the_folded_properties_at_a_value_a_problem_marks()
     {
-        await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+        await TryTheExampleWithProblemsAsync();
         var toggle = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" }).GetByRole(AriaRole.Button, new() { Name = "Properties" });
         await toggle.ClickAsync();
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
@@ -272,14 +272,16 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async Task Names_DDIs_from_a_loaded_export_kept_until_it_is_forgotten()
     {
         var export = new FilePayload { Name = "export.txt", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(MadeUpExport.Text) };
-        // The page has rendered the notice.
-        await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("No DDI export loaded");
-        await _page.Locator(".ddi-notice input[type=file]").SetInputFilesAsync(export);
-        await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("Names from export.txt: 4 DDIs, version 2099010101, kept in this browser.");
+        var settings = _page.GetByRole(AriaRole.Dialog, new() { Name = "Settings" });
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Settings" }).ClickAsync();
+        await Expect(settings.Locator(".ddi-status")).ToContainTextAsync("No DDI export loaded");
+        await settings.Locator("input[type=file]").SetInputFilesAsync(export);
+        await Expect(settings.Locator(".ddi-status")).ToContainTextAsync("Names from export.txt: 4 DDIs, version 2099010101, kept in this browser.");
+        await settings.GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
 
         // Kept in the browser: read again on the next visit.
         await _page.ReloadAsync();
-        await Expect(_page.Locator(".ddi-notice .ddi-status")).ToContainTextAsync("Names from export.txt");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
@@ -290,7 +292,6 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // In the workspace, the export is in the settings; the status bar says where the names come from.
         await Expect(_page.Locator(".statusbar")).ToContainTextAsync("DDI names from export.txt");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Settings" }).ClickAsync();
-        var settings = _page.GetByRole(AriaRole.Dialog, new() { Name = "Settings" });
         await settings.GetByRole(AriaRole.Button, new() { Name = "Forget the DDI export" }).ClickAsync();
         await Expect(settings.Locator(".ddi-status")).ToContainTextAsync("No DDI export loaded");
         await settings.GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
@@ -360,7 +361,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     [Fact]
     public async Task Opens_the_example_with_problems_and_validates_it()
     {
-        await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+        await TryTheExampleWithProblemsAsync();
 
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
@@ -460,7 +461,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     [Fact]
     public async Task Shows_why_converting_the_example_with_problems_is_refused()
     {
-        await _page.GetByRole(AriaRole.Button, new() { Name = "try one with problems" }).ClickAsync();
+        await TryTheExampleWithProblemsAsync();
         var dialog = ConvertDialog(3);
 
         await ConvertButton(3).ClickAsync();
@@ -521,6 +522,13 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await content.CopyToAsync(copy, TestContext.Current.CancellationToken);
         copy.Position = 0;
         return copy;
+    }
+
+    // The homepage's second example, from the menu beside "Try an example".
+    private async Task TryTheExampleWithProblemsAsync()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "More examples" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Menuitem, new() { Name = "Example with problems" }).ClickAsync();
     }
 
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);

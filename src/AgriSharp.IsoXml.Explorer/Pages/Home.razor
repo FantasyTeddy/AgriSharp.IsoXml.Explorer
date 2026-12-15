@@ -212,36 +212,8 @@
     <ConvertDialog OnShow="ShowElement" OnConverted="() => GoTo(WorkspaceView.Changes, Conversion)" @ref="_convert" />
     <ShortcutsDialog @ref="_shortcuts" />
 }
-else
-{
-    <section class="intro">
-        <h1>Look inside ISOXML task data</h1>
-        <p class="lead">
-            Open a TASKDATA zip file, a TASKDATA.XML file or an export folder (ISO 11783-10). It is read inside this
-            browser tab: your task data never leaves your computer.
-        </p>
-        <FileOpener Large="true" />
-        <div class="basemap-notice">
-            <p id="basemap-note">
-                The map of the partfields loads its background from
-                <a href="https://openfreemap.org/privacy" target="_blank" rel="noopener">OpenFreeMap</a>. Like any web
-                server it receives your IP address, and it receives the part of the map in view, which shows roughly
-                where your fields lie; nothing else of your task data is sent.
-            </p>
-            <BasemapSwitch DescribedBy="basemap-note" />
-        </div>
-        <DdiNamesView />
-        <p class="try-example">
-            No file at hand?
-            <button type="button" class="link-button" @onclick="() => TryAsync(withProblems: false)">Try an example</button>
-            or
-            <button type="button" class="link-button" @onclick="() => TryAsync(withProblems: true)">try one with problems</button>.
-            Both are made up and built in this tab.
-        </p>
-    </section>
-}
-
-@* Outside the branches, so that it stays on the page and screen readers announce the first opened set too. *@
-<div class="reading-status">
+@* Always on the page, so that screen readers announce the first opened set too. Without a set the static homepage
+   shows what is read (StartBridge), and this is only read out. *@
+<div class="reading-status @(Session.Current is null ? "visually-hidden" : null)">
     <ReadingStatus />
 </div>

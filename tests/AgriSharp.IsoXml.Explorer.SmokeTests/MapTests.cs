@@ -52,7 +52,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     [Fact]
     public async Task Says_where_the_background_comes_from_and_loads_it_only_for_the_map()
     {
-        await Expect(_page.Locator(".basemap-notice")).ToContainTextAsync("loads its background from OpenFreeMap");
+        await Expect(_page.Locator("#home-basemap-note")).ToContainTextAsync("from OpenFreeMap, which receives your IP address and the area in view.");
         await Expect(_page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToBeCheckedAsync();
         Assert.Empty(_basemapRequests);
 

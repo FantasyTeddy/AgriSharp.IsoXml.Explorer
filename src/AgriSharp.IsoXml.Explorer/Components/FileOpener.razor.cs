@@ -27,11 +27,11 @@ public sealed partial class FileOpener : IAsyncDisposable
     private UnsavedChanges Unsaved { get; set; } = null!;
 
     /// <summary>
-    /// Whether to show the large drop zone of the start page rather than an icon with the two choices in a menu, as
-    /// beside an open set.
+    /// Whether to render only the hidden inputs the static homepage hands a chosen file or folder to, rather than an
+    /// icon with the two choices in a menu, as beside an open set.
     /// </summary>
     [Parameter]
-    public bool Large { get; set; }
+    public bool Handover { get; set; }
 
     public async ValueTask DisposeAsync()
     {

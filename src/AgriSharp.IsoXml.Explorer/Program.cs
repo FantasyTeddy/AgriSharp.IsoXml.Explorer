@@ -1,4 +1,5 @@
 using AgriSharp.IsoXml.Explorer;
+using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
 using AgriSharp.IsoXml.Explorer.Services;
 using Microsoft.AspNetCore.Components.Web;
@@ -6,6 +7,9 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
+// The app's parts of the static homepage in index.html.
+builder.RootComponents.Add<StartBridge>("#start-app");
+builder.RootComponents.Add<LibraryCredit>("#library-credit");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 // The task data the user has open, shared by all pages for as long as the tab is open.

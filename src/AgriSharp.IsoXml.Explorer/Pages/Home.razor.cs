@@ -577,11 +577,6 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
-    private Task<bool> TryAsync(bool withProblems) =>
-        Session.OpenAsync(
-            Examples.ExampleFiles.Name(withProblems),
-            () => TaskDataOpener.OpenExampleAsync(withProblems));
-
     // Shows a view and moves the focus to a heading in it, once it is shown.
     private void GoTo(WorkspaceView view, string headingId)
     {

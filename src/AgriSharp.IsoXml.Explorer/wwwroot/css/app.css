@@ -27,7 +27,6 @@
     /* The start page stays roomier. */
     --text-home-md: 1rem;
     --text-home-lg: 1.25rem;
-    --text-home-xl: 1.75rem;
     /* Buttons and text fields. */
     --control-height: 2rem;
 
@@ -679,7 +678,7 @@ tbody th {
     }
 }
 
-/* --- Blazor's own error UI and loading indicator --- */
+/* --- Blazor's own error UI --- */
 
 #blazor-error-ui {
     background: var(--warning-soft);
@@ -699,40 +698,6 @@ tbody th {
     position: absolute;
     right: var(--space-3);
     top: var(--space-2);
-}
-
-.loading-progress {
-    position: absolute;
-    display: block;
-    width: 8rem;
-    height: 8rem;
-    inset: 20vh 0 auto 0;
-    margin: 0 auto;
-}
-
-.loading-progress circle {
-    fill: none;
-    stroke: var(--border);
-    stroke-width: 0.6rem;
-    transform-origin: 50% 50%;
-    transform: rotate(-90deg);
-}
-
-.loading-progress circle:last-child {
-    stroke: var(--accent);
-    stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
-    transition: stroke-dasharray 0.05s ease-in-out;
-}
-
-.loading-progress-text {
-    position: absolute;
-    text-align: center;
-    font-weight: bold;
-    inset: calc(20vh + 3.25rem) 0 auto 0.2rem;
-}
-
-.loading-progress-text::after {
-    content: var(--blazor-load-percentage-text, "Loading");
 }
 
 /* --- Shared by several panels: link buttons, cards, more messages --- */

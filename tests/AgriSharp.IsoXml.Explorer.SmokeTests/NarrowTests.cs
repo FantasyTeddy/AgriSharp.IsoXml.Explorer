@@ -45,11 +45,11 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
         await navigatorButton.ClickAsync();
         await Expect(navigator).ToBeVisibleAsync();
         await Expect(navigator.GetByRole(AriaRole.Treeitem).First).ToBeFocusedAsync();
-        await Expect(_page.Locator("main")).ToHaveAttributeAsync("inert", "");
+        await Expect(_page.Locator(".workspace main")).ToHaveAttributeAsync("inert", "");
         await _page.Keyboard.PressAsync("Escape");
         await Expect(navigator).ToBeHiddenAsync();
         await Expect(navigatorButton).ToBeFocusedAsync();
-        await Expect(_page.Locator("main")).Not.ToHaveAttributeAsync("inert", "");
+        await Expect(_page.Locator(".workspace main")).Not.ToHaveAttributeAsync("inert", "");
 
         // Choosing an element closes the navigator and opens its details.
         await navigatorButton.ClickAsync();
@@ -103,7 +103,7 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Navigator", Exact = true })).ToBeHiddenAsync();
         await Expect(_page.GetByRole(AriaRole.Tree, new() { Name = "Elements" })).ToBeVisibleAsync();
         await Expect(_page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
-        await Expect(_page.Locator("main")).Not.ToHaveAttributeAsync("inert", "");
+        await Expect(_page.Locator(".workspace main")).Not.ToHaveAttributeAsync("inert", "");
         Assert.Empty(_errors);
     }
 
