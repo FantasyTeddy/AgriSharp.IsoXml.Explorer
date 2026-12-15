@@ -23,12 +23,14 @@ public sealed class FieldMap
     private static readonly TimeSpan BetweenBreaks = TimeSpan.FromMilliseconds(50);
 
     private readonly Dictionary<IsoPartfield, double> _areas;
+    private readonly Dictionary<IsoPartfield, FieldOutline> _outlines;
     private readonly HashSet<IsoPartfield> _failed;
 
     private FieldMap(
         string geoJson,
         IReadOnlySet<string> kinds,
         Dictionary<IsoPartfield, double> areas,
+        Dictionary<IsoPartfield, FieldOutline> outlines,
         HashSet<IsoPartfield> failed,
         MapBounds? bounds,
         IReadOnlyList<string> failures)
@@ -36,13 +38,14 @@ public sealed class FieldMap
         GeoJson = geoJson;
         Kinds = kinds;
         _areas = areas;
+        _outlines = outlines;
         _failed = failed;
         Bounds = bounds;
         Failures = failures;
     }
 
     /// <summary>A map of a set without partfields.</summary>
-    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], null, []);
+    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], null, []);
 
     /// <summary>The features, as a GeoJSON feature collection.</summary>
     public string GeoJson { get; }
@@ -63,6 +66,12 @@ public sealed class FieldMap
     /// </summary>
     public double? AreaOf(IsoPartfield partfield) => _areas.TryGetValue(partfield, out var area) ? area : null;
 
+    /// <summary>
+    /// The outline of a partfield's boundary, for a small picture of it; <see langword="null"/> where
+    /// <see cref="AreaOf"/> is.
+    /// </summary>
+    public FieldOutline? OutlineOf(IsoPartfield partfield) => _outlines.TryGetValue(partfield, out var outline) ? outline : null;
+
     /// <summary>Whether reading a partfield failed (see <see cref="Failures"/>); what was read before is shown.</summary>
     public bool CouldNotRead(IsoPartfield partfield) => _failed.Contains(partfield);
 
@@ -77,6 +86,7 @@ public sealed class FieldMap
         }
 
         var areas = new Dictionary<IsoPartfield, double>(ReferenceEqualityComparer.Instance);
+        var outlines = new Dictionary<IsoPartfield, FieldOutline>(ReferenceEqualityComparer.Instance);
         var failed = new HashSet<IsoPartfield>(ReferenceEqualityComparer.Instance);
         var failures = new List<string>();
         var buffer = new ArrayBufferWriter<byte>();
@@ -103,7 +113,7 @@ public sealed class FieldMap
                 var feature = new FeatureWriter(json, bounds, kinds, () => ElementAddress.Of(set, new ElementTarget(partfield, null), firstById)?.ToString(), ModelTree.Name(partfield));
                 try
                 {
-                    await WritePartfieldAsync(set, partfield, feature, areas, cancellationToken).ConfigureAwait(false);
+                    await WritePartfieldAsync(set, partfield, feature, areas, outlines, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -118,17 +128,23 @@ public sealed class FieldMap
             json.WriteEndObject();
         }
 
-        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, failed, bounds.Result, failures);
+        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, failed, bounds.Result, failures);
     }
 
     private static async Task WritePartfieldAsync(
-        TaskDataSet set, IsoPartfield partfield, FeatureWriter feature, Dictionary<IsoPartfield, double> areas, CancellationToken cancellationToken)
+        TaskDataSet set,
+        IsoPartfield partfield,
+        FeatureWriter feature,
+        Dictionary<IsoPartfield, double> areas,
+        Dictionary<IsoPartfield, FieldOutline> outlines,
+        CancellationToken cancellationToken)
     {
         var region = await set.ReadRegionAsync(partfield, cancellationToken).ConfigureAwait(false);
         // A ring keeps only the points with a readable position; one of fewer than three different ones has no area.
         if (region.Exteriors.Any(IsArea))
         {
             areas[partfield] = GeoMeasure.Area(region);
+            outlines[partfield] = FieldOutline.Of([.. region.Exteriors.Where(IsArea), .. region.Interiors.Where(IsArea)]);
             feature.Field(region);
         }
 

@@ -82,8 +82,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["3 partfields", "4 tasks", "1 device"]);
         await ChooseTaskAsync("Spring fertilizing");
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
-        await Expect(pane.Locator(".details-facts")).ToContainTextAsync("StatusCompleted");
-        await Expect(pane.Locator(".details-facts")).ToContainTextAsync("PartfieldNorth field (12.5 ha)");
+        await Expect(pane.GetByRole(AriaRole.List, new() { Name = "Status" }).Locator("[aria-current=step]")).ToContainTextAsync("Completed");
+        await Expect(pane.Locator(".details-facts")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Partfield\s*North field \(12\.5 ha\)"));
 
         // Its partfield, one jump away, with the focus on its name.
         await pane.GetByRole(AriaRole.Button, new() { Name = "North field (12.5 ha)" }).ClickAsync();
@@ -102,6 +102,39 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.GetByRole(AriaRole.Dialog, new() { Name = "About ISOXML Explorer" })).ToContainTextAsync("They are never uploaded.");
         await _page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "About ISOXML Explorer" })).ToBeFocusedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Pictures_a_task_partfield_and_device_above_their_facts()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
+
+        // The status line marks the step the task is at; the zones' bars take the colours of its grid once it is read.
+        await TreeItem("Spring fertilizing").ClickAsync();
+        var steps = pane.GetByRole(AriaRole.List, new() { Name = "Status" }).GetByRole(AriaRole.Listitem);
+        await Expect(steps).ToHaveCountAsync(3);
+        await Expect(steps.Nth(0)).ToContainTextAsync("Planned, done");
+        await Expect(steps.Nth(2)).ToHaveAttributeAsync("aria-current", "step");
+        await Expect(steps.Nth(2)).ToContainTextAsync("2027-03-16 09:38");
+        var zones = pane.GetByRole(AriaRole.Region, new() { Name = "Setpoints" }).GetByRole(AriaRole.Listitem);
+        await Expect(zones).ToHaveCountAsync(3);
+        await Expect(zones.Nth(1)).ToHaveAttributeAsync("data-grid", "ramp-1");
+        await Expect(zones.Nth(1)).ToContainTextAsync("Zone 2 Low rate");
+
+        // The partfield's outline beside its areas.
+        await TreeItem("North field").ClickAsync();
+        await Expect(pane.Locator(".details-visual .field-outline path")).ToHaveCountAsync(1);
+        await Expect(pane.Locator(".area-bars")).ToContainTextAsync("12.5 ha");
+
+        // The device's elements as nested lists: the boom holds its sections.
+        await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Devices" }).ClickAsync();
+        await _page.Keyboard.PressAsync("ArrowRight");
+        await TreeItem("Sprayer").ClickAsync();
+        var structure = pane.GetByRole(AriaRole.List, new() { Name = "Structure" });
+        await Expect(structure.Locator(".device-boxes-row > li")).ToHaveTextAsync(["Section 1 Section", "Section 2 Section"]);
+        await Expect(structure.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(5);
         await NoErrorsAsync();
     }
 

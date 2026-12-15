@@ -148,7 +148,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "PFD3");
         await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("Meadow: stated area 4 ha; area of the boundary 4.0261 ha, 0.7 % more than stated.");
-        await Expect(_page.Locator(".details-facts")).ToContainTextAsync("Boundary area4.0261 ha, 0.7 % more than stated");
+        await Expect(_page.Locator(".area-bars")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Boundary area\s*4\.0261 ha, 0\.7 % more than stated"));
         await NoErrorsAsync();
     }
 

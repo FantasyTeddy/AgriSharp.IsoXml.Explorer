@@ -56,6 +56,33 @@ public class DeviceOverviewTests
     }
 
     [Fact]
+    public async Task Gives_the_structure_as_boxes_within_boxes_as_far_as_asked()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var device = set.TaskData.Devices[0];
+
+        var structure = DeviceOverview.Structure(device);
+        var sprayer = Assert.Single(structure.Roots);
+
+        Assert.Equal(("Sprayer", "Device"), (sprayer.Title, sprayer.Kind));
+        Assert.Equal(["Boom", "Tank"], sprayer.Children.Select(c => c.Title));
+        Assert.Equal([IsoDeviceElementType.Section, IsoDeviceElementType.Section], sprayer.Children[0].Children.Select(c => c.Type));
+        Assert.Equal(0, structure.Left);
+
+        // At most three elements, or one level.
+        var three = DeviceOverview.Structure(device, most: 3);
+        Assert.Equal(2, three.Left);
+        Assert.Equal(["Sprayer", "Boom", "Section 1"], Titles(three.Roots));
+        // Each box says how many of the elements directly below it are left out: the tank and the second section.
+        Assert.Equal((1, 1), (three.Roots[0].Hidden, three.Roots[0].Children[0].Hidden));
+        var one = DeviceOverview.Structure(device, deepest: 1);
+        Assert.Equal(4, one.Left);
+        Assert.Equal(2, one.Roots[0].Hidden);
+
+        static IEnumerable<string> Titles(IEnumerable<DeviceBox> boxes) => boxes.SelectMany(b => Titles(b.Children).Prepend(b.Title));
+    }
+
+    [Fact]
     public async Task Shows_the_elements_depth_first_with_their_process_data_and_units()
     {
         var set = await ExampleSet.CreateAsync(Token);

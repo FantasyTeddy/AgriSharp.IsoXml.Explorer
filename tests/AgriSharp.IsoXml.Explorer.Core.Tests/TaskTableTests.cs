@@ -104,5 +104,7 @@ public class TaskTableTests
             [],
             0,
             0,
-            0);
+            0,
+            [],
+            null);
 }

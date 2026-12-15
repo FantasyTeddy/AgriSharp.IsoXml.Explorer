@@ -49,6 +49,25 @@ public class FieldMapTests
     }
 
     [Fact]
+    public async Task Outlines_a_boundary_with_its_holes_north_up_within_the_picture()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+
+        var map = await FieldMap.ReadAsync(set, Token);
+        var south = map.OutlineOf(set.TaskData.Partfields[1])!;
+
+        // The outer ring and the hole around the pylon, each closed.
+        Assert.Equal(2, south.Path.Count(c => c == 'M'));
+        Assert.Equal(2, south.Path.Count(c => c == 'Z'));
+        Assert.Equal(FieldOutline.Size, Math.Max(south.Width, south.Height), 6);
+        Assert.All(Numbers(south.Path), n => Assert.InRange(n, 0, FieldOutline.Size));
+        Assert.Null(FieldMap.Empty.OutlineOf(set.TaskData.Partfields[1]));
+
+        static IEnumerable<double> Numbers(string path) =>
+            path.Split(['M', 'L', 'Z', ' '], StringSplitOptions.RemoveEmptyEntries).Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public async Task Places_a_hole_written_in_another_polygon_in_the_outer_ring_around_it()
     {
         var set = await LoadAsync(

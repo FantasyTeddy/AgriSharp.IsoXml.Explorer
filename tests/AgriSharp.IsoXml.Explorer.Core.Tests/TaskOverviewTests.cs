@@ -36,6 +36,72 @@ public class TaskOverviewTests
         Assert.Equal([new Named("Sprayer", root.Devices[0])], card.Devices);
         Assert.Equal(1, card.Grids);
         Assert.Equal(1, card.TimeLogs);
+        Assert.Equal(
+            [
+                (1, "Zone 1 Standard rate (default)", (double?)0.8),
+                (2, "Zone 2 Low rate", 0.6),
+                (3, "Zone 3 High rate", 1.0),
+            ],
+            card.Zones.Select(z => ((int)z.Code, z.Zone, z.Share)));
+        Assert.Equal(
+            [
+                new TaskStep("Planned", StepState.Done, "2027-03-15 08:00 UTC+01:00"),
+                new TaskStep("Running", StepState.Done, "2027-03-16 09:00 UTC+01:00"),
+                new TaskStep("Completed", StepState.Current, "2027-03-16 09:38 UTC+01:00"),
+            ],
+            card.Progress!.Steps);
+    }
+
+    [Theory]
+    [InlineData(IsoTaskStatus.Planned, false, "Planned:Current Running:Ahead Completed:Ahead")]
+    [InlineData(IsoTaskStatus.Running, true, "Planned:Done Running:Current Completed:Ahead")]
+    [InlineData(IsoTaskStatus.Paused, true, "Planned:Done Paused:Paused Completed:Ahead")]
+    [InlineData(IsoTaskStatus.Completed, true, "Planned:Done Running:Done Completed:Current")]
+    [InlineData(IsoTaskStatus.Canceled, true, "Planned:Done Running:Done Canceled:Canceled")]
+    [InlineData(IsoTaskStatus.Canceled, false, "Planned:Done Canceled:Canceled")]
+    public void Shows_the_status_as_the_steps_the_task_got_to(IsoTaskStatus status, bool worked, string steps)
+    {
+        var task = worked
+            ? Task(new IsoTime { Start = Local(2027, 8, 1, 9, 30), Type = IsoTimeType.Effective })
+            : Task();
+        task.Status = status;
+
+        var progress = Card(task).Progress!;
+
+        Assert.Equal(steps, string.Join(' ', progress.Steps.Select(s => $"{s.Label}:{s.State}")));
+        Assert.Null(progress.Note);
+        // Without a stop, neither the end of the work nor when it paused is known.
+        Assert.DoesNotContain(progress.Steps, s => s.Label is "Completed" or "Paused" && s.When is not null);
+    }
+
+    [Fact]
+    public void Notes_a_template_and_leaves_an_undefined_status_without_steps()
+    {
+        var template = Task();
+        template.Status = IsoTaskStatus.Template;
+        var undefined = Task();
+        undefined.Status = (IsoTaskStatus)9;
+
+        var progress = Card(template).Progress!;
+
+        Assert.Equal("A template for creating new tasks", progress.Note);
+        Assert.Empty(progress.Steps);
+        Assert.Null(Card(undefined).Progress);
+    }
+
+    [Fact]
+    public void Compares_each_zone_value_with_the_largest_of_its_DDI_only()
+    {
+        var task = Task();
+        task.DefaultTreatmentZoneCode = 2;
+        task.TreatmentZones.Add(Zone(1, (1, 100), (6, 30)));
+        task.TreatmentZones.Add(Zone(2, (1, 200), (6, -5)));
+        task.TreatmentZones.Add(Zone(3, (1, 0), (7, 40)));
+
+        var zones = Card(task).Zones;
+
+        // The default zone first; the only value of DDI 7 has nothing to be compared with.
+        Assert.Equal([(2, (double?)1.0), (2, 0.0), (1, 0.5), (1, 1.0), (3, 0.0), (3, null)], zones.Select(z => ((int)z.Code, z.Share)));
     }
 
     [Fact]
@@ -166,6 +232,10 @@ public class TaskOverviewTests
         // The north field states a fifth more than its boundary holds; the stated value is shown as it is.
         Assert.Equal("15 ha", rows[0].Area);
         Assert.Equal("0 ha (stated; may mean not known)", FieldRows.Of(loaded.TaskDataSet)[1].Area);
+        // Neither has an area to compare in a bar.
+        Assert.Null(rows[1].StatedSquareMetres);
+        Assert.Null(FieldRows.Of(loaded.TaskDataSet)[1].StatedSquareMetres);
+        Assert.Equal(150_000, rows[0].StatedSquareMetres);
     }
 
     [Fact]
@@ -293,6 +363,8 @@ public class TaskOverviewTests
 
         Assert.Equal(["North field", "South field", "Meadow"], fields.Select(f => f.Title));
         Assert.Equal(["12.5 ha", "8.25 ha", "4 ha"], fields.Select(f => f.Area));
+        // Without the map, no boundary to compare.
+        Assert.All(fields, f => Assert.Null(f.BoundarySquareMetres));
         Assert.Same(set.TaskData.Tasks[0], Assert.Single(fields[0].Tasks));
         Assert.Same(set.TaskData.Tasks[3], Assert.Single(fields[1].Tasks));
         Assert.Equal(new Named("Brook Agriculture", set.TaskData.Customers[1]), fields[2].Customer);
@@ -338,6 +410,17 @@ public class TaskOverviewTests
         }
 
         return task;
+    }
+
+    private static IsoTreatmentZone Zone(byte code, params (ushort Ddi, int Value)[] values)
+    {
+        var zone = new IsoTreatmentZone { Code = code };
+        foreach (var (ddi, value) in values)
+        {
+            zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = new IsoDdi(ddi), Value = value });
+        }
+
+        return zone;
     }
 
     private static TaskCard Card(IsoTask task)

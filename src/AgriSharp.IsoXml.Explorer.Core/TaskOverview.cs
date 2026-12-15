@@ -34,6 +34,10 @@ public sealed record Named(string Text, IsoElement? Target = null);
 /// How many of its times have a start that is missing or cannot be read; they are left out of <paramref name="Planned"/>
 /// and <paramref name="Worked"/>.
 /// </param>
+/// <param name="Zones">The values its treatment zones set, as <paramref name="Rates"/> gives them, with their size.</param>
+/// <param name="Progress">
+/// How far it got, for a status line; <see langword="null"/> for a status the standard does not define.
+/// </param>
 public sealed record TaskCard(
     IsoTask Task,
     string Title,
@@ -51,7 +55,52 @@ public sealed record TaskCard(
     IReadOnlyList<Named> Devices,
     int Grids,
     int TimeLogs,
-    int TimesNotRead);
+    int TimesNotRead,
+    IReadOnlyList<ZoneRate> Zones,
+    TaskProgress? Progress);
+
+/// <summary>A value a treatment zone of a task sets, e.g. for a bar by rate.</summary>
+/// <param name="Code">The zone's code, as the cells of a type 1 grid name it.</param>
+/// <param name="Zone">The zone, e.g. "Zone 1 Low (default)".</param>
+/// <param name="Value">The product, if any, and the value, e.g. "Urea, Setpoint Mass Per Area (DDI 6, hex 0006) = 150 kg/ha".</param>
+/// <param name="Share">
+/// The value as a share of the largest value the task's zones set for the same DDI, from 0 to 1; 0 for a value of 0 or
+/// less. <see langword="null"/> if no other zone value has the DDI: values of different DDIs are not compared.
+/// </param>
+public sealed record ZoneRate(byte Code, string Zone, string Value, double? Share);
+
+/// <summary>How far a step of a task's status line got.</summary>
+public enum StepState
+{
+    /// <summary>Passed.</summary>
+    Done,
+
+    /// <summary>Where the task is.</summary>
+    Current,
+
+    /// <summary>Not reached.</summary>
+    Ahead,
+
+    /// <summary>Where the task is, paused.</summary>
+    Paused,
+
+    /// <summary>Where the task ended, canceled.</summary>
+    Canceled,
+}
+
+/// <summary>A step of a task's status line.</summary>
+/// <param name="Label">E.g. "Running", or "Paused" in its place.</param>
+/// <param name="State">How far it got.</param>
+/// <param name="When">When the task reached it, if the task's times say so.</param>
+public sealed record TaskStep(string Label, StepState State, string? When);
+
+/// <summary>
+/// A task's status (ISO 11783-10 TSK.G) as a line of steps: planned, running, completed. A paused task is in the
+/// running step, paused; a canceled one ends where it got. A template has no steps, only a note.
+/// </summary>
+/// <param name="Steps">The steps, in order; none for a template.</param>
+/// <param name="Note">What the status means when there are no steps, e.g. for a template.</param>
+public sealed record TaskProgress(IReadOnlyList<TaskStep> Steps, string? Note);
 
 /// <summary>A partfield with what it belongs to and the tasks for it.</summary>
 /// <param name="Partfield">The partfield.</param>
@@ -68,6 +117,10 @@ public sealed record TaskCard(
 /// <param name="Farm">The farm.</param>
 /// <param name="Customer">The customer.</param>
 /// <param name="Tasks">The tasks that refer to it.</param>
+/// <param name="StatedSquareMetres">
+/// The stated area in square metres, to compare; <see langword="null"/> if it is missing, cannot be read or is 0.
+/// </param>
+/// <param name="BoundarySquareMetres">The area of its boundary in square metres, if it has one and the map was read.</param>
 public sealed record FieldRow(
     IsoPartfield Partfield,
     string Title,
@@ -76,7 +129,9 @@ public sealed record FieldRow(
     Named? Field,
     Named? Farm,
     Named? Customer,
-    IReadOnlyList<IsoTask> Tasks);
+    IReadOnlyList<IsoTask> Tasks,
+    double? StatedSquareMetres,
+    double? BoundarySquareMetres);
 
 /// <summary>The tasks and fields of a set, described for reading rather than as elements.</summary>
 public static class TaskOverview
@@ -140,7 +195,9 @@ public static class TaskOverview
             Name(partfield.Field),
             Name(partfield.Farm),
             Name(partfield.Customer),
-            [.. set.TaskData.Tasks.Where(t => ReferenceEquals(t.Partfield?.Target, partfield))]);
+            [.. set.TaskData.Tasks.Where(t => ReferenceEquals(t.Partfield?.Target, partfield))],
+            marks.Of(partfield, nameof(partfield.Area)) is null && partfield.Area > 0 ? partfield.Area : null,
+            map?.AreaOf(partfield));
     }
 
     /// <summary>The stated area of a partfield and the area of its boundary, as <see cref="FieldRow"/> gives them.</summary>
@@ -241,6 +298,7 @@ public static class TaskOverview
         }
 
         var planned = Planned(times, assumed);
+        var zones = Zones(task, names);
         return new TaskCard(
             task,
             ModelTree.Name(task),
@@ -252,19 +310,60 @@ public static class TaskOverview
             planned is null ? null : Format(planned.Start),
             planned is null ? null : Instant(planned.Start, assumed),
             Worked(times, assumed),
-            Rates(task, names),
+            [.. zones.Select(z => $"{z.Zone}: {z.Value}")],
             products,
             workers,
             devices,
             task.Grids.Count,
             task.TimeLogs.Count,
-            task.Times.Count - times.Count);
+            task.Times.Count - times.Count,
+            zones,
+            Progress(task.Status, planned, times, assumed));
+    }
+
+    // The status as a line of steps, each with the time the task reached it, if its times say so.
+    private static TaskProgress? Progress(IsoTaskStatus status, IsoTime? planned, List<IsoTime> times, TimeSpan assumed)
+    {
+        var periods = times.Where(t => t.Type == IsoTimeType.Effective).ToList();
+        var plannedAt = planned is null ? null : Format(planned.Start);
+        var started = periods.Count == 0 ? null : Format(periods.MinBy(t => Instant(t.Start, assumed))!.Start);
+        // The end, or for a paused task when it paused, only if every period states its stop, as for the worked period.
+        var ended = periods.Count > 0 && periods.All(p => p.Stop is not null)
+            ? Format(periods.Select(p => p.Stop!.Value).MaxBy(t => Instant(t, assumed)))
+            : null;
+        return status switch
+        {
+            IsoTaskStatus.Planned => new(
+                [new("Planned", StepState.Current, plannedAt), new("Running", StepState.Ahead, null), new("Completed", StepState.Ahead, null)], null),
+            IsoTaskStatus.Running => new(
+                [new("Planned", StepState.Done, plannedAt), new("Running", StepState.Current, started), new("Completed", StepState.Ahead, null)], null),
+            IsoTaskStatus.Paused => new(
+                [new("Planned", StepState.Done, plannedAt), new("Paused", StepState.Paused, ended), new("Completed", StepState.Ahead, null)], null),
+            IsoTaskStatus.Completed => new(
+                [new("Planned", StepState.Done, plannedAt), new("Running", StepState.Done, started), new("Completed", StepState.Current, ended)], null),
+            // Running only if it was worked on.
+            IsoTaskStatus.Canceled => new(
+                periods.Count > 0
+                    ? [new("Planned", StepState.Done, plannedAt), new("Running", StepState.Done, started), new("Canceled", StepState.Canceled, null)]
+                    : [new("Planned", StepState.Done, plannedAt), new("Canceled", StepState.Canceled, null)],
+                null),
+            IsoTaskStatus.Template => new([], "A template for creating new tasks"),
+            _ => null,
+        };
     }
 
     // Each value a treatment zone sets: the default zone first, then the others by code.
-    private static List<string> Rates(IsoTask task, IDdiDictionary? names)
+    private static List<ZoneRate> Zones(IsoTask task, IDdiDictionary? names)
     {
-        var lines = new List<string>();
+        // The largest value of each DDI, which the bars of that DDI are measured against.
+        var largest = new Dictionary<ushort, (long Most, int Count)>();
+        foreach (var variable in task.TreatmentZones.SelectMany(z => z.ProcessDataVariables))
+        {
+            var (most, count) = largest.GetValueOrDefault(variable.Ddi.Value);
+            largest[variable.Ddi.Value] = (Math.Max(most, variable.Value), count + 1);
+        }
+
+        var rates = new List<ZoneRate>();
         foreach (var zone in task.TreatmentZones.OrderBy(z => z.Code != task.DefaultTreatmentZoneCode).ThenBy(z => z.Code))
         {
             // What the task uses the zone for (TSK.H, TSK.I, TSK.J), if anything.
@@ -290,11 +389,16 @@ public static class TaskOverview
             foreach (var variable in zone.ProcessDataVariables)
             {
                 var product = Name(variable.Product) is { } p ? $"{p.Text}, " : "";
-                lines.Add($"{label}: {product}{ValueText.Quantity(variable, variable.Value, names)}");
+                var (most, count) = largest[variable.Ddi.Value];
+                rates.Add(new ZoneRate(
+                    zone.Code,
+                    label,
+                    $"{product}{ValueText.Quantity(variable, variable.Value, names)}",
+                    count < 2 ? null : variable.Value > 0 && most > 0 ? variable.Value / (double)most : 0));
             }
         }
 
-        return lines;
+        return rates;
     }
 
     // An allocation has no value presentation: its raw value, or scaled by the data dictionary.

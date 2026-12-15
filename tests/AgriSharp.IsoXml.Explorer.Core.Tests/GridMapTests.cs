@@ -39,6 +39,7 @@ public class GridMapTests
         Assert.Equal(132, map.Colours.Length);
         Assert.Equal("Row 1, column 1 from the south-west corner: Zone 2 Low rate, DDI 1 (hex 0001) = 15000", map.Describe(0, 0));
         Assert.Empty(map.Problems);
+        Assert.Equal(new Dictionary<byte, string> { [1] = "ramp-3", [2] = "ramp-1", [3] = "ramp-5" }, map.ZoneKeys);
     }
 
     [Fact]

@@ -53,6 +53,19 @@ public sealed record DeviceElementLine(
 /// </param>
 public sealed record DeviceTreeView(IReadOnlyList<DeviceElementLine> Lines, IReadOnlyList<DiagnosticEntry> BrokenLinks, int Unfollowed);
 
+/// <summary>A device element as a box of its device's structure, with the elements below it inside.</summary>
+/// <param name="Title">Its name, or a stand-in if it has none.</param>
+/// <param name="Type">Its type, e.g. a section.</param>
+/// <param name="Kind">Its type as text, e.g. "Section".</param>
+/// <param name="Children">The elements below it, in the device's order, as far as the picture shows them.</param>
+/// <param name="Hidden">How many elements directly below it the picture leaves out.</param>
+public sealed record DeviceBox(string Title, IsoDeviceElementType Type, string Kind, IReadOnlyList<DeviceBox> Children, int Hidden);
+
+/// <summary>The element structure of a device as boxes, as far as a small picture shows it.</summary>
+/// <param name="Roots">The top-level elements, usually the device element of type device.</param>
+/// <param name="Left">How many elements the picture leaves out, being too many or too deep.</param>
+public sealed record DeviceStructure(IReadOnlyList<DeviceBox> Roots, int Left);
+
 /// <summary>The devices of a set, described for reading rather than as elements.</summary>
 public static class DeviceOverview
 {
@@ -158,6 +171,42 @@ public static class DeviceOverview
             lines,
             [.. diagnostics.Where(d => BrokenLinks.Contains(d.Diagnostic.Descriptor) && Within(d.Diagnostic.Element, device))],
             tree.Diagnostics.Count);
+    }
+
+    /// <summary>
+    /// The element structure of a device, built by the library, as nested boxes: at most <paramref name="most"/>
+    /// elements, <paramref name="deepest"/> levels deep.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <param name="most">The most elements the boxes show.</param>
+    /// <param name="deepest">The most levels the boxes show.</param>
+    public static DeviceStructure Structure(IsoDevice device, int most = 120, int deepest = 6)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var tree = device.GetElementTree();
+        var shown = 0;
+        var roots = Boxes(tree.Roots, 0);
+        return new DeviceStructure(roots, tree.Elements.Count - shown);
+
+        // The cap on depth also bounds the recursion: a file's parent IDs may chain thousands of elements.
+        List<DeviceBox> Boxes(IReadOnlyList<DeviceElementNode> nodes, int depth)
+        {
+            var boxes = new List<DeviceBox>();
+            foreach (var node in nodes)
+            {
+                if (shown == most || depth == deepest)
+                {
+                    break;
+                }
+
+                shown++;
+                var children = Boxes(node.Children, depth + 1);
+                boxes.Add(new DeviceBox(
+                    ElementTitle(node.Element), node.Element.Type, ModelTree.EnumText(node.Element.Type), children, node.Children.Count - children.Count));
+            }
+
+            return boxes;
+        }
     }
 
     private static readonly HashSet<DiagnosticDescriptor> BrokenLinks =

@@ -1,4 +1,5 @@
 @using System.Globalization
+@using AgriSharp.IsoXml.Model
 @inherits PanelBase
 
 @* The details pane: the set when nothing is chosen, else the chosen element. Each opens with its kind and name, its
@@ -94,26 +95,79 @@
 
             @if (_task is { } task)
             {
+                @if (task.Progress is { } progress)
+                {
+                    <div class="details-visual">
+                        @if (progress.Steps.Count > 0)
+                        {
+                            @Steps(progress)
+                        }
+                        else if (progress.Note is { } note)
+                        {
+                            <p class="task-note">@note</p>
+                        }
+                    </div>
+                }
                 <dl class="details-facts">
-                    @Text("Status", task.Status)
-                    @Fact("Partfield", task.Field)
+                    @* An undefined status has no line: it is named as the file states it. *@
+                    @if (task.Progress is null)
+                    {
+                        @Text("Status", task.Status)
+                    }
+                    @if (task.Field is { } field && _outline is { } outline)
+                    {
+                        <div class="details-fact">
+                            <dt>Partfield</dt>
+                            <dd class="details-field">
+                                @Outline(outline)
+                                @if (field.Target is { } target)
+                                {
+                                    <button type="button" class="link-button" @onclick="() => SelectAsync(target)">@field.Text</button>
+                                }
+                                else
+                                {
+                                    @field.Text
+                                }
+                            </dd>
+                        </div>
+                    }
+                    else
+                    {
+                        @Fact("Partfield", task.Field)
+                    }
                     @Fact("Farm", task.Farm)
                     @Fact("Customer", task.Customer)
-                    @Text("Planned", task.Planned)
+                    @* The line shows when the task was planned, unless it has no steps. *@
+                    @if (task.Progress is not { Steps.Count: > 0 })
+                    {
+                        @Text("Planned", task.Planned)
+                    }
                     @Text("Worked", task.Worked)
                     @Text("Times left out", NotRead(task))
-                    @Lines("Setpoints", task.Rates, "zone values")
                     @Facts("Products", task.Products)
                     @Facts("Workers", task.Workers)
                     @Facts("Devices", task.Devices)
                     @Text("Data", Data(task))
                 </dl>
+                @if (task.Zones.Count > 0)
+                {
+                    @ZoneBars(task.Zones)
+                }
             }
             else if (_field is { } partfield)
             {
+                <div class="details-visual">
+                    @if (_outline is { } outline)
+                    {
+                        @Outline(outline)
+                    }
+                    @* Bars only when both areas are known; a stated area of 0 may mean not known. *@
+                    <dl class="area-bars">
+                        @AreaBar("Stated area", partfield.Area, partfield.StatedSquareMetres, partfield)
+                        @AreaBar("Boundary area", partfield.BoundaryArea ?? "No boundary", partfield.BoundarySquareMetres, partfield)
+                    </dl>
+                </div>
                 <dl class="details-facts">
-                    @Text("Stated area", partfield.Area)
-                    @Text("Boundary area", partfield.BoundaryArea ?? "No boundary")
                     @Fact("Part of field", partfield.Field)
                     @Fact("Farm", partfield.Farm)
                     @Fact("Customer", partfield.Customer)
@@ -153,6 +207,20 @@
                     @Text("Elements", device.Elements.ToString(CultureInfo.InvariantCulture))
                     @Facts("Used by", device.Tasks)
                 </dl>
+                @if (_structure is { Roots.Count: > 0 } structure)
+                {
+                    <h3 id="structure-heading">Structure</h3>
+                    <ul class="device-boxes" role="list" aria-labelledby="structure-heading">
+                        @foreach (var box in structure.Roots)
+                        {
+                            @Box(box)
+                        }
+                    </ul>
+                    @if (structure.Left > 0)
+                    {
+                        <p class="muted">@Counts.Of(structure.Left, "more element", "more elements"); Devices lists all.</p>
+                    }
+                }
                 <div class="button-row">
                     <button type="button" class="button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Devices)">
                         <Icon Name="devices" />
@@ -233,21 +301,127 @@
     private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
         @<div class="details-fact"><dt>@label</dt><dd>@value</dd></div>;
 
-    // A prescription may have many zones: the first lines, and how many more the Properties count.
+    // A prescription may have many zones: the setpoints show the first values, and how many more there are.
     private const int MaximumLines = 5;
 
-    private static RenderFragment Lines(string label, IReadOnlyList<string> values, string more) => values.Count == 0 ? _ => { } :
-        @<div class="details-fact">
+    // The status line: each step with how far the task got and when, if its times say so.
+    private static RenderFragment Steps(TaskProgress progress) =>
+        @<ol class="task-steps" aria-label="Status">
+            @foreach (var step in progress.Steps)
+            {
+                var now = step.State is StepState.Current or StepState.Paused or StepState.Canceled;
+                <li class="task-step step-@step.State.ToString().ToLowerInvariant()" aria-current="@(now ? "step" : null)">
+                    <span class="step-mark">
+                        @switch (step.State)
+                        {
+                            case StepState.Done:
+                                <Icon Name="check" />
+                                break;
+                            case StepState.Paused:
+                                <Icon Name="pause" />
+                                break;
+                            case StepState.Canceled:
+                                <Icon Name="close" />
+                                break;
+                        }
+                    </span>
+                    <span class="step-label">
+                        @step.Label
+                        @if (step.State == StepState.Done)
+                        {
+                            <span class="visually-hidden">, done</span>
+                        }
+                        else if (step.State == StepState.Ahead)
+                        {
+                            <span class="visually-hidden">, not reached</span>
+                        }
+                    </span>
+                    @if (step.When is { } when)
+                    {
+                        <span class="step-when">@when</span>
+                    }
+                </li>
+            }
+        </ol>;
+
+    // A partfield's boundary, north up. The text next to it names the partfield.
+    private static RenderFragment Outline(FieldOutline outline) =>
+        @<svg class="field-outline" viewBox="@ViewBox(outline)" aria-hidden="true" focusable="false">
+            <path d="@outline.Path" fill-rule="evenodd" vector-effect="non-scaling-stroke" />
+        </svg>;
+
+    private static string ViewBox(FieldOutline outline) =>
+        string.Create(CultureInfo.InvariantCulture, $"-2 -2 {outline.Width + 4:0.#} {outline.Height + 4:0.#}");
+
+    // An area with a bar against the larger of the two, if it is known.
+    private static RenderFragment AreaBar(string label, string text, double? squareMetres, FieldRow row) =>
+        @<div class="area-bar">
             <dt>@label</dt>
-            @foreach (var value in values.Take(MaximumLines))
-            {
-                <dd>@value</dd>
-            }
-            @if (values.Count > MaximumLines)
-            {
-                <dd class="muted">@Counts.Of(values.Count - MaximumLines, $"more {more[..^1]}", $"more {more}")</dd>
-            }
+            <dd>
+                @if (squareMetres is { } area && row is { StatedSquareMetres: { } stated, BoundarySquareMetres: { } boundary })
+                {
+                    var most = Math.Max(stated, boundary);
+                    <span class="bar" aria-hidden="true"><span style="@Width(area / most)"></span></span>
+                }
+                <span>@text</span>
+            </dd>
         </div>;
+
+    private static string Width(double share) =>
+        string.Create(CultureInfo.InvariantCulture, $"width: {Math.Clamp(share, 0, 1) * 100:0.#}%");
+
+    // The zones' values as bars by rate, in the colours of the task's grid on the map once its cells are read.
+    private RenderFragment ZoneBars(IReadOnlyList<ZoneRate> zones) =>
+        @<section class="zone-rates" aria-labelledby="setpoints-heading">
+            <h3 id="setpoints-heading">Setpoints</h3>
+            @if (_zoneKeys.Count > 0)
+            {
+                <p class="hint">In the colours of the task's grid on the map; grey for a zone the grid does not use.</p>
+            }
+            <ul class="zone-bars @(_zoneKeys.Count > 0 ? "zone-bars-keyed" : null)" role="list">
+                @foreach (var zone in zones.Take(MaximumLines))
+                {
+                    <li data-grid="@_zoneKeys.GetValueOrDefault(zone.Code)">
+                        <span class="zone-name">
+                            @if (_zoneKeys.Count > 0)
+                            {
+                                <span class="zone-swatch" aria-hidden="true"></span>
+                            }
+                            @zone.Zone
+                        </span>
+                        @* A value without another of its DDI has nothing to be compared with. *@
+                        @if (zone.Share is { } share)
+                        {
+                            <span class="bar" aria-hidden="true"><span style="@Width(share)"></span></span>
+                        }
+                        <span class="zone-value">@zone.Value</span>
+                    </li>
+                }
+            </ul>
+            @if (zones.Count > MaximumLines)
+            {
+                <p class="muted">@Counts.Of(zones.Count - MaximumLines, "more zone value", "more zone values")</p>
+            }
+        </section>;
+
+    // A device element with the elements below it inside; a boom's sections side by side.
+    private static RenderFragment Box(DeviceBox box) =>
+        @<li class="device-box device-box-@box.Type.ToString().ToLowerInvariant()">
+            <span class="device-box-title">@box.Title <span class="device-box-type">@box.Kind</span></span>
+            @if (box.Children.Count > 0)
+            {
+                <ul class="device-boxes @(box.Children.All(c => c.Type == IsoDeviceElementType.Section) ? "device-boxes-row" : null)" role="list">
+                    @foreach (var child in box.Children)
+                    {
+                        @Box(child)
+                    }
+                </ul>
+            }
+            @if (box.Hidden > 0)
+            {
+                <span class="device-box-more">@Counts.Of(box.Hidden, "more element", "more elements") below</span>
+            }
+        </li>;
 }
 
 @code {

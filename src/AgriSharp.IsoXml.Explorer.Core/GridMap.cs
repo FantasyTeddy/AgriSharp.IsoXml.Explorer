@@ -134,6 +134,12 @@ public sealed class GridMap
     /// <summary>What reading the cells reported, e.g. cells that name a zone the task lacks. The cells are drawn.</summary>
     public IReadOnlyList<string> Problems { get; }
 
+    /// <summary>
+    /// For a type 1 grid, the colour (see <see cref="GridKey.Key"/>) of each zone of the task its cells name, by the
+    /// zone's code; empty for a type 2 grid.
+    /// </summary>
+    public IReadOnlyDictionary<byte, string> ZoneKeys { get; private init; } = new Dictionary<byte, string>();
+
     /// <summary>Reads the cells of a grid.</summary>
     /// <exception cref="IsoXmlFormatException">The layout is incomplete, or the file is missing or too short.</exception>
     /// <exception cref="NotSupportedException">
@@ -298,7 +304,10 @@ public sealed class GridMap
             }
         }
 
-        return new GridMap(cells, bounds, LegendOf(caption, keys, labels, allByDictionary), colours, problems);
+        return new GridMap(cells, bounds, LegendOf(caption, keys, labels, allByDictionary), colours, problems)
+        {
+            ZoneKeys = found.ToDictionary(z => z.Code, z => keys[colourOf[z.Code]]),
+        };
     }
 
     // The legend for a dictionary; whether the dictionary scales every value is found once, for the caption and labels.

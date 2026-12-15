@@ -51,6 +51,14 @@ public sealed partial class ModelView : IAsyncDisposable
     private DeviceCard? _device;
     private IReadOnlyList<DiagnosticEntry> _problems = [];
 
+    // The pictures: the outline of the partfield or the task's partfield, a device's structure, and the colours of the
+    // task's zones on its grid, once the grid's cells are read.
+    private FieldOutline? _outline;
+    private DeviceStructure? _structure;
+    private IReadOnlyDictionary<byte, string> _zoneKeys = NoKeys;
+    private IsoTask? _colourPending;
+    private static readonly IReadOnlyDictionary<byte, string> NoKeys = new Dictionary<byte, string>();
+
     // The elements that refer to this one and are not listed among its facts already, e.g. a partfield's tasks.
     private IReadOnlyList<IsoElement> _referrers = [];
     private int _referrerLimit = TasksShown;
@@ -61,6 +69,9 @@ public sealed partial class ModelView : IAsyncDisposable
 
     // The first problems of an element; the rest on request, so that the facts stay in view.
     private const int ProblemsShown = 5;
+
+    // The most cells of a grid read to colour the task's zones as the map does.
+    private const long MostColouredCells = 1_000_000;
 
     // The tasks a partfield's details list, and the first referrers or devices' tasks: a large set may have thousands.
     private const int TasksShown = 50;
@@ -177,6 +188,23 @@ public sealed partial class ModelView : IAsyncDisposable
         base.OnParametersSet();
     }
 
+    // The colours of a task's zones on its grid: the cells are read once, as for the map, and kept.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_colourPending is not { Grids: [var grid, ..] } task)
+        {
+            return;
+        }
+
+        _colourPending = null;
+        var read = await Set.ReadGridAsync(grid);
+        // Another element may have been chosen meanwhile.
+        if (ReferenceEquals(_shownTarget?.Element, task) && read.Map is { } map)
+        {
+            _zoneKeys = map.ZoneKeys;
+        }
+    }
+
     protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Target, Names];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -239,6 +267,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldTasks, _device, _problems, _referrers) = (null, null, [], null, [], []);
+        (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
             _details = null;
@@ -257,13 +286,24 @@ public sealed partial class ModelView : IAsyncDisposable
         {
             case IsoTask task:
                 _task = TaskOverview.Task(Set.Set, task, diagnostics, Names);
+                _outline = task.Partfield?.Target is { } taskField ? Set.Fields.OutlineOf(taskField) : null;
+                // A type 2 grid holds values, not zones. A large grid is read only for the map: reading takes time, and
+                // stepping through many tasks would keep each grid's cells.
+                if (task.Grids is [{ Type: IsoGridType.Type1 } grid, ..] && _task.Zones.Count > 0
+                    && (long)grid.MaximumRow * grid.MaximumColumn <= MostColouredCells)
+                {
+                    _colourPending = task;
+                }
+
                 break;
             case IsoPartfield partfield:
                 _field = TaskOverview.Field(Set.Set, partfield, diagnostics, Set.Fields);
                 _fieldTasks = TaskOverview.Cards(Set.Set, _field.Tasks.Take(TasksShown), diagnostics, Names);
+                _outline = Set.Fields.OutlineOf(partfield);
                 break;
             case IsoDevice device:
                 _device = DeviceOverview.Device(Set.Set, device, diagnostics);
+                _structure = DeviceOverview.Structure(device);
                 break;
         }
 
