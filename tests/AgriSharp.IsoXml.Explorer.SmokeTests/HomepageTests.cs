@@ -85,6 +85,10 @@ public sealed class HomepageTests(PublishedSite site) : IClassFixture<PublishedS
         await Expect(_page.Locator("html")).ToHaveAttributeAsync("data-theme", "dark");
         // Closed, the menu is out of the accessibility tree; its item is checked all the same.
         await Expect(_page.Locator("[data-theme-choice=dark]")).ToHaveAttributeAsync("aria-checked", "true");
+        // The screenshot of the workspace follows: the dark one shows, the light one is hidden.
+        var screenshot = _page.GetByRole(AriaRole.Img, new() { Name = "The workspace with the example open" });
+        await Expect(screenshot).ToHaveCountAsync(1);
+        await Expect(screenshot).ToHaveAttributeAsync("src", "img/workspace-dark.webp");
 
         _appMayLoad.SetResult();
         await _page.ReloadAsync();

@@ -30,11 +30,19 @@ Each part is updated by hand; where a script in `tools` copies a release, its se
 ## Lucide
 
 - Version 1.91.0 of the npm package `lucide-static` (https://lucide.dev).
-- Files: the paths of the icons the app uses, copied into `Components/Icon.razor`; the app's mark (`icon.svg`,
+- Files: the paths of the icons the app uses, copied into `Components/Icon.razor` and, for the homepage, into
+  `index.html`; the app's mark (`icon.svg`,
   `icon-192.png` and the mark in `Icon.razor`) uses the path of the sprout icon.
 - Licence: ISC, with some icons under the MIT licence of Feather; see `lib/lucide/LICENSE`, which is served with the
   app.
 - Update: by hand, icon by icon, from https://lucide.dev or the package's `icons` folder.
+
+## Octicons
+
+- Version 19.43.0 of the npm package `@primer/octicons` (https://primer.style/octicons), by GitHub.
+- Files: the path of the `mark-github` icon, copied into `index.html` for the homepage's link to the source code.
+- Licence: MIT, see `lib/octicons/LICENSE`, which is served with the app.
+- Update: by hand, from the package's `build/svg` folder.
 
 ## Map data
 

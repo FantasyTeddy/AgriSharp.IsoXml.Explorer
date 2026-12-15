@@ -113,38 +113,48 @@
 
         <main class="home-main">
             <section class="hero">
-                <h1>Look inside ISOXML task data, in your browser</h1>
-                <p class="hero-lead">
-                    See fields, grids and tracks on a map, find what is wrong with a file, and convert it between
-                    versions 3 and 4, without uploading anything.
-                </p>
-                <ul class="hero-facts" aria-label="At a glance">
-                    <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield-check" /></svg>Nothing uploaded</li>
-                    <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file" /></svg>ISOXML versions 3 and 4</li>
-                    <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code" /></svg>Open source</li>
-                </ul>
-                <div class="hero-actions">
-                    <span class="split-button">
-                        <button type="button" class="button button-primary" data-example="plain">Try an example</button>
-                        <button type="button" class="button button-primary split-more" popovertarget="example-menu"
-                                aria-haspopup="menu" aria-label="More examples" title="More examples">
-                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-expanded" /></svg>
-                        </button>
-                    </span>
-                    <div id="example-menu" class="home-menu" popover="auto" role="menu" aria-label="Examples">
-                        <button type="button" role="menuitem" tabindex="-1" data-example="plain"
-                                aria-labelledby="example-plain" aria-describedby="example-plain-hint">
-                            <strong id="example-plain">Example</strong>
-                            <small id="example-plain-hint">Three partfields, four tasks, two grids and a TimeLog</small>
-                        </button>
-                        <button type="button" role="menuitem" tabindex="-1" data-example="problems"
-                                aria-labelledby="example-problems" aria-describedby="example-problems-hint">
-                            <strong id="example-problems">Example with problems</strong>
-                            <small id="example-problems-hint">The same set with problems as they occur in real files</small>
-                        </button>
+                <div class="hero-text">
+                    <h1>Look inside ISOXML task data, in your browser</h1>
+                    <p class="hero-lead">
+                        See fields, grids and tracks on a map, find what is wrong with a file, and convert it between
+                        versions 3 and 4, without uploading anything.
+                    </p>
+                    <ul class="hero-facts" aria-label="At a glance">
+                        <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield-check" /></svg>Nothing uploaded</li>
+                        <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file" /></svg>ISOXML versions 3 and 4</li>
+                        <li><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code" /></svg>Open source</li>
+                    </ul>
+                    <div class="hero-actions">
+                        <span class="split-button">
+                            <button type="button" class="button button-primary" data-example="plain">Try an example</button>
+                            <button type="button" class="button button-primary split-more" popovertarget="example-menu"
+                                    aria-haspopup="menu" aria-label="More examples" title="More examples">
+                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-expanded" /></svg>
+                            </button>
+                        </span>
+                        <div id="example-menu" class="home-menu" popover="auto" role="menu" aria-label="Examples">
+                            <button type="button" role="menuitem" tabindex="-1" data-example="plain"
+                                    aria-labelledby="example-plain" aria-describedby="example-plain-hint">
+                                <strong id="example-plain">Example</strong>
+                                <small id="example-plain-hint">Three partfields, four tasks, two grids and a TimeLog</small>
+                            </button>
+                            <button type="button" role="menuitem" tabindex="-1" data-example="problems"
+                                    aria-labelledby="example-problems" aria-describedby="example-problems-hint">
+                                <strong id="example-problems">Example with problems</strong>
+                                <small id="example-problems-hint">The same set with problems as they occur in real files</small>
+                            </button>
+                        </div>
+                        <p class="hero-note">Both are made up and built in this tab.</p>
                     </div>
-                    <p class="hero-note">Both are made up and built in this tab.</p>
                 </div>
+                <!-- Taken by tools/take-screenshots.cs; the one for the colour scheme in use shows. -->
+                <figure class="hero-shot">
+                    <img class="shot-light" src="img/workspace-light.webp" width="1280" height="800" loading="lazy"
+                         alt="The workspace with the example open: the list of partfields and tasks, the map with the grid and the track of a task, and the task's details." />
+                    <img class="shot-dark" src="img/workspace-dark.webp" width="1280" height="800" loading="lazy"
+                         alt="The workspace with the example open: the list of partfields and tasks, the map with the grid and the track of a task, and the task's details." />
+                    <figcaption>The example open in the workspace.</figcaption>
+                </figure>
             </section>
 
             <section class="opener" aria-labelledby="open-heading">

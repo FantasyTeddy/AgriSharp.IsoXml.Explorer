@@ -137,9 +137,63 @@ body:has(#app .workspace, #app .not-found) .home {
 }
 
 .hero {
-    max-width: 52rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: var(--space-7);
+    align-items: center;
+    max-width: 77.5rem;
     margin: 0 auto;
     padding: var(--space-7) var(--space-5) var(--space-6);
+}
+
+/* The screenshot, the light or the dark one as the page's colour scheme. */
+.hero-shot {
+    margin: 0;
+}
+
+.hero-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    box-shadow: 0 1.25rem 3rem light-dark(rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.6));
+}
+
+.hero-shot .shot-dark {
+    display: none;
+}
+
+:root[data-theme="dark"] .hero-shot .shot-light {
+    display: none;
+}
+
+:root[data-theme="dark"] .hero-shot .shot-dark {
+    display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .hero-shot .shot-light {
+        display: none;
+    }
+
+    :root:not([data-theme="light"]) .hero-shot .shot-dark {
+        display: block;
+    }
+}
+
+.hero-shot figcaption {
+    margin-top: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    text-align: center;
+}
+
+@media (max-width: 62.5rem) {
+    .hero {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 52rem;
+    }
 }
 
 .hero h1 {
