@@ -107,5 +107,51 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
         Assert.Empty(_errors);
     }
 
+    [Fact]
+    public async Task Fits_every_view_in_a_phone_wide_window_with_a_menu_of_the_views()
+    {
+        await _page.SetViewportSizeAsync(390, 800);
+        var menuButton = _page.GetByRole(AriaRole.Button, new() { Name = "View: Map" });
+        var menu = _page.GetByRole(AriaRole.Menu, new() { Name = "Views" });
+        await Expect(_page.GetByRole(AriaRole.Tablist)).ToBeHiddenAsync();
+        // Of the status bar, only the problems.
+        await Expect(_page.Locator(".statusbar").GetByRole(AriaRole.Button)).ToBeVisibleAsync();
+        await Expect(_page.Locator(".statusbar").GetByText("Your data stays in this browser")).ToBeHiddenAsync();
+
+        // Opened, the menu is at the view shown; the arrow keys move in it, Enter shows a view and closes it.
+        await menuButton.ClickAsync();
+        await Expect(menu.GetByRole(AriaRole.Menuitemradio, new() { Name = "Map" })).ToBeFocusedAsync();
+        await Expect(menu.GetByRole(AriaRole.Menuitemradio, new() { Name = "Map" })).ToHaveAttributeAsync("aria-checked", "true");
+        await _page.Keyboard.PressAsync("ArrowDown");
+        await Expect(menu.GetByRole(AriaRole.Menuitemradio, new() { Name = "Tasks" })).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Enter");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(_page.GetByRole(AriaRole.Tabpanel, new() { Name = "Tasks" })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "View: Tasks" })).ToBeFocusedAsync();
+
+        // Escape closes it where it was; a view's key moves the focus to its button.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "View: Tasks" }).ClickAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(_page.GetByRole(AriaRole.Tabpanel, new() { Name = "Tasks" })).ToBeVisibleAsync();
+        await _page.Keyboard.PressAsync("3");
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "View: Devices" })).ToBeFocusedAsync();
+
+        // No view makes the page scroll sideways; a wide table scrolls in its own box.
+        foreach (var view in new[] { "Map", "Tasks", "Devices", "Problems", "Files", "Changes" })
+        {
+            await _page.Locator("#view-menu-button").ClickAsync();
+            await menu.GetByRole(AriaRole.Menuitemradio, new() { Name = view }).ClickAsync();
+            await Expect(_page.GetByRole(AriaRole.Tabpanel, new() { Name = view })).ToBeVisibleAsync();
+            await Assertions.Expect(_page.Locator("html")).ToHaveJSPropertyAsync("scrollWidth", 390);
+        }
+
+        // Even at 320 px, where the menu's name is shortened.
+        await _page.SetViewportSizeAsync(320, 800);
+        await Assertions.Expect(_page.Locator("html")).ToHaveJSPropertyAsync("scrollWidth", 320);
+
+        Assert.Empty(_errors);
+    }
+
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 }

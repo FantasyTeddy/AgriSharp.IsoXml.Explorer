@@ -17,15 +17,40 @@
                 <Icon Name="navigator" />
             </button>
             <span class="brand"><Icon Name="logo" /><span class="narrow-hidden">ISOXML Explorer</span></span>
+            @* Below 600 px the tabs give way to a menu of the views: the arrow keys move in it, Enter or a click shows one. *@
+            <div class="view-menu">
+                <button type="button" id="view-menu-button" class="view-menu-button" popovertarget="view-menu" aria-haspopup="menu">
+                    <Icon Name="@PageAddress.Name(shownView)" />
+                    <span><span class="view-menu-prefix">View: </span>@Label(shownView)</span>
+                    @if (Badge(current, shownView) is { } shownBadge)
+                    {
+                        <span class="badge @shownBadge.Class">@shownBadge.Text</span>
+                    }
+                    <Icon Name="expanded" />
+                </button>
+                <div id="view-menu" class="view-menu-list" popover="auto" role="menu" aria-label="Views">
+                    @foreach (var view in Views)
+                    {
+                        <button type="button" role="menuitemradio" class="view-menu-item" tabindex="-1"
+                                aria-checked="@(view == shownView ? "true" : "false")" @onclick="() => ChooseView(view)">
+                            <Icon Name="@PageAddress.Name(view)" />
+                            <span>@Label(view)</span>
+                            @if (Badge(current, view) is { } badge)
+                            {
+                                <span class="badge @badge.Class">@badge.Text</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
             @* Tabs after the ARIA pattern: one tab stop, the arrow keys move between them and show the view at once. *@
             <div class="view-tabs" role="tablist" aria-label="Views" @onkeydown="OnTabKey">
                 @foreach (var view in Views)
                 {
-                    var index = (int)view;
                     var name = PageAddress.Name(view);
                     <button type="button" role="tab" id="tab-@name" class="view-tab" aria-controls="view-@name"
                             aria-selected="@(view == shownView ? "true" : "false")" tabindex="@(view == shownView ? 0 : -1)" title="@(_narrow ? Label(view) : null)"
-                            @onclick="() => ChooseView(view)" @ref="_tabs[index]">
+                            @onclick="() => ChooseView(view)">
                         <Icon Name="@name" />
                         <span class="narrow-hidden">@Label(view)</span>
                         @if (Badge(current, view) is { } badge)
@@ -175,10 +200,11 @@
                 <Icon Name="@StatusIcon(current)" />
                 @Report(current)<span class="visually-hidden"> (show the problems)</span>
             </button>
-            <span>ISOXML @current.Summary.Version</span>
-            <span>@Counts.Of(current.Summary.Files.Count, "file", "files")</span>
-            <span>@(DdiNames.Dictionary is null ? "DDIs by number" : $"DDI names from {DdiNames.FileName}")</span>
-            <span class="status-privacy">Your data stays in this browser</span>
+            @* Below 600 px only the problems: the rest is in the set's details. *@
+            <span class="status-more">ISOXML @current.Summary.Version</span>
+            <span class="status-more">@Counts.Of(current.Summary.Files.Count, "file", "files")</span>
+            <span class="status-more">@(DdiNames.Dictionary is null ? "DDIs by number" : $"DDI names from {DdiNames.FileName}")</span>
+            <span class="status-more status-privacy">Your data stays in this browser</span>
         </footer>
     </div>
     <SettingsDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_settings" />

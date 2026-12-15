@@ -14,7 +14,6 @@ public sealed partial class Home : IAsyncDisposable
 
     private Navigator? _navigator;
     private ConvertDialog? _convert;
-    private readonly ElementReference[] _tabs = new ElementReference[Views.Length];
     private ModelView? _model;
     private MapView? _mapView;
     private SettingsDialog? _settings;
@@ -31,7 +30,7 @@ public sealed partial class Home : IAsyncDisposable
     private WorkspaceView? _view;
 
     // What to focus once the view chosen is shown: a tab, after the arrow keys, or a heading in the view.
-    private ElementReference? _focusTab;
+    private string? _focusTab;
     private string? _focusHeading;
     private bool _focusMap;
 
@@ -157,7 +156,7 @@ public sealed partial class Home : IAsyncDisposable
         else if (_focusTab is { } tab)
         {
             _focusTab = null;
-            await tab.FocusAsync();
+            await FocusShownAsync(tab, "view-menu-button");
         }
         else if (_focusHeading is { } heading)
         {
@@ -302,7 +301,7 @@ public sealed partial class Home : IAsyncDisposable
         else if (key.Length == 1 && key[0] - '1' is var index && index >= 0 && index < Views.Length)
         {
             ChooseView(Views[index]);
-            _focusTab = _tabs[index];
+            _focusTab = TabId(Views[index]);
         }
         else
         {
@@ -365,7 +364,7 @@ public sealed partial class Home : IAsyncDisposable
         if (next is { } chosen)
         {
             ChooseView(Views[chosen]);
-            _focusTab = _tabs[chosen];
+            _focusTab = TabId(Views[chosen]);
         }
     }
 
@@ -589,6 +588,22 @@ public sealed partial class Home : IAsyncDisposable
         ChooseView(view);
         _focusHeading = headingId;
         StateHasChanged();
+    }
+
+    private static string TabId(WorkspaceView view) => $"tab-{PageAddress.Name(view)}";
+
+    // The first of the elements that is shown, e.g. a view's tab, or the View menu's button where the tabs are hidden.
+    private async Task FocusShownAsync(params string[] ids)
+    {
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            await _page.InvokeVoidAsync("focusShown", (object)ids);
+        }
+        catch (JSException)
+        {
+            // Without the script the focus stays where it is; the view is shown all the same.
+        }
     }
 
     private async Task FocusAsync(string id)

@@ -565,7 +565,10 @@ code {
 
 /* --- Tables --- */
 
+/* Wide tables scroll inside their box, never the page: what is placed absolutely in them, e.g. text for screen
+   readers, stays in the box too. */
 .table-wrap {
+    position: relative;
     overflow-x: auto;
 }
 

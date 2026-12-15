@@ -5,6 +5,12 @@ export function focus(id, fallback) {
     (document.getElementById(id) ?? (fallback ? document.getElementById(fallback) : null))?.focus();
 }
 
+// Moves the focus to the first of the elements with the IDs that is shown, e.g. a view's tab, or the View menu's
+// button in a window too narrow for the tabs.
+export function focusShown(ids) {
+    ids.map(id => document.getElementById(id)).find(element => element && element.getClientRects().length > 0)?.focus();
+}
+
 // Keeps the browser from acting on keys an element handles itself, e.g. the arrow keys of a tree, which would also
 // scroll the page. Blazor can only prevent the default of every key or of none.
 export function keepKeys(element, keys) {
@@ -202,19 +208,21 @@ export function ask(question) {
     return confirm(question);
 }
 
-// Help popovers (HelpButton) open under their button, moved left near the window's edge, or above it where there is
-// no room below; one higher than the window is scrolled within itself. They sit in the top layer, so they do not scroll
-// with the pane: scrolling elsewhere, resizing the window or moving the focus elsewhere closes them. They stay invisible
-// until placed; without this script the browser shows them in the middle of the window.
+// Help popovers (HelpButton) and the View menu open under their button, moved left near the window's edge, or above
+// it where there is no room below; one higher than the window is scrolled within itself. They sit in the top layer, so
+// they do not scroll with the pane: scrolling elsewhere, resizing the window or moving the focus elsewhere closes them.
+// They stay invisible until placed; without this script the browser shows them in the middle of the window.
+const placed = ".help-popover, .view-menu-list";
+
 document.addEventListener("beforetoggle", event => {
-    if (event.target instanceof HTMLElement && event.target.classList.contains("help-popover") && event.newState === "open") {
+    if (event.target instanceof HTMLElement && event.target.matches(placed) && event.newState === "open") {
         event.target.style.visibility = "hidden";
     }
 }, true);
 
 document.addEventListener("toggle", event => {
     const popover = event.target;
-    if (!(popover instanceof HTMLElement) || !popover.classList.contains("help-popover") || event.newState !== "open") {
+    if (!(popover instanceof HTMLElement) || !popover.matches(placed) || event.newState !== "open") {
         return;
     }
 
@@ -235,11 +243,43 @@ document.addEventListener("toggle", event => {
     popover.style.left = `${left}px`;
     popover.style.top = `${Math.max(edge, Math.min(top, innerHeight - height - edge))}px`;
     popover.style.visibility = "visible";
+
+    // A menu opens at its chosen item.
+    (popover.querySelector('[aria-checked="true"]') ?? popover.querySelector('[role^="menuitem"]'))?.focus();
 }, true);
 
-// Closes the open help popovers, except one the event happens in or, when the focus moves, at its own button.
+// A menu's keys: up and down move between its items, Home and End to the first and last; Enter and Space choose, as
+// on any button, and the choice closes the menu. Escape closes it too (the popover API), and the focus goes back to
+// its button.
+document.addEventListener("keydown", event => {
+    const item = event.target instanceof Element ? event.target.closest('[role^="menuitem"]') : null;
+    const menu = item?.closest('[role="menu"]');
+    if (!menu || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+    }
+
+    const items = [...menu.querySelectorAll('[role^="menuitem"]')];
+    const index = items.indexOf(item);
+    const next = { ArrowDown: (index + 1) % items.length, ArrowUp: (index + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[event.key];
+    if (next !== undefined) {
+        event.preventDefault();
+        items[next].focus();
+    }
+});
+
+// After a choice the focus goes back to the menu's button, whatever had it before the menu opened.
+document.addEventListener("click", event => {
+    const item = event.target instanceof Element ? event.target.closest('[role^="menuitem"]') : null;
+    const menu = item?.closest("[popover]");
+    if (menu) {
+        menu.hidePopover();
+        document.querySelector(`[popovertarget="${menu.id}"]`)?.focus();
+    }
+});
+
+// Closes the open help popovers and menu, except one the event happens in or, when the focus moves, at its own button.
 function closeHelp(event) {
-    for (const popover of document.querySelectorAll(".help-popover:popover-open")) {
+    for (const popover of document.querySelectorAll(".help-popover:popover-open, .view-menu-list:popover-open")) {
         const target = event.target instanceof Node ? event.target : null;
         const own = target && (popover.contains(target) || (event.type === "focusin" && target === popover.previousElementSibling));
         if (!own) {

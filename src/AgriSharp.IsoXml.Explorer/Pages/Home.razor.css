@@ -81,6 +81,122 @@
     overflow-x: auto;
 }
 
+/* The View menu, in place of the tabs below 600 px; its name is shortened where even that is too wide. */
+.view-menu {
+    display: none;
+    min-width: 0;
+    margin-right: auto;
+}
+
+.view-menu-button > span:not(.badge) {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.view-menu-button {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 550;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.view-menu-button:hover {
+    background: var(--surface-sunken);
+}
+
+.view-menu-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.view-menu-list {
+    min-width: 12rem;
+    margin: auto;
+    padding: var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.view-menu-list:popover-open {
+    display: grid;
+}
+
+.view-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.view-menu-item:hover,
+.view-menu-item:focus-visible {
+    background: var(--surface-sunken);
+}
+
+.view-menu-item:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.view-menu-item[aria-checked="true"] {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.view-menu-item .badge {
+    margin-left: auto;
+}
+
+/* In the narrowest windows the view's name is shown without "View:", which is still read out, and without the logo. */
+@media (max-width: 23rem) {
+    .brand {
+        display: none;
+    }
+
+    .view-menu-button {
+        gap: var(--space-1);
+        padding: 0 var(--space-2);
+    }
+
+    .view-menu-prefix {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+@media (forced-colors: active) {
+    .view-menu-item[aria-checked="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
 .view-tab {
     display: inline-flex;
     align-items: center;
@@ -313,6 +429,30 @@
 
     .workspace[data-drawer="details"] .pane-right {
         display: flex;
+    }
+}
+
+/* Below 600 px: the View menu in place of the tabs, and of the status bar only the problems. */
+@media (max-width: 37.5rem) {
+    .topbar {
+        gap: var(--space-2);
+        padding-left: var(--space-2);
+    }
+
+    .topbar-actions {
+        flex: none;
+    }
+
+    .view-tabs {
+        display: none;
+    }
+
+    .view-menu {
+        display: block;
+    }
+
+    .status-more {
+        display: none;
     }
 }
 

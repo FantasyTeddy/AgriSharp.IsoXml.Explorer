@@ -68,7 +68,9 @@ addEventListener('keydown', event => {
 
     // Escape leaves the map, whose arrow keys move it, for the view tabs. Not a single-key shortcut: always on.
     if (event.key === 'Escape' && event.target instanceof Element && event.target.matches('.maplibregl-canvas')) {
-        const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+        // Or for the View menu's button, where the window is too narrow for the tabs.
+        const tab = [document.querySelector('[role="tab"][aria-selected="true"]'), document.getElementById('view-menu-button')]
+            .find(element => element && element.getClientRects().length > 0);
         if (tab) {
             event.preventDefault();
             tab.focus();
@@ -83,7 +85,8 @@ addEventListener('keydown', event => {
         ? 'm'
         : typed;
     if (page === null || event.ctrlKey || event.altKey || event.metaKey || !keys.has(pressed) || !isOn()
-        || typing(event.target, pressed) || document.querySelector('dialog[open]')) {
+        || typing(event.target, pressed) || document.querySelector('dialog[open]')
+        || (event.target instanceof Element && event.target.closest('[role="menu"]'))) {
         return;
     }
 
