@@ -2,8 +2,9 @@
    bottom left, scale and attribution at the bottom right. */
 .map-frame {
     position: relative;
+    flex: 1;
+    min-height: 16rem;
     container-type: size;
-    height: min(36rem, 72vh);
     margin-top: var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -12,19 +13,11 @@
 }
 
 /* In the map view, the map takes the height the TimeLog's dock leaves; its least height is also the dock's limit. */
-@media (width > 62.5rem) {
-    .map-panel:has(.map-frame) {
-        display: flex;
-        flex: 1 1 auto;
-        flex-direction: column;
-        min-height: 20rem;
-    }
-
-    .map-frame {
-        flex: 1;
-        height: auto;
-        min-height: 16rem;
-    }
+.map-panel:has(.map-frame) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 20rem;
 }
 
 .map-frame:fullscreen {

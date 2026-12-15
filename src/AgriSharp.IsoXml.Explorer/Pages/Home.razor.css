@@ -173,12 +173,10 @@
 }
 
 /* The map fills the view's height, above the TimeLog's dock. */
-@media (width > 62.5rem) {
-    .view-map:not([hidden]) {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-    }
+.view-map:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
 }
 
 .set-changes {
@@ -226,7 +224,7 @@
     position: fixed;
     bottom: 2.5rem;
     left: 50%;
-    z-index: 20;
+    z-index: 40;
     max-width: min(36rem, calc(100vw - 2rem));
     transform: translateX(-50%);
 }
@@ -246,23 +244,98 @@
     box-shadow: var(--shadow);
 }
 
-/* Narrow windows, until they get drawers: the panes one below the other, and the page scrolls. */
+/* Narrow windows: the view fills the width, and the navigator and the details are drawers over it, modal, opened from
+   the top bar. One is shown at a time; the workspace says which. */
+.drawer-head {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.pane-left .drawer-head {
+    margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) var(--space-2) 0;
+}
+
+.pane-right .drawer-head {
+    flex: none;
+    padding: var(--space-2) var(--space-2) 0;
+}
+
+.drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background: rgb(0 0 0 / 0.4);
+}
+
+@media (width > 62.5rem) {
+    .narrow-only {
+        display: none;
+    }
+}
+
 @media (max-width: 62.5rem) {
+    /* Read out, and shown as the tabs' tooltips. */
+    .narrow-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
     .workspace-panes {
-        display: block;
-    }
-
-    .pane {
-        overflow: visible;
-    }
-
-    .pane-right {
-        display: block;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .pane-left,
     .pane-right {
-        border: 0;
-        border-bottom: 1px solid var(--border);
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        z-index: 30;
+        display: none;
+        width: min(22rem, 90vw);
+        box-shadow: 0 0 2.5rem rgb(0 0 0 / 0.3);
+    }
+
+    .pane-left {
+        left: 0;
+    }
+
+    .pane-right {
+        right: 0;
+    }
+
+    .workspace[data-drawer="navigator"] .pane-left {
+        display: block;
+    }
+
+    .workspace[data-drawer="details"] .pane-right {
+        display: flex;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 62.5rem) {
+    .workspace[data-drawer="navigator"] .pane-left {
+        animation: drawer-from-left 150ms ease-out;
+    }
+
+    .workspace[data-drawer="details"] .pane-right {
+        animation: drawer-from-right 150ms ease-out;
+    }
+}
+
+@keyframes drawer-from-left {
+    from {
+        transform: translateX(-1.5rem);
+        opacity: 0;
+    }
+}
+
+@keyframes drawer-from-right {
+    from {
+        transform: translateX(1.5rem);
+        opacity: 0;
     }
 }

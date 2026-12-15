@@ -31,9 +31,3 @@
     outline-offset: 0;
 }
 
-/* Narrow windows: the panels follow one another on the page, at their own height. */
-@media (max-width: 62.5rem) {
-    .separator {
-        display: none;
-    }
-}

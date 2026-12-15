@@ -5,9 +5,18 @@
 @if (Session.Current is { } current)
 {
     var shownView = ShownView(current);
-    <div class="workspace">
-        <header class="topbar">
-            <span class="brand"><Icon Name="logo" /><span>ISOXML Explorer</span></span>
+    @* Below 1000 px the navigator and the details are drawers: one is open at a time, modal over the rest. *@
+    var drawer = _narrow ? _drawer : Drawer.None;
+    <div class="workspace" data-drawer="@(drawer == Drawer.None ? null : drawer.ToString().ToLowerInvariant())" data-narrow="@(_narrow ? "true" : null)">
+        @* The page's heading, outside the navigator, which is a drawer in narrow windows; the set's row in the navigator
+           shows the name. *@
+        <h1 class="visually-hidden">@current.Name</h1>
+        <header class="topbar" inert="@(drawer != Drawer.None)">
+            <button type="button" class="icon-button narrow-only" aria-label="Navigator" title="Navigator" aria-controls="navigator-pane"
+                    aria-haspopup="dialog" @onclick="() => OpenDrawer(Drawer.Navigator)" @ref="_navigatorToggle">
+                <Icon Name="navigator" />
+            </button>
+            <span class="brand"><Icon Name="logo" /><span class="narrow-hidden">ISOXML Explorer</span></span>
             @* Tabs after the ARIA pattern: one tab stop, the arrow keys move between them and show the view at once. *@
             <div class="view-tabs" role="tablist" aria-label="Views" @onkeydown="OnTabKey">
                 @foreach (var view in Views)
@@ -15,10 +24,10 @@
                     var index = (int)view;
                     var name = PageAddress.Name(view);
                     <button type="button" role="tab" id="tab-@name" class="view-tab" aria-controls="view-@name"
-                            aria-selected="@(view == shownView ? "true" : "false")" tabindex="@(view == shownView ? 0 : -1)"
+                            aria-selected="@(view == shownView ? "true" : "false")" tabindex="@(view == shownView ? 0 : -1)" title="@(_narrow ? Label(view) : null)"
                             @onclick="() => ChooseView(view)" @ref="_tabs[index]">
                         <Icon Name="@name" />
-                        <span>@Label(view)</span>
+                        <span class="narrow-hidden">@Label(view)</span>
                         @if (Badge(current, view) is { } badge)
                         {
                             <span class="badge @badge.Class">@badge.Text</span>
@@ -35,15 +44,24 @@
                         @onclick="() => _help!.OpenAsync()">
                     <Icon Name="help" />
                 </button>
+                <button type="button" class="icon-button narrow-only" aria-label="Details" title="Details" aria-controls="details-pane"
+                        aria-haspopup="dialog" @onclick="() => OpenDrawer(Drawer.Details)" @ref="_detailsToggle">
+                    <Icon Name="details" />
+                </button>
             </div>
         </header>
 
         <div class="workspace-panes">
-            <div class="pane pane-left">
-                @* The page's heading; the set's row in the navigator shows the name and takes the focus. *@
-                <h1 class="visually-hidden">@current.Name</h1>
-                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" OnSelect="SelectElement"
-                           OnSelectSet="ChooseSet" SlotState="SlotState(current)" @ref="_navigator">
+            <div class="pane pane-left" id="navigator-pane" inert="@(drawer == Drawer.Details)"
+                 role="@(drawer == Drawer.Navigator ? "dialog" : null)" aria-modal="@(drawer == Drawer.Navigator ? "true" : null)"
+                 aria-label="@(drawer == Drawer.Navigator ? "Navigator" : null)">
+                <div class="drawer-head narrow-only">
+                    <button type="button" class="icon-button" aria-label="Close the navigator" title="Close" @onclick="CloseDrawer">
+                        <Icon Name="close" />
+                    </button>
+                </div>
+                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" OnSelect="ChooseFromList"
+                           OnSelectSet="ChooseSetFromList" SlotState="SlotState(current)" @ref="_navigator">
                     <Notes>
                         @if (current.Conversion is not null || current.Changes.Count > 0)
                         {
@@ -100,16 +118,16 @@
                 </Navigator>
             </div>
 
-            <main class="pane pane-centre">
+            <main class="pane pane-centre" inert="@(drawer != Drawer.None)">
                 <div role="tabpanel" id="view-map" class="view-map" aria-labelledby="tab-map" hidden="@(shownView != WorkspaceView.Map)">
-                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" OnSelect="SelectElement" OnDetails="() => _model?.FocusDetails()" OnTrack="t => _track = t" @ref="_mapView" />
+                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" OnSelect="SelectElement" OnDetails="ShowDetails" OnTrack="t => _track = t" @ref="_mapView" />
                     @if (current.Tracks.Count > 0)
                     {
                         <TimeLogView Names="DdiNames.Dictionary" EditCount="current.EditCount" Track="@(_track is { } track && ReferenceEquals(track.Set, current) ? track : null)" />
                     }
                 </div>
                 <div role="tabpanel" id="view-tasks" aria-labelledby="tab-tasks" hidden="@(shownView != WorkspaceView.Tasks)">
-                    <TasksView Set="current" Names="DdiNames.Dictionary" OnSelect="SelectElement" Selected="Selection.In(current)?.Element" />
+                    <TasksView Set="current" Names="DdiNames.Dictionary" OnSelect="ChooseFromList" Selected="Selection.In(current)?.Element" />
                 </div>
                 <div role="tabpanel" id="view-devices" aria-labelledby="tab-devices" hidden="@(shownView != WorkspaceView.Devices)">
                     <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
@@ -136,12 +154,23 @@
                 </div>
             </main>
 
-            <aside class="pane pane-right" aria-label="Details">
+            <aside class="pane pane-right" id="details-pane" aria-label="Details" inert="@(drawer == Drawer.Navigator)"
+                   role="@(drawer == Drawer.Details ? "dialog" : null)" aria-modal="@(drawer == Drawer.Details ? "true" : null)">
+                <div class="drawer-head narrow-only">
+                    <button type="button" class="icon-button" aria-label="Close the details" title="Close" @onclick="CloseDrawer">
+                        <Icon Name="close" />
+                    </button>
+                </div>
                 <ModelView Set="current" Target="Selection.In(current)" Names="DdiNames.Dictionary" OnSelect="SelectElement" OnView="ShowView" @ref="_model" />
             </aside>
         </div>
 
-        <footer class="statusbar">
+        @if (drawer != Drawer.None)
+        {
+            <div class="drawer-backdrop" @onclick="CloseDrawer"></div>
+        }
+
+        <footer class="statusbar" inert="@(drawer != Drawer.None)">
             <button type="button" class="status-problems" @onclick="() => GoTo(WorkspaceView.Problems, Diagnostics)">
                 <Icon Name="@StatusIcon(current)" />
                 @Report(current)<span class="visually-hidden"> (show the problems)</span>

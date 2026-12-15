@@ -385,18 +385,6 @@
     margin: 0;
 }
 
-/* Narrow windows: the pane is part of the page, and the Properties follow the details. */
-@media (max-width: 62.5rem) {
-    .model-details {
-        display: block;
-    }
-
-    .details-scroll,
-    .properties-body {
-        overflow: visible;
-    }
-}
-
 .model-details h2 {
     margin: 2px 0 var(--space-3);
     font-size: var(--text-xl);

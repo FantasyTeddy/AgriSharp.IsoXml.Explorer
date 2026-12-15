@@ -93,6 +93,55 @@ export function dragSeparator(element, panelSelector, property, component, metho
     });
 }
 
+const narrowQuery = '(max-width: 62.5rem)';
+
+// Whether the window is narrower than 1000 px, where the navigator and the details are drawers.
+export function isNarrow() {
+    return matchMedia(narrowQuery).matches;
+}
+
+// Tells the page when the window becomes narrower than 1000 px or wider (NarrowChanged), and about an Escape in an
+// open drawer that nothing in it uses (EscapeInDrawer); with the focus on nothing, e.g. after a click on text, it
+// closes the drawer too. Escape is left to what has the focus when it uses it: a form, which it cancels; an open menu
+// or help popover, which it closes. A search field with text is cleared, as browsers do, but in every browser. It is
+// looked at before the page's own handlers change any of them.
+export function watchNarrow(component) {
+    const narrow = matchMedia(narrowQuery);
+    const tell = () => component.invokeMethodAsync('NarrowChanged', narrow.matches).catch(() => {
+        // The page is gone.
+    });
+    const escape = event => {
+        const drawer = document.querySelector('.workspace[data-drawer] [aria-modal="true"]');
+        const target = event.target;
+        if (event.key !== 'Escape' || event.defaultPrevented || !drawer
+            || !(target instanceof Element) || !(target === document.body || drawer.contains(target))) {
+            return;
+        }
+
+        if (target.matches('input[type="search"]') && target.value !== '') {
+            event.preventDefault();
+            target.value = '';
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
+
+        const used = target.closest('form') || drawer.querySelector(':popover-open, .icon-menu [aria-expanded="true"]');
+        if (!used) {
+            component.invokeMethodAsync('EscapeInDrawer').catch(() => {
+                // The page is gone.
+            });
+        }
+    };
+    narrow.addEventListener('change', tell);
+    addEventListener('keydown', escape, true);
+    return {
+        stop() {
+            narrow.removeEventListener('change', tell);
+            removeEventListener('keydown', escape, true);
+        },
+    };
+}
+
 // Scrolls the first element the selector finds within the container into view, e.g. a marked value.
 export function reveal(container, selector) {
     container.querySelector(selector)?.scrollIntoView({ block: 'nearest' });

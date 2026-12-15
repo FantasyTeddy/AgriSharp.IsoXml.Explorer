@@ -47,6 +47,15 @@ public sealed partial class Home : IAsyncDisposable
     private const string Conversion = "conversion-heading";
     private const string Changes = "changes-heading";
 
+    // Below 1000 px the navigator and the details are drawers, and which of them is open; the button to return the focus
+    // to once one closes.
+    private bool _narrow;
+    private Drawer _drawer;
+    private ElementReference _navigatorToggle;
+    private ElementReference _detailsToggle;
+    private ElementReference? _focusToggle;
+    private bool _focusSearch;
+
     // The track read for the map, whose values the TimeLog panel charts.
     private ShownTrack? _track;
 
@@ -78,6 +87,18 @@ public sealed partial class Home : IAsyncDisposable
             {
                 await _keys.InvokeVoidAsync("stop");
                 await _keys.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        if (_width is not null)
+        {
+            try
+            {
+                await _width.InvokeVoidAsync("stop");
+                await _width.DisposeAsync();
             }
             catch (JSDisconnectedException)
             {
@@ -123,7 +144,17 @@ public sealed partial class Home : IAsyncDisposable
             FocusSet();
         }
 
-        if (_focusTab is { } tab)
+        if (_focusToggle is { } toggle)
+        {
+            _focusToggle = null;
+            await toggle.FocusAsync();
+        }
+        else if (_focusSearch)
+        {
+            _focusSearch = false;
+            await FocusAsync("nav-search");
+        }
+        else if (_focusTab is { } tab)
         {
             _focusTab = null;
             await tab.FocusAsync();
@@ -155,12 +186,79 @@ public sealed partial class Home : IAsyncDisposable
         {
             // Without the script there are no shortcuts; the tabs and links do the same.
         }
+
+        try
+        {
+            _page ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
+            _width = await _page.InvokeAsync<IJSObjectReference>("watchNarrow", _self);
+            // Known before the first focus moves: in a narrow window the navigator's tree is hidden.
+            if (await _page.InvokeAsync<bool>("isNarrow"))
+            {
+                _narrow = true;
+                StateHasChanged();
+            }
+        }
+        catch (JSException)
+        {
+            // Without the script the drawers' buttons do nothing in narrow windows; the views still work.
+        }
+    }
+
+    // What stops watching the window's width.
+    private IJSObjectReference? _width;
+
+    /// <summary>The window became narrower than 1000 px, or wider: the navigator and details become drawers, or panes.</summary>
+    [JSInvokable]
+    public void NarrowChanged(bool narrow)
+    {
+        if (_narrow == narrow)
+        {
+            return;
+        }
+
+        _narrow = narrow;
+        _drawer = Drawer.None;
+        StateHasChanged();
+    }
+
+    private void OpenDrawer(Drawer drawer)
+    {
+        _drawer = drawer;
+        if (drawer == Drawer.Navigator)
+        {
+            FocusSet();
+        }
+        else
+        {
+            _model?.FocusDetails();
+        }
+    }
+
+    // Closed with its button, Escape or a click beside it: the focus goes back to the button that opens it.
+    private void CloseDrawer()
+    {
+        if (_drawer == Drawer.None)
+        {
+            return;
+        }
+
+        _focusToggle = _drawer == Drawer.Navigator ? _navigatorToggle : _detailsToggle;
+        _drawer = Drawer.None;
+    }
+
+    /// <summary>Escape in an open drawer that nothing in it used: page.js watchNarrow sends it.</summary>
+    [JSInvokable]
+    public void EscapeInDrawer()
+    {
+        CloseDrawer();
+        StateHasChanged();
     }
 
     /// <summary>
     /// A single-key shortcut pressed in the workspace, lower case: 1 to 6 show a view and move the focus to its tab,
     /// m moves the focus to the map, / to the search, ? lists the shortcuts. js/shortcuts.js sends only these, and only while they are
-    /// switched on, the focus is not in a text field and no dialog is open.
+    /// switched on, the focus is not in a text field and no dialog is open; a drawer is not one of those dialogs: a
+    /// view's key closes it, / opens the navigator's at the search.
     /// </summary>
     [JSInvokable("Shortcut")]
     public async Task ShortcutAsync(string key)
@@ -182,7 +280,17 @@ public sealed partial class Home : IAsyncDisposable
 
         if (key == "/")
         {
-            await FocusAsync("nav-search");
+            if (_narrow)
+            {
+                _drawer = Drawer.Navigator;
+                _focusSearch = true;
+                StateHasChanged();
+            }
+            else
+            {
+                await FocusAsync("nav-search");
+            }
+
             return;
         }
 
@@ -232,6 +340,7 @@ public sealed partial class Home : IAsyncDisposable
 
     private void ChooseView(WorkspaceView view)
     {
+        _drawer = Drawer.None;
         _view = view;
         WriteAddress(replace: true);
     }
@@ -301,11 +410,43 @@ public sealed partial class Home : IAsyncDisposable
 
     private const string DevicesHeading = "devices-heading";
 
-    // A jump, e.g. from a diagnostic or a list: choose the element and continue at its values.
+    // A jump, e.g. from a diagnostic or a list: choose the element and continue at its values, in narrow windows in the
+    // details' drawer.
     private void ShowElement(ElementTarget target)
     {
         SelectElement(target);
+        ShowDetails();
+    }
+
+    // The details of what is chosen, e.g. with the map popup's Details: in narrow windows they open as a drawer.
+    private void ShowDetails()
+    {
+        if (_narrow)
+        {
+            _drawer = Drawer.Details;
+        }
+
         _model?.FocusDetails();
+    }
+
+    // Chosen in the navigator or a view's list: in narrow windows the details open, where the wide layout shows them
+    // beside the list.
+    private void ChooseFromList(ElementTarget target)
+    {
+        SelectElement(target);
+        if (_narrow)
+        {
+            ShowDetails();
+        }
+    }
+
+    private void ChooseSetFromList()
+    {
+        ChooseSet();
+        if (_narrow)
+        {
+            ShowDetails();
+        }
     }
 
     private void SelectElement(ElementTarget target)
@@ -406,8 +547,19 @@ public sealed partial class Home : IAsyncDisposable
     private (SessionActivity, bool, object?, string?, bool) SlotState(OpenedTaskData set) =>
         (Session.Activity, Session.Busy, Session.LastSave, Session.SaveFailure, set.HasChangesNotDownloaded);
 
-    // Moves the focus into the navigator: to the chosen element's row, or else the set's, where the set's name is.
-    private void FocusSet() => _navigator?.FocusTree();
+    // Moves the focus into the navigator: to the chosen element's row, or else the set's, where the set's name is. In a
+    // narrow window with the navigator closed, to the button that opens it.
+    private void FocusSet()
+    {
+        if (_narrow && _drawer != Drawer.Navigator)
+        {
+            _focusToggle = _navigatorToggle;
+        }
+        else
+        {
+            _navigator?.FocusTree();
+        }
+    }
 
     // Reads the opened file or folder again. The button leaves with the conversion or the changes: continue from the
     // set's row in the navigator. It does not ask first, unlike opening another set: dropping them is what it is for, and its hint
@@ -464,6 +616,8 @@ public sealed partial class Home : IAsyncDisposable
         {
             if (_shownSource is not null && !ReferenceEquals(_shownSource, current.Source))
             {
+                // E.g. opened from the navigator's drawer: the new set is shown with the drawers closed.
+                _drawer = Drawer.None;
                 // It opens on the view that suits it best.
                 _view = null;
                 Forget();
@@ -476,4 +630,12 @@ public sealed partial class Home : IAsyncDisposable
         ForgetMissing();
         _ = InvokeAsync(StateHasChanged);
     }
+}
+
+/// <summary>Which pane is open as a drawer in narrow windows.</summary>
+internal enum Drawer
+{
+    None,
+    Navigator,
+    Details,
 }

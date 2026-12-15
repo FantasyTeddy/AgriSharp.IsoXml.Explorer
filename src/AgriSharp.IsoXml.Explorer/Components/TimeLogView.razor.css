@@ -96,14 +96,3 @@
     margin-top: var(--space-2);
 }
 
-/* Narrow windows: the dock follows the map on the page, as high as its charts. */
-@media (max-width: 62.5rem) {
-    .timelog-sized {
-        flex-basis: auto;
-        max-height: none;
-    }
-
-    .timelog-body {
-        overflow: visible;
-    }
-}
