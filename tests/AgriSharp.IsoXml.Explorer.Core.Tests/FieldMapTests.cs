@@ -39,6 +39,12 @@ public class FieldMapTests
         Assert.All(south.EnumerateArray(), ring => Assert.Equal(ring[0].ToString(), ring[ring.GetArrayLength() - 1].ToString()));
         Assert.Equal(2, south.GetArrayLength());
 
+        // The map knows a partfield, and a task by its partfield, by the features' address; other elements not at all.
+        Assert.Equal("PFD2", map.AddressFor(root.Partfields[1]));
+        Assert.Equal("PFD1", map.AddressFor(root.Tasks.First(t => t.Designator == "Spring fertilizing")));
+        Assert.Null(map.AddressFor(root.Customers[0]));
+        Assert.Null(map.AddressFor(null));
+
         // Every position lies within the bounds.
         var bounds = map.Bounds!;
         Assert.All(Positions(json.RootElement), p =>

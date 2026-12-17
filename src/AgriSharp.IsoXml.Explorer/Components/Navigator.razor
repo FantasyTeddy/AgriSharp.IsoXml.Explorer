@@ -63,8 +63,12 @@
                                     {
                                         var worst = Worst(item.Element!);
                                         var chosen = ReferenceEquals(item.Element, Target?.Element);
+                                        @* Pointed at or focused, a partfield or task outlines its field on the map; a partfield's row
+                                           is marked while its field is pointed at on the map (map.js). *@
+                                        var onMap = Set.Fields.AddressFor(item.Element);
                                         <li role="treeitem" id="@Id(item)" aria-level="3" aria-selected="@(chosen ? "true" : "false")"
-                                            aria-label="@(worst is { } found ? $"{item.Label}, {found.Text}" : null)" tabindex="@TabIndex(item)">
+                                            aria-label="@(worst is { } found ? $"{item.Label}, {found.Text}" : null)" tabindex="@TabIndex(item)"
+                                            data-map-field="@onMap" data-map-row="@(item.Element is IsoPartfield ? onMap : null)">
                                             <div class="nav-row nav-element" @onclick="() => ActivateAsync(item)">
                                                 <span class="nav-label">@item.Label</span>
                                                 @if (worst is { } marker)
@@ -188,7 +192,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Target, Version, SlotState];
+    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Set.Fields, Target, Version, SlotState];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

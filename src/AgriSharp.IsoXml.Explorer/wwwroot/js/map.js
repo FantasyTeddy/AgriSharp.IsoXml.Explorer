@@ -158,10 +158,12 @@ export function focusIfLost(element) {
 // DescribeCell(row, column) for the cell under the pointer; CellClosed() when the tip of a clicked cell is closed;
 // BasemapFailed() when the background cannot be loaded; FullscreenChanged(full) when the map's frame fills the screen or
 // leaves it; and Dismiss() when a click finds no partfield. `popup`, which the page shows for a clicked partfield, is kept
-// beside the point clicked; `tip` shows what a grid cell holds, by the pointer or where a cell was clicked.
+// beside the point clicked; `tip` shows what a grid cell holds, by the pointer or where a cell was clicked, and off
+// the grid names the partfield pointed at.
 // `container.dataset.drawn` is 'true' once the partfields are drawn on the current background,
 // and `container.dataset.selected` names the marked partfield, `container.dataset.mask` the partfield outside which the
-// grid is shaded ('' for none), `container.dataset.grid` the rows and columns of the grid shown ('' for none),
+// grid is shaded ('' for none), `container.dataset.linked` the partfield outlined for a row or link pointed at
+// elsewhere on the page ('' for none), `container.dataset.grid` the rows and columns of the grid shown ('' for none),
 // `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.zoom` the zoom
 // level.
 export async function create(container, legend, popup, tip, geoJson, bounds, dotnet) {
@@ -188,6 +190,9 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const otherFill = () => fillOpacity(selected ? 0.12 : 0.35);
     const otherOutline = () => (selected ? 0.45 : 1);
     const nameOrder = () => ['case', ['==', ['get', 'address'], selected ?? ''], 0, 1];
+    // The partfield of a row or link pointed at or focused elsewhere on the page, outlined here; null for none.
+    let linked = null;
+    const linkedFilter = () => ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], linked ?? '']];
     const gridSource = () => {
         const [west, south, east, north] = grid.bounds;
         grid.url ??= gridImage(grid, gridColours(legend));
@@ -262,6 +267,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': otherFill() } },
             { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': fillOpacity(0.55) } },
             { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5, 'line-opacity': otherOutline() } },
+            { id: 'field-linked', type: 'line', source: 'fields', filter: linkedFilter(), paint: { 'line-color': palette.outline, 'line-width': 3, 'line-dasharray': [2, 1] } },
             { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
             { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5] } },
             // A border in the background's colour keeps lines readable on cells of a similar colour.
@@ -427,7 +433,10 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         tip.style.visibility = point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height ? '' : 'hidden';
     };
     const showTip = (text, at) => {
-        tip.textContent = text;
+        if (tip.textContent !== text) {
+            tip.textContent = text;
+        }
+
         tip.hidden = false;
         tip.classList.toggle('map-tip-pinned', Boolean(pinned));
         tipAt = at;
@@ -453,7 +462,12 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         const column = Math.floor(((lngLat.lng - west) / (east - west)) * grid.columns);
         return row >= 0 && column >= 0 && row < grid.rows && column < grid.columns ? `${row},${column}` : null;
     };
-    const hover = async (lngLat) => {
+    // Off the grid's rectangle, the tip names the partfield pointed at (`field`, its feature's properties), which its
+    // label may not show where names would overlap; a name dismissed with Escape stays hidden while the pointer stays
+    // on that partfield.
+    let namedField = null;
+    let dismissedName = null;
+    const hover = async (lngLat, field) => {
         if (pinned) {
             return;
         }
@@ -461,7 +475,17 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         const cell = grid && lngLat ? cellAt(lngLat) : null;
         if (!cell) {
             hovered = null;
-            hideTip();
+            namedField = field?.address ?? null;
+            if (namedField !== dismissedName) {
+                dismissedName = null;
+            }
+
+            if (field && lngLat && namedField !== dismissedName) {
+                showTip(field.title, lngLat);
+            } else {
+                hideTip();
+            }
+
             return;
         }
 
@@ -510,24 +534,62 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         if (event.key === 'Escape' && pinned) {
             event.preventDefault();
             closeTip(true);
-        } else if (event.key === 'Escape' && !tip.hidden) {
-            // The tip by the pointer goes until the pointer reaches another cell.
-            event.preventDefault();
-            hideTip();
         } else if (event.key === 'Escape' && popup && !popup.hidden) {
             event.preventDefault();
             anchor = null;
             tell('Dismiss');
+        } else if (event.key === 'Escape' && !tip.hidden) {
+            // The tip by the pointer goes until the pointer reaches another cell or partfield.
+            event.preventDefault();
+            dismissedName = namedField;
+            hideTip();
         }
     });
     const popupSize = popup ? new ResizeObserver(placePopup) : null;
     popupSize?.observe(popup);
 
     map.on('mousemove', (event) => {
-        map.getCanvas().style.cursor = at(event.point, ['field-fill']).length > 0 ? 'pointer' : '';
-        hover(event.lngLat);
+        const field = at(event.point, ['field-fill'])[0]?.properties;
+        map.getCanvas().style.cursor = field ? 'pointer' : '';
+        markRow(field?.address ?? null);
+        hover(event.lngLat, field ?? null);
     });
-    map.on('mouseout', () => hover(null));
+    map.on('mouseout', () => {
+        markRow(null);
+        hover(null, null);
+    });
+
+    // Pointing at, or focusing, a partfield or task elsewhere on the page (data-map-field) outlines its field here;
+    // pointing at a field here marks its row in the navigator (data-map-row).
+    // A tap fires pointerover too, and nothing when the finger lifts: only a mouse or pen points.
+    const fromPage = (event) => {
+        if (event.pointerType === 'touch') {
+            return;
+        }
+
+        const address = event.target.closest?.('[data-map-field]')?.dataset.mapField ?? null;
+        if (address !== linked) {
+            linked = address;
+            container.dataset.linked = linked ?? '';
+            if (map.getLayer('field-linked')) {
+                map.setFilter('field-linked', linkedFilter());
+            }
+        }
+    };
+    document.addEventListener('pointerover', fromPage);
+    document.addEventListener('focusin', fromPage);
+    // Marked anew on each move: the navigator may have drawn its rows again meanwhile, e.g. after a click chose one.
+    const markRow = (address) => {
+        for (const row of document.querySelectorAll('.map-pointed')) {
+            row.classList.remove('map-pointed');
+        }
+
+        if (address) {
+            for (const row of document.querySelectorAll(`[data-map-row="${CSS.escape(address)}"]`)) {
+                row.classList.add('map-pointed');
+            }
+        }
+    };
 
     // The colour scheme can change while the map is shown.
     // The system's scheme matters only while the page follows it.
@@ -577,6 +639,17 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         setData(json, newBounds) {
             data = JSON.parse(json);
             map.getSource('fields')?.setData(data);
+            // Another set or revision: the addresses outlined and marked were of the last one.
+            if (newBounds) {
+                linked = null;
+                container.dataset.linked = '';
+                if (map.getLayer('field-linked')) {
+                    map.setFilter('field-linked', linkedFilter());
+                }
+
+                markRow(null);
+            }
+
             updateMask();
             if (newBounds) {
                 map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 });
@@ -683,6 +756,9 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         dispose() {
             disposed = true;
             document.removeEventListener('fullscreenchange', onFullscreen);
+            document.removeEventListener('pointerover', fromPage);
+            document.removeEventListener('focusin', fromPage);
+            markRow(null);
             popupSize?.disconnect();
             media.removeEventListener('change', onSystemScheme);
             observer.disconnect();

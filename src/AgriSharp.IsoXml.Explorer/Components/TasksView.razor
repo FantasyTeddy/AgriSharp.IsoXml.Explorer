@@ -54,7 +54,7 @@
                         var entries = Entries(row);
                         var (errors, warnings, infos) = DiagnosticList.Count(entries);
                         @* The row answers a click too; the name is its button for the keyboard. *@
-                        <tr @key="row.Task" aria-current="@(chosen ? "true" : null)" @onclick="() => ChooseAsync(row)">
+                        <tr @key="row.Task" aria-current="@(chosen ? "true" : null)" data-map-field="@Set.Fields.AddressFor(row.Task)" @onclick="() => ChooseAsync(row)">
                             <th scope="row">
                                 <button type="button" class="link-button" @onclick="() => ChooseAsync(row)" @onclick:stopPropagation>@row.Title</button>
                             </th>
@@ -138,7 +138,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Selected, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Set.Fields, Selected, Names];
 
     // A column sorts ascending first, descending when chosen again.
     private void SortBy(TaskColumn column)

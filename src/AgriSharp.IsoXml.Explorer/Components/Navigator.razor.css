@@ -90,7 +90,9 @@
     cursor: pointer;
 }
 
-.nav-row:hover {
+.nav-row:hover,
+/* Its field pointed at on the map. */
+.map-pointed > .nav-row {
     background: var(--surface-sunken);
 }
 

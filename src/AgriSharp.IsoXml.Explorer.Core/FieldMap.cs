@@ -25,6 +25,7 @@ public sealed class FieldMap
     private readonly Dictionary<IsoPartfield, double> _areas;
     private readonly Dictionary<IsoPartfield, FieldOutline> _outlines;
     private readonly HashSet<IsoPartfield> _failed;
+    private readonly Dictionary<IsoPartfield, string> _addresses;
 
     private FieldMap(
         string geoJson,
@@ -32,10 +33,12 @@ public sealed class FieldMap
         Dictionary<IsoPartfield, double> areas,
         Dictionary<IsoPartfield, FieldOutline> outlines,
         HashSet<IsoPartfield> failed,
+        Dictionary<IsoPartfield, string> addresses,
         MapBounds? bounds,
         IReadOnlyList<string> failures)
     {
         GeoJson = geoJson;
+        _addresses = addresses;
         Kinds = kinds;
         _areas = areas;
         _outlines = outlines;
@@ -45,7 +48,7 @@ public sealed class FieldMap
     }
 
     /// <summary>A map of a set without partfields.</summary>
-    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], null, []);
+    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], null, []);
 
     /// <summary>The features, as a GeoJSON feature collection.</summary>
     public string GeoJson { get; }
@@ -72,6 +75,17 @@ public sealed class FieldMap
     /// </summary>
     public FieldOutline? OutlineOf(IsoPartfield partfield) => _outlines.TryGetValue(partfield, out var outline) ? outline : null;
 
+    /// <summary>
+    /// The address the map knows a partfield by (the features' <c>address</c>), of the partfield itself or of a task's
+    /// partfield, for the map to outline it; <see langword="null"/> for other elements and for a partfield without a
+    /// boundary the map draws.
+    /// </summary>
+    public string? AddressFor(IsoElement? element) =>
+        (element switch { IsoPartfield partfield => partfield, IsoTask task => task.Partfield?.Target, _ => null }) is { } drawn
+        && _addresses.TryGetValue(drawn, out var address)
+            ? address
+            : null;
+
     /// <summary>Whether reading a partfield failed (see <see cref="Failures"/>); what was read before is shown.</summary>
     public bool CouldNotRead(IsoPartfield partfield) => _failed.Contains(partfield);
 
@@ -88,6 +102,7 @@ public sealed class FieldMap
         var areas = new Dictionary<IsoPartfield, double>(ReferenceEqualityComparer.Instance);
         var outlines = new Dictionary<IsoPartfield, FieldOutline>(ReferenceEqualityComparer.Instance);
         var failed = new HashSet<IsoPartfield>(ReferenceEqualityComparer.Instance);
+        var addresses = new Dictionary<IsoPartfield, string>(ReferenceEqualityComparer.Instance);
         var failures = new List<string>();
         var buffer = new ArrayBufferWriter<byte>();
         var bounds = new BoundsBuilder();
@@ -122,13 +137,18 @@ public sealed class FieldMap
                     failed.Add(partfield);
                     failures.Add($"{ModelTree.Name(partfield)}: {ErrorText.For(ex)}");
                 }
+
+                if (feature.HasBoundary && feature.Address is { } address)
+                {
+                    addresses[partfield] = address;
+                }
             }
 
             json.WriteEndArray();
             json.WriteEndObject();
         }
 
-        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, failed, bounds.Result, failures);
+        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, failed, addresses, bounds.Result, failures);
     }
 
     private static async Task WritePartfieldAsync(
@@ -184,6 +204,12 @@ public sealed class FieldMap
     {
         private string? _address;
         private bool _addressed;
+
+        // The partfield's address, once a feature of it was written; null before and for none.
+        public string? Address => _address;
+
+        // Whether a boundary of the partfield was written, which the map can outline.
+        public bool HasBoundary { get; private set; }
 
         // A boundary: each outer ring with the holes that lie in it. A hole may belong to another polygon of the
         // partfield than its outer ring, so each hole goes to the smallest outer ring around its first position, e.g.
@@ -292,6 +318,7 @@ public sealed class FieldMap
         private void Start(string kind)
         {
             kinds.Add(kind);
+            HasBoundary |= kind == "field";
             json.WriteStartObject();
             json.WriteString("type", "Feature");
             json.WriteStartObject("properties");

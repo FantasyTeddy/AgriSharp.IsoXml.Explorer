@@ -120,7 +120,7 @@
                                 @Outline(outline)
                                 @if (field.Target is { } target)
                                 {
-                                    <button type="button" class="link-button" @onclick="() => SelectAsync(target)">@field.Text</button>
+                                    <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@field.Text</button>
                                 }
                                 else
                                 {
@@ -188,7 +188,7 @@
                         @foreach (var card in _fieldTasks)
                         {
                             <li>
-                                <button type="button" class="link-button" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
+                                <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(card.Task)" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
                                 <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
                             </li>
                         }
@@ -237,7 +237,7 @@
                     @foreach (var referrer in _referrers.Take(_referrerLimit))
                     {
                         <li>
-                            <button type="button" class="link-button" @onclick="() => SelectAsync(referrer)">
+                            <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(referrer)" @onclick="() => SelectAsync(referrer)">
                                 @ModelTree.Title(referrer)
                             </button>
                         </li>
@@ -297,7 +297,7 @@
                 <dd>
                     @if (value.Target is { } target)
                     {
-                        <button type="button" class="link-button" @onclick="() => SelectAsync(target)">@value.Text</button>
+                        <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@value.Text</button>
                     }
                     else
                     {
@@ -456,7 +456,7 @@
                         <dd>
                             @if (field.Target is { } target)
                             {
-                                <button type="button" class="link-button" @onclick="() => SelectAsync(target)">
+                                <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">
                                     @ModelTree.Title(target)
                                 </button>
                             }

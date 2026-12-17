@@ -265,6 +265,39 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Links_the_navigator_and_the_map_by_pointing()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var map = _page.Locator(".map");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+
+        // A partfield or task pointed at or focused in the navigator outlines its field.
+        await TreeItem("South field").HoverAsync();
+        await Expect(map).ToHaveAttributeAsync("data-linked", "PFD2");
+        await TreeItem("Spring fertilizing").HoverAsync();
+        await Expect(map).ToHaveAttributeAsync("data-linked", "PFD1");
+        await TreeItem("Meadow").FocusAsync();
+        await Expect(map).ToHaveAttributeAsync("data-linked", "PFD3");
+
+        // A field pointed at on the map marks its partfield's row and is named by the pointer.
+        var box = (await map.BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * 0.4f));
+        await Expect(_page.Locator("[data-map-row='PFD1']")).ToHaveClassAsync(new Regex("map-pointed"));
+        await Expect(_page.Locator(".map-tip")).ToHaveTextAsync("North field");
+        // Escape hides the name while the pointer stays on the field.
+        await map.Locator("canvas").FocusAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
+        await _page.Mouse.MoveAsync(box.X + (box.Width * 0.45f) + 5, box.Y + (box.Height * 0.4f));
+        await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
+        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y - 40);
+        await Expect(_page.Locator(".map-pointed")).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Shows_the_chosen_tasks_grid_which_a_button_hides()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();

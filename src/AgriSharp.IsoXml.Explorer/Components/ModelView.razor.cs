@@ -191,7 +191,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Target, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Set.Fields, Target, Names];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
