@@ -8,6 +8,11 @@
     background: var(--surface);
 }
 
+/* Nothing to chart: the map takes the room. */
+.timelog[hidden] {
+    display: none;
+}
+
 /* The map keeps its least height (MapView's), whatever share the separator says. */
 .timelog-sized {
     flex-basis: var(--timelog-height);

@@ -165,7 +165,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         // The layers, the buttons and the legend are part of the map.
         await Expect(region.GetByRole(AriaRole.Group, new() { Name = "Map layers" }).GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToBeVisibleAsync();
-        await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeVisibleAsync();
+        // Folded at first, so that the map has its room.
+        await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeHiddenAsync();
 
         await region.GetByRole(AriaRole.Button, new() { Name = "Zoom in" }).ClickAsync();
         await Expect(map).Not.ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
@@ -178,9 +179,13 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await region.GetByRole(AriaRole.Button, new() { Name = "Exit full screen" }).ClickAsync();
         await Expect(region.GetByRole(AriaRole.Button, new() { Name = "Full screen" })).ToBeVisibleAsync();
 
-        // The legend folds.
+        // The legend opens and folds; it names only what the map shows, no chosen partfield while none is chosen.
+        var legend = region.GetByRole(AriaRole.List, new() { Name = "Legend" });
         await region.GetByText("Legend", new() { Exact = true }).ClickAsync();
-        await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeHiddenAsync();
+        await Expect(legend).ToBeVisibleAsync();
+        await Expect(legend.GetByText("Chosen partfield")).ToBeHiddenAsync();
+        await region.GetByText("Legend", new() { Exact = true }).ClickAsync();
+        await Expect(legend).ToBeHiddenAsync();
         await NoErrorsAsync();
 
         static string ZoomText(double zoom) => zoom.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
@@ -235,11 +240,12 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(popup).ToBeHiddenAsync();
         await Expect(_page.Locator(".map canvas")).ToBeFocusedAsync();
 
-        // A window grown wide shows the details beside the map: the popup goes.
+        // A window grown wide shows the details beside the map: the popup goes, and the partfield's line no longer
+        // mentions it.
         await ChooseNorthFieldOnTheMapAsync(popup: true);
         await _page.SetViewportSizeAsync(1280, 900);
         await Expect(popup).ToBeHiddenAsync();
-        await Expect(_page.Locator(".map-chosen")).ToBeVisibleAsync();
+        await Expect(_page.Locator(".map-chosen")).Not.ToContainTextAsync("a button away");
         await NoErrorsAsync();
     }
 
@@ -279,14 +285,17 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-mask", "PFD1");
         await Expect(picker).ToHaveValueAsync("0");
         await Expect(gridButton).ToHaveAttributeAsync("aria-pressed", "true");
+        var legendToggle = _page.Locator(".map-legends > summary");
+        await legendToggle.ClickAsync();
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
             .ToHaveTextAsync(["Zone 2 Low rate: 15000", "Zone 1 Standard rate: 20000", "Zone 3 High rate: 25000"]);
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Chosen partfield")).ToBeVisibleAsync();
 
         // Pointing at a cell shows what it holds; a click keeps it shown, and the task chosen. The open legend covers the
         // middle of the map.
         var cellText = new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d");
         var tip = _page.Locator(".map-tip");
-        await _page.Locator(".map-legends > summary").ClickAsync();
+        await legendToggle.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         var box = (await map.BoundingBoxAsync())!;
         await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
@@ -357,6 +366,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await Expect(_page.Locator(".map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("2,012 records");
+        await _page.Locator(".map-legends > summary").ClickAsync();
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
         // Picking a task on the map chooses it on the page.
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
@@ -404,6 +414,11 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(fold).ToHaveAttributeAsync("aria-expanded", "false");
         await Expect(values.Locator(".timelog-charts")).ToBeHiddenAsync();
         await Expect(separator).ToHaveCountAsync(0);
+        // Folded, it stays folded for the next task with a TimeLog.
+        await TreeItem("Top dressing").ClickAsync();
+        await Expect(_page.Locator(".timelog")).ToBeHiddenAsync();
+        await TreeItem("Spring fertilizing").ClickAsync();
+        await Expect(fold).ToHaveAttributeAsync("aria-expanded", "false");
         await fold.ClickAsync();
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
@@ -412,16 +427,17 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await trackButton.ClickAsync();
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "false");
         await Expect(map).ToHaveAttributeAsync("data-track", "");
-        await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".timelog .timelog-charts")).ToHaveCountAsync(0);
         await TreeItem("Spring fertilizing").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await trackButton.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
 
-        // Another task without a TimeLog: no track, and no charts of another task.
+        // Another task without a TimeLog: no track, and no dock with charts of another task.
         await TreeItem("Top dressing").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-track", "");
-        await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".timelog")).ToBeHiddenAsync();
+        await Expect(_page.Locator(".timelog .timelog-charts")).ToHaveCountAsync(0);
         await Expect(trackButton).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }

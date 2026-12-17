@@ -3,9 +3,9 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-@* The map's dock: a bar that folds it, and with a TimeLog chosen as high as the separator at its top says, a share
-   of the map view. *@
-<section class="timelog @(Sized ? "timelog-sized" : null)" aria-labelledby="timelog-heading" @ref="_dock"
+@* The map's dock: a bar that folds it, and as high as the separator at its top says, a share of the map view. It
+   shows only with a TimeLog's values to chart, and stays on the page meanwhile, so that it stays folded once folded. *@
+<section class="timelog @(Sized ? "timelog-sized" : null)" aria-labelledby="timelog-heading" hidden="@(Track is null)" @ref="_dock"
          style="@(Sized ? $"--timelog-height: {_height}%" : null)">
     @if (Sized)
     {
@@ -41,11 +41,7 @@
 
     @* It scrolls: in the tab order, so that the keys scroll it; the charts in it take no focus. *@
     <div id="timelog-body" class="timelog-body" hidden="@(!_open)" tabindex="0" role="group" aria-label="Values">
-        @if (Track is null)
-        {
-            <p class="muted">Choose a task with a TimeLog, or a track on the map, to see the values the TimeLog recorded.</p>
-        }
-        else if (Track is { } track)
+        @if (Track is { } track)
         {
             var series = track.Track.Series;
             var values = _values;
@@ -99,7 +95,7 @@
     private static readonly int[] PresetHeights = [25, 40, 60];
     private bool _open = true;
 
-    // Waiting for a TimeLog, the dock is as high as the sentence that says so.
+    // Folded, the dock is as high as its bar.
     private bool Sized => _open && Track is not null;
     private int _height = 30;
     private ElementReference _dock;

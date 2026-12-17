@@ -87,12 +87,12 @@
         </div>
         <div class="map-overlay">
         @* Stays on the page, so that a partfield or cell clicked on the map is announced. *@
-        <div class="map-readout" aria-live="polite">
+        <div class="map-readout visually-hidden" aria-live="polite">
             @if (Selected is IsoPartfield chosen)
             {
                 var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
-                @* Announced; shown too while there is no popup, e.g. for a partfield chosen in the list. *@
-                <p class="map-chosen @(ReferenceEquals(_popupFor, chosen) ? "visually-hidden" : null)">
+                @* Announced only: the details show the same facts, and the map keeps its room. *@
+                <p class="map-chosen">
                     <strong>@ModelTree.Name(chosen)</strong>: stated area @stated;
                     @(boundary is null ? "no boundary" : $"area of the boundary {boundary}").
                     @if (ReferenceEquals(_popupFor, chosen))
@@ -104,15 +104,16 @@
             @* Shown by the tip on the map, which the script fills; announced here. *@
             @if (_state.CellText(Names) is { } cell)
             {
-                <p class="map-cell visually-hidden">@cell</p>
+                <p class="map-cell">@cell</p>
             }
         </div>
-        @* Hidden while it has nothing to show; the script still reads its swatches. *@
-        <details class="map-legends" open hidden="@(!HasLegend)" @ref="_legend">
+        @* Folded at first, so that the map has its room; hidden while it has nothing to show, and the script still reads
+           its swatches. *@
+        <details class="map-legends" hidden="@(!HasLegend)" @ref="_legend">
         <summary>Legend</summary>
         <ul class="map-legend map-legend-features" role="list" aria-label="Legend">
             <li hidden="@(!Has("field"))"><span class="map-key map-key-area-fill" data-key="field"></span> Partfield</li>
-            <li hidden="@(!Has("field"))"><span class="map-key map-key-area-fill" data-key="selected"></span> Chosen partfield</li>
+            <li hidden="@(!Has("field") || _state.Chosen is null)"><span class="map-key map-key-area-fill" data-key="selected"></span> Chosen partfield</li>
             <li hidden="@(!Has("area"))"><span class="map-key map-key-dashed" data-key="area"></span> Other area or hole</li>
             <li hidden="@(!Has("line"))"><span class="map-key map-key-line" data-key="line"></span> Line</li>
             <li hidden="@(!Has("guidance"))"><span class="map-key map-key-dashed" data-key="guidance"></span> Guidance line</li>

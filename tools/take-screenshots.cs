@@ -72,8 +72,8 @@ foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
         .GetByRole(AriaRole.Treeitem, new() { Name = "Spring fertilizing", Exact = true }).ClickAsync();
     // The task's grid and track are on the map, and it has drawn them.
     await page.Locator(".map:not([data-grid=''], [data-track=''])[data-grid][data-track][data-drawn=true]").WaitForAsync();
-    // The map as large as the view allows: the legend and the TimeLog's charts folded, then everything in view.
-    await page.Locator(".map-legends > summary").ClickAsync();
+    // The map as large as the view allows: the TimeLog's charts folded (the legend starts folded), then everything in
+    // view.
     await page.Locator(".timelog-toggle").ClickAsync();
     await page.GetByRole(AriaRole.Button, new() { Name = "Show everything" }).ClickAsync();
     // The map draws in the next frames; the focus ring and the button's tooltip are not part of the picture.

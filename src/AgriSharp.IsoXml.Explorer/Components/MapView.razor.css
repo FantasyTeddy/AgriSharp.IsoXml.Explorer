@@ -207,8 +207,6 @@
     }
 }
 
-/* Shown only with something to see: while the popup shows the chosen partfield, its line is for screen readers. */
-.map-readout:has(p:not(.visually-hidden)),
 .map-legends {
     flex: none;
     min-height: 0;
@@ -219,14 +217,6 @@
     box-shadow: var(--shadow);
     font-size: var(--text-sm);
     pointer-events: auto;
-}
-
-.map-readout p {
-    margin: 0;
-}
-
-.map-readout p:not(.visually-hidden) + p {
-    margin-top: var(--space-1);
 }
 
 .map-legends {
