@@ -202,6 +202,10 @@ public class MapStateTests
         Assert.True(state.Inspect(new GeoPosition(bounds.South, bounds.East)));
         Assert.Equal((0, state.GridMap.Columns - 1), state.ClickedCell);
 
+        // Its tip closed: no cell is read.
+        state.CloseCell();
+        Assert.Null(state.CellText(null));
+
         var changes = state.Changes();
         state.SendingGrid(changes);
         state.GridNotDrawn(changes, "Too large for this device.");

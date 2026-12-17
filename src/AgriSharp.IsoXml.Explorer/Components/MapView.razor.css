@@ -409,3 +409,23 @@
 .map-chip-note {
     color: var(--text-muted);
 }
+
+/* What a grid cell holds, by the pointer; pinned where a cell was clicked, with the accent's border. */
+.map-tip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    max-width: min(20rem, calc(100% - 0.5rem));
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 4px 12px var(--shadow-color);
+    font-size: var(--text-sm);
+    pointer-events: none;
+}
+
+.map-tip.map-tip-pinned {
+    border-color: var(--accent);
+}

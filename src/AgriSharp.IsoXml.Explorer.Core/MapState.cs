@@ -399,6 +399,9 @@ public sealed class MapState
         return true;
     }
 
+    /// <summary>The clicked cell's tip was closed: no cell is read.</summary>
+    public void CloseCell() => ClickedCell = null;
+
     /// <summary>A partfield was clicked on the map: the page chooses it, and the map need not bring it into view.</summary>
     public void Clicked(string address) => _clicked = address;
 

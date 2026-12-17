@@ -149,15 +149,18 @@ export function focusIfLost(element) {
 }
 
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
-// a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, which says whether
-// the click read a cell and so chooses no partfield, BasemapFailed() when the
-// background cannot be loaded, FullscreenChanged(full) when the map's frame fills the screen or leaves it, and Dismiss()
-// when a click finds no partfield. `popup`, which the page shows for a clicked partfield, is kept beside the point clicked.
-// `container.dataset.drawn` is 'true' once the partfields are drawn on the current background, and
-// `container.dataset.selected` names the marked partfield, `container.dataset.grid` the rows and columns of the grid
-// shown ('' for none), `container.dataset.track` the number of positions of the track shown ('' for none),
-// `container.dataset.zoom` the zoom level.
-export async function create(container, legend, popup, geoJson, bounds, dotnet) {
+// a partfield is clicked; Inspect(latitude, longitude) when the map is clicked while a grid is shown, which returns what
+// the cell there holds, '' for a click that reads nothing and chooses nothing, or null for one that is not on the grid;
+// DescribeCell(row, column) for the cell under the pointer; CellClosed() when the tip of a clicked cell is closed;
+// BasemapFailed() when the background cannot be loaded; FullscreenChanged(full) when the map's frame fills the screen or
+// leaves it; and Dismiss() when a click finds no partfield. `popup`, which the page shows for a clicked partfield, is kept
+// beside the point clicked; `tip` shows what a grid cell holds, by the pointer or where a cell was clicked.
+// `container.dataset.drawn` is 'true' once the partfields are drawn on the current background,
+// and `container.dataset.selected` names the marked partfield, `container.dataset.mask` the partfield outside which the
+// grid is shaded ('' for none), `container.dataset.grid` the rows and columns of the grid shown ('' for none),
+// `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.zoom` the zoom
+// level.
+export async function create(container, legend, popup, tip, geoJson, bounds, dotnet) {
     const maplibregl = await load();
     let data = JSON.parse(geoJson);
     let selected = null;
@@ -189,7 +192,51 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
         grid.url ??= gridImage(grid, gridColours(legend));
         return { type: 'image', url: grid.url, coordinates: [[west, north], [east, north], [east, south], [west, south]] };
     };
-    const gridLayer = { id: 'grid', type: 'raster', source: 'grid', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } };
+    // Slightly see-through, so that the background map shows where the cells lie.
+    const gridLayer = { id: 'grid', type: 'raster', source: 'grid', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0, 'raster-opacity': 0.85 } };
+    // The marked partfield, as drawn.
+    const markedField = () => (selected && data.features.find((f) => f.properties.kind === 'field' && f.properties.address === selected)) || null;
+    // Outside the marked partfield, and in its holes, the grid is shaded: those cells are not the field's. The shade is
+    // the rectangle of the grid, and of the field where it reaches beyond, with the field's rings cut out and its holes
+    // laid back in.
+    const maskData = () => {
+        const field = grid && markedField();
+        if (!field) {
+            return null;
+        }
+
+        const [fieldWest, fieldSouth, fieldEast, fieldNorth] = bboxOf(field.geometry);
+        const [gridWest, gridSouth, gridEast, gridNorth] = grid.bounds;
+        const west = Math.min(fieldWest, gridWest);
+        const south = Math.min(fieldSouth, gridSouth);
+        const east = Math.max(fieldEast, gridEast);
+        const north = Math.max(fieldNorth, gridNorth);
+        const outer = [[west, south], [east, south], [east, north], [west, north], [west, south]];
+        const polygons = field.geometry.type === 'Polygon' ? [field.geometry.coordinates] : field.geometry.coordinates;
+        const holes = polygons.flatMap((polygon) => polygon.slice(1)).map((ring) => [ring]);
+        return { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [[outer, ...polygons.map((polygon) => polygon[0])], ...holes] } };
+    };
+    // Above the grid, below the marked partfield's outline.
+    const updateMask = () => {
+        const mask = maskData();
+        container.dataset.mask = mask ? selected : '';
+        if (!styleLoaded) {
+            return;
+        }
+
+        if (map.getLayer('grid-mask')) {
+            map.removeLayer('grid-mask');
+        }
+
+        if (map.getSource('grid-mask')) {
+            map.removeSource('grid-mask');
+        }
+
+        if (mask) {
+            map.addSource('grid-mask', { type: 'geojson', data: mask });
+            map.addLayer({ id: 'grid-mask', type: 'fill', source: 'grid-mask', paint: { 'fill-color': palette.background, 'fill-opacity': 0.7 } }, 'field-selected');
+        }
+    };
     // Above the partfields and the grid, below their lines and points; a border in the background's colour keeps it
     // readable on cells of a similar colour.
     const addTrack = () => {
@@ -282,6 +329,8 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
             }
         }
 
+        updateMask();
+
         if (track) {
             addTrack();
             if (revealTrack) {
@@ -314,11 +363,24 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
         // The page asks the library which cell the position lies in, so that a click on a cell edge picks the cell the
         // library would.
         if (grid) {
-            const onCell = await dotnet.invokeMethodAsync('Inspect', event.lngLat.lat, event.lngLat.lng).catch(() => false);
-            if (onCell || disposed) {
+            const clicked = grid;
+            const cell = await dotnet.invokeMethodAsync('Inspect', event.lngLat.lat, event.lngLat.lng).catch(() => null);
+            // Another grid, or none, may be shown meanwhile: the answer was about the last one.
+            if (disposed || grid !== clicked) {
+                return;
+            }
+
+            if (cell !== null) {
+                if (cell) {
+                    pinned = event.lngLat;
+                    showTip(cell, pinned);
+                }
+
                 return;
             }
         }
+
+        closeTip(true);
 
         const near = [[event.point.x - 4, event.point.y - 4], [event.point.x + 4, event.point.y + 4]];
         const hit = at(near, ['point', 'guidance', 'line', 'area'])[0] ?? at(event.point, ['field-fill'])[0];
@@ -336,6 +398,85 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
     const showZoom = () => { container.dataset.zoom = map.getZoom().toFixed(2); };
     map.on('load', showZoom);
     map.on('moveend', showZoom);
+    // The tip of a cell: by the pointer while it points at the grid, or pinned where a cell was clicked, until Escape or
+    // another click. Its text comes from the page, which describes cells as the library reads them; the pointer's cell
+    // is only worked out here to ask once per cell.
+    let pinned = null;
+    let hovered = null;
+    let tipAt = null;
+    const placeTip = () => {
+        if (!tipAt || tip.hidden) {
+            return;
+        }
+
+        const point = map.project(tipAt);
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        const gap = 12;
+        const left = Math.max(4, Math.min(point.x + gap, width - tip.offsetWidth - 4));
+        const below = point.y + gap;
+        const top = below + tip.offsetHeight <= height - 4 ? below : point.y - tip.offsetHeight - gap;
+        tip.style.left = `${left}px`;
+        tip.style.top = `${Math.max(4, top)}px`;
+        tip.style.visibility = point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height ? '' : 'hidden';
+    };
+    const showTip = (text, at) => {
+        tip.textContent = text;
+        tip.hidden = false;
+        tip.classList.toggle('map-tip-pinned', Boolean(pinned));
+        tipAt = at;
+        placeTip();
+    };
+    const hideTip = () => {
+        tip.hidden = true;
+        tipAt = null;
+    };
+    // `forget`: whether the page, which still reads the cell clicked, is to forget it; a new grid forgets it anyway.
+    const closeTip = (forget) => {
+        const was = pinned;
+        pinned = null;
+        hovered = null;
+        hideTip();
+        if (was && forget) {
+            dotnet.invokeMethodAsync('CellClosed').catch(() => { });
+        }
+    };
+    const cellAt = (lngLat) => {
+        const [west, south, east, north] = grid.bounds;
+        const row = Math.floor(((lngLat.lat - south) / (north - south)) * grid.rows);
+        const column = Math.floor(((lngLat.lng - west) / (east - west)) * grid.columns);
+        return row >= 0 && column >= 0 && row < grid.rows && column < grid.columns ? `${row},${column}` : null;
+    };
+    const hover = async (lngLat) => {
+        if (pinned) {
+            return;
+        }
+
+        const cell = grid && lngLat ? cellAt(lngLat) : null;
+        if (!cell) {
+            hovered = null;
+            hideTip();
+            return;
+        }
+
+        if (cell === hovered) {
+            tipAt = lngLat;
+            placeTip();
+            return;
+        }
+
+        // Not the last cell's text by this one, until this one's arrives.
+        hovered = cell;
+        hideTip();
+        const [row, column] = cell.split(',').map(Number);
+        const text = await dotnet.invokeMethodAsync('DescribeCell', row, column).catch(() => null);
+        // The pointer may have moved on meanwhile, or a cell been clicked.
+        if (!disposed && !pinned && hovered === cell && text) {
+            showTip(text, lngLat);
+        }
+    };
+    map.on('move', placeTip);
+
     // The popup stays beside the point clicked as the map moves, inside the frame; it is hidden while the point is out
     // of view. The page shows and hides it: a popup just shown is placed when its size changes from nothing, before it
     // is painted (the ResizeObserver); one shown already moves at once to the next partfield clicked.
@@ -360,7 +501,14 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
     map.on('move', placePopup);
     // Escape on the map closes the popup first; without one, it leaves the map for the view tabs (shortcuts.js).
     map.getCanvas().addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && popup && !popup.hidden) {
+        if (event.key === 'Escape' && pinned) {
+            event.preventDefault();
+            closeTip(true);
+        } else if (event.key === 'Escape' && !tip.hidden) {
+            // The tip by the pointer goes until the pointer reaches another cell.
+            event.preventDefault();
+            hideTip();
+        } else if (event.key === 'Escape' && popup && !popup.hidden) {
             event.preventDefault();
             anchor = null;
             tell('Dismiss');
@@ -371,7 +519,9 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
 
     map.on('mousemove', (event) => {
         map.getCanvas().style.cursor = at(event.point, ['field-fill']).length > 0 ? 'pointer' : '';
+        hover(event.lngLat);
     });
+    map.on('mouseout', () => hover(null));
 
     // The colour scheme can change while the map is shown.
     // The system's scheme matters only while the page follows it.
@@ -392,7 +542,11 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
             map.fitBounds([[west, south], [east, north]], { padding: 32, maxZoom: 18, duration });
         }
     };
-    const showGrid = (duration) => showBounds(grid.bounds, duration);
+    // A grid is brought into view by the partfield it belongs to, which may be much smaller than its rectangle.
+    const showGrid = (duration) => {
+        const field = markedField();
+        showBounds(field ? bboxOf(field.geometry) : grid.bounds, duration);
+    };
 
     const highlight = () => {
         container.dataset.selected = selected ?? '';
@@ -406,6 +560,8 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
                 map.setFilter(id, ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']]);
             }
         }
+
+        updateMask();
     };
 
     return {
@@ -414,6 +570,7 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
         setData(json, newBounds) {
             data = JSON.parse(json);
             map.getSource('fields')?.setData(data);
+            updateMask();
             if (newBounds) {
                 map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 });
             }
@@ -422,7 +579,7 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
         select(address, reveal) {
             selected = address || null;
             highlight();
-            const feature = selected && data.features.find((f) => f.properties.kind === 'field' && f.properties.address === selected);
+            const feature = markedField();
             if (reveal && feature) {
                 const [west, south, east, north] = bboxOf(feature.geometry);
                 const view = map.getBounds();
@@ -460,6 +617,9 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
                 map.addLayer(gridLayer, 'field-selected');
             }
 
+            // Another grid, or none: a cell read on the last one is gone.
+            closeTip(false);
+            updateMask();
             container.dataset.drawn = 'false';
             map.once('idle', () => { container.dataset.drawn = 'true'; });
             map.setPaintProperty('field-fill', 'fill-opacity', otherFill());

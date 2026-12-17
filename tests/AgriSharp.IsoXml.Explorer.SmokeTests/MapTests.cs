@@ -274,23 +274,39 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await TreeItem("Spring fertilizing").ClickAsync();
 
         await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
-        // The task's partfield is marked.
+        // The task's partfield is marked, and the grid outside it shaded.
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
+        await Expect(map).ToHaveAttributeAsync("data-mask", "PFD1");
         await Expect(picker).ToHaveValueAsync("0");
         await Expect(gridButton).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
             .ToHaveTextAsync(["Zone 2 Low rate: 15000", "Zone 1 Standard rate: 20000", "Zone 3 High rate: 25000"]);
 
-        // A click on a cell shows what it holds, and the task stays chosen. The open legend covers the middle of the map.
+        // Pointing at a cell shows what it holds; a click keeps it shown, and the task chosen. The open legend covers the
+        // middle of the map.
+        var cellText = new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d");
+        var tip = _page.Locator(".map-tip");
         await _page.Locator(".map-legends > summary").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         var box = (await map.BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await Expect(tip).ToHaveTextAsync(cellText);
+        await Expect(tip).Not.ToHaveClassAsync(new Regex("map-tip-pinned"));
         await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
-        await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d"));
+        await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
+        await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(cellText);
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+        // Escape on the map closes it.
+        await map.Locator("canvas").FocusAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(tip).ToBeHiddenAsync();
+        await Expect(_page.Locator(".map-cell")).ToHaveCountAsync(0);
 
-        // Another task: its grid and its partfield.
+        // Another task: its grid and its partfield, without the cell read on the last grid.
+        await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
         await TreeItem("Top dressing").ClickAsync();
+        await Expect(tip).ToBeHiddenAsync();
         await Expect(picker).ToHaveValueAsync("1");
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD2");
@@ -300,6 +316,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await gridButton.ClickAsync();
         await Expect(gridButton).ToHaveAttributeAsync("aria-pressed", "false");
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
+        await Expect(map).ToHaveAttributeAsync("data-mask", "");
         await TreeItem("Spring fertilizing").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Expect(map).ToHaveAttributeAsync("data-grid", "");

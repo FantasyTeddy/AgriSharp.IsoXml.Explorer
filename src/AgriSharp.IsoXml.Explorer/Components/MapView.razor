@@ -101,9 +101,10 @@
                     }
                 </p>
             }
+            @* Shown by the tip on the map, which the script fills; announced here. *@
             @if (_state.CellText(Names) is { } cell)
             {
-                <p class="map-cell">@cell</p>
+                <p class="map-cell visually-hidden">@cell</p>
             }
         </div>
         @* Hidden while it has nothing to show; the script still reads its swatches. *@
@@ -132,6 +133,8 @@
         </details>
         </div>
         <div class="map" @ref="_container"></div>
+        @* What a grid cell holds, by the pointer or where a cell was clicked; filled and placed by the script. *@
+        <div class="map-tip" aria-hidden="true" hidden @ref="_tip"></div>
         @* A partfield clicked on the map, with the way to its details. The script keeps it beside the point clicked. It
            follows the map, so that Tab reaches it from the map, where the click left the focus. *@
         <div class="map-popup" role="group" aria-labelledby="map-popup-title" hidden="@(_popupFor is null)" @ref="_popup"
@@ -306,6 +309,7 @@
     private readonly MapState _state = new();
     private ElementReference _frame;
     private ElementReference _popup;
+    private ElementReference _tip;
 
     // The partfield whose popup is shown: one clicked on the map, until it is closed or another element is chosen.
     private IsoPartfield? _popupFor;
@@ -571,7 +575,7 @@
             {
                 _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
                 _self ??= DotNetObjectReference.Create(this);
-                _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, _popup, Set.Fields.GeoJson, Bounds(bounds), _self);
+                _map = await _module.InvokeAsync<IJSObjectReference>("create", _container, _legend, _popup, _tip, Set.Fields.GeoJson, Bounds(bounds), _self);
                 if (await _map.InvokeAsync<bool>("canFillScreen") != _canFillScreen)
                 {
                     _canFillScreen = !_canFillScreen;
@@ -740,26 +744,44 @@
     }
 
     /// <summary>
-    /// The map was clicked at a position while a grid is shown; returns whether a cell lies there, which the click then
-    /// reads, leaving the task chosen.
+    /// The map was clicked at a position while a grid is shown; returns what the cell there holds, which the click then
+    /// reads, leaving the task chosen; an empty text for a click that reads nothing and chooses nothing; or
+    /// <see langword="null"/> where no cell lies.
     /// </summary>
     [JSInvokable]
-    public bool Inspect(double latitude, double longitude)
+    public string? Inspect(double latitude, double longitude)
     {
         // A grid still being read or drawn for the task just chosen: the click is not one on a partfield, which would
         // choose it in place of the task.
         if (_state.GridPending || (_state.GridChoice is not null && _state.GridMap is null && _state.GridFailure is null))
         {
-            return true;
+            return "";
         }
 
         if (!_state.Inspect(new GeoPosition(latitude, longitude)))
         {
-            return false;
+            return null;
         }
 
         StateHasChanged();
-        return true;
+        return _state.CellText(Names);
+    }
+
+    /// <summary>What a cell of the grid shown holds, for the tip by the pointer; <see langword="null"/> for none.</summary>
+    /// <param name="row">The row, from 0 in the south.</param>
+    /// <param name="column">The column, from 0 in the west.</param>
+    [JSInvokable]
+    public string? DescribeCell(int row, int column) =>
+        _state.GridMap is { } grid && row >= 0 && column >= 0 && row < grid.Rows && column < grid.Columns
+            ? grid.Describe(row, column, Names)
+            : null;
+
+    /// <summary>The tip of the clicked cell was closed: the cell is no longer read.</summary>
+    [JSInvokable]
+    public void CellClosed()
+    {
+        _state.CloseCell();
+        StateHasChanged();
     }
 
     /// <summary>The background map could not be loaded; the map shows a plain background instead.</summary>
