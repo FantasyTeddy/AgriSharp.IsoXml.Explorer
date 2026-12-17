@@ -26,9 +26,9 @@ public class TaskOverviewTests
         Assert.Equal("2027-03-16 09:00 UTC+01:00 to 2027-03-16 09:38 UTC+01:00", card.Worked);
         Assert.Equal(
             [
-                "Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 20000",
-                "Zone 2 Low rate: Nitrogen fertilizer, DDI 1 (hex 0001) = 15000",
-                "Zone 3 High rate: Nitrogen fertilizer, DDI 1 (hex 0001) = 25000",
+                "Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 200 l/ha",
+                "Zone 2 Low rate: Nitrogen fertilizer, DDI 1 (hex 0001) = 150 l/ha",
+                "Zone 3 High rate: Nitrogen fertilizer, DDI 1 (hex 0001) = 250 l/ha",
             ],
             card.Rates);
         // The responsible worker is also allocated: listed once.
@@ -43,6 +43,18 @@ public class TaskOverviewTests
                 (3, "Zone 3 High rate", 1.0),
             ],
             card.Zones.Select(z => ((int)z.Code, z.Zone, z.Share)));
+
+        // A type 2 grid's template zone: the cells hold the rates, so the zone's own value of 0 is not shown.
+        var topDressing = TaskOverview.Tasks(set).Single(t => t.Title == "Top dressing");
+        Assert.Equal(
+            ["Zone 1 Rates per cell: Nitrogen solution, DDI 1 (hex 0001), one value per cell of the grid"],
+            topDressing.Zones.Select(z => $"{z.Zone}: {z.Value}"));
+        Assert.Null(Assert.Single(topDressing.Zones).Share);
+
+        // Also the default zone: the task applies its 0 where no cell does, so it is shown.
+        root.Tasks.Single(t => t.Designator == "Top dressing").DefaultTreatmentZoneCode = 1;
+        Assert.EndsWith(
+            "DDI 1 (hex 0001) = 0 l/ha", Assert.Single(TaskOverview.Tasks(set).Single(t => t.Title == "Top dressing").Zones).Value, StringComparison.Ordinal);
         Assert.Equal(
             [
                 new TaskStep("Planned", StepState.Done, "2027-03-15 08:00 UTC+01:00"),

@@ -124,6 +124,22 @@
         {
             var legend = shown.Legend(Names);
             <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @legend.Caption.</p>
+            @if (legend.NoUnit != UnitGap.None)
+            {
+                var which = legend.NoUnit == UnitGap.All ? "these values" : "some of these values";
+                <p class="map-grid-caption">
+                    @if (Names is null)
+                    {
+                        @:No unit is known for @which: the file states none.
+                        <button type="button" class="link-button" @onclick="OnLoadNames">Load DDI names</button>
+                        @:to use the data dictionary's.
+                    }
+                    else
+                    {
+                        @:No unit is known for @which: neither the file nor the DDI names loaded state one.
+                    }
+                </p>
+            }
             <ul class="map-legend" role="list" aria-label="Legend of the grid">
                 @for (var i = 0; i < legend.Keys.Count; i++)
                 {
@@ -163,7 +179,7 @@
         {
             <div class="message message-warning">
                 The background map could not be loaded from OpenFreeMap, so the partfields are shown on a plain
-                background. To try again, switch "Background maps" off and on again.
+                background. To try again, switch "Background maps" off and on again in the settings.
             </div>
         }
     </div>
@@ -246,8 +262,9 @@
 </section>
 
 @code {
-    // The layers the map can show: the task whose grid and track are shown, chosen here or anywhere on the page; its
-    // grid and track, each of which can be switched off; and the background maps.
+    // The layers the map can show: the task whose grid and track are shown, chosen here or anywhere on the page, and its
+    // grid and track, each of which can be switched off. The background maps are switched in the settings and on the
+    // homepage, which say what loading them sends to OpenFreeMap.
     private RenderFragment Layers =>
         @<div class="map-chip-row" role="group" aria-label="Map layers">
             @if (Set.Grids.Count > 0 || Set.Tracks.Count > 0)
@@ -304,7 +321,6 @@
                     </label>
                 }
             }
-            <span class="map-chip"><BasemapSwitch /></span>
         </div>;
 
     private readonly MapState _state = new();
@@ -366,6 +382,10 @@
     /// <summary>Called when the user asks for the details of the partfield chosen on the map.</summary>
     [Parameter]
     public EventCallback OnDetails { get; set; }
+
+    /// <summary>Opens the way to load DDI names, for units the file does not state.</summary>
+    [Parameter]
+    public EventCallback OnLoadNames { get; set; }
 
     /// <summary>Called with the track read for the map once it is read, or none.</summary>
     [Parameter]
@@ -795,7 +815,7 @@
 
     protected override void OnInitialized() => Basemap.Changed += OnBasemapChanged;
 
-    // Switched here or anywhere else on the page, e.g. in the settings: the map follows at once.
+    // Switched in the settings or on the homepage: the map follows at once.
     private void OnBasemapChanged() => _ = InvokeAsync(() => SetBasemapAsync(Basemap.On));
 
     private async Task SetBasemapAsync(bool on)

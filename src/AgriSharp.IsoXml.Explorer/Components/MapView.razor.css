@@ -1,5 +1,5 @@
 /* The map with what is drawn over it: the layers at the top left, the buttons at the top right, the legend at the
-   bottom left, scale and attribution at the bottom right. */
+   bottom left, the scale and the background maps' credit at the bottom right. */
 .map-frame {
     position: relative;
     flex: 1;
@@ -94,13 +94,8 @@
 }
 
 /* The chip draws the focus for its control. */
-.map-chip select:focus-visible,
-.map-chip ::deep input:focus-visible + .switch-track {
+.map-chip select:focus-visible {
     outline: none;
-}
-
-.map-chip ::deep .switch {
-    font-size: var(--text-sm);
 }
 
 .map-tools {
@@ -181,8 +176,8 @@
     color: var(--text-muted);
 }
 
-/* What a click found, above the legend; both clear of the scale and attribution at the bottom right, which a narrow map
-   puts on lines of their own, and of the layers at the top. */
+/* What a click found, above the legend; both clear of the scale and the credit at the bottom right, and of the layers
+   at the top. */
 .map-overlay {
     position: absolute;
     bottom: var(--space-3);
@@ -191,8 +186,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    /* The attribution of the background maps takes about 25rem. */
-    width: min(22rem, calc(100% - 26rem));
+    /* The credit of the background maps takes about 12rem. */
+    width: min(22rem, calc(100% - 14rem));
     max-height: calc(100% - 7rem);
     pointer-events: none;
 }
@@ -365,15 +360,28 @@
     font-size: var(--text-sm);
 }
 
-/* MapLibre's attribution and scale, in the page's colours. */
-.map ::deep .maplibregl-ctrl-attrib,
+/* The background maps' credit and MapLibre's scale, in the page's colours: the credit small and muted, on a backing
+   that keeps it readable (4.5:1 or more in both schemes) over any part of the map. */
+.map ::deep .map-credit,
 .map ::deep .maplibregl-ctrl-scale {
     background-color: color-mix(in srgb, var(--surface) 85%, transparent);
     color: var(--text);
 }
 
-.map ::deep .maplibregl-ctrl-attrib a {
-    color: var(--text);
+.map ::deep .map-credit {
+    padding: 0 var(--space-1);
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--text-muted);
+}
+
+.map ::deep .map-credit a {
+    color: inherit;
+}
+
+.map ::deep .map-credit a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
 }
 
 .map ::deep .maplibregl-ctrl-scale {

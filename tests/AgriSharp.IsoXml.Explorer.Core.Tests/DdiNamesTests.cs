@@ -60,8 +60,12 @@ public class DdiNamesTests
     {
         var names = await MadeUpAsync();
         var set = await ExampleSet.CreateAsync(Token);
+        // Without the example's value presentation for the tasks' rates: the dictionary scales them.
+        foreach (var variable in set.TaskData.Tasks.SelectMany(t => t.TreatmentZones).SelectMany(z => z.ProcessDataVariables))
+        {
+            variable.ValuePresentation = null;
+        }
 
-        // The task's rates have no value presentation: the dictionary scales them.
         var card = TaskOverview.Tasks(set, null, names)[0];
         Assert.Contains(card.Rates, r => r.EndsWith("Made-up Rate (DDI 1, hex 0001) = 200.00 mu (data dictionary)", StringComparison.Ordinal));
 

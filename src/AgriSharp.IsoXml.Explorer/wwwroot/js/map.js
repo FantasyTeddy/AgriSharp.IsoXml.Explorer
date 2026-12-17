@@ -377,9 +377,18 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
 
     // The background. The partfields are added above it once it has loaded: a style that failed to load cannot be
     // carried over to the next (MapLibre's transformStyle reads it).
-    const style = () => withBasemap
-        ? styleUrls[isDark() ? 'dark' : 'light']
-        : { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': palette.background } }] };
+    const style = () => {
+        credit.hidden = !withBasemap;
+        return withBasemap
+            ? styleUrls[isDark() ? 'dark' : 'light']
+            : { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': palette.background } }] };
+    };
+    // The credit the background maps ask for, short and in the page's style (OpenMapTiles and OpenStreetMap ask for a
+    // visible credit with a link in a corner of the map): shown while they are on, as MapLibre's own would be.
+    const credit = document.createElement('div');
+    credit.className = 'maplibregl-ctrl map-credit';
+    credit.innerHTML = '© <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> '
+        + '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
     const applyStyle = () => {
         if (disposed) {
             return;
@@ -397,7 +406,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         style: style(),
         bounds: [[bounds[0], bounds[1]], [bounds[2], bounds[3]]],
         fitBoundsOptions: { padding: 32, maxZoom: 18 },
-        attributionControl: { compact: false },
+        attributionControl: false,
         // The canvas is a region; the section around it is already called "Map".
         locale: { 'Map.Title': 'Interactive map' },
         // On a long page, the mouse wheel scrolls; Ctrl and the wheel, or two fingers, move the map.
@@ -409,6 +418,8 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
     // The page draws its own buttons to zoom, fit and fill the screen over the map, and the legend at the bottom left.
+    // The credit at the bottom right, below the scale.
+    map.addControl({ onAdd: () => credit, onRemove: () => credit.remove() }, 'bottom-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
 
     // The frame around the map, with the page's buttons and legend, fills the screen as one.

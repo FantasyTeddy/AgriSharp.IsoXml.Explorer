@@ -40,6 +40,24 @@ function format(value, decimals, unit) {
     return value.toFixed(Math.min(decimals, 15)) + (unit ? ` ${unit}` : '');
 }
 
+const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// The tip of a time step: its time, and the least and the most value recorded in it, one value if they are the same.
+function tip(points, decimals, unit) {
+    const values = points.map((point) => point.value[1]).filter((value) => value !== null && value !== undefined);
+    const time = `<div>${escape(points[0]?.axisValueLabel ?? '')}</div>`;
+    if (values.length === 0) {
+        return `${time}<div>Nothing recorded</div>`;
+    }
+
+    const least = Math.min(...values);
+    const most = Math.max(...values);
+    const text = (value) => `<strong>${escape(format(value, decimals, unit))}</strong>`;
+    return format(least, decimals, unit) === format(most, decimals, unit)
+        ? `${time}<div>${text(least)}</div>`
+        : `${time}<div>Least ${text(least)}</div><div>Most ${text(most)}</div>`;
+}
+
 // The options of one chart. `start` is the first record's time as written, in milliseconds since 1970 read as UTC, so
 // that the charts show times as written; `step` is the length of a time step in milliseconds.
 function options(series, start, step, buckets, colours) {
@@ -56,7 +74,7 @@ function options(series, start, step, buckets, colours) {
         grid: { left: 64, right: 16, top: 12, bottom: 28 },
         tooltip: {
             trigger: 'axis',
-            valueFormatter: (value) => format(value, series.decimals, series.unit),
+            formatter: (points) => tip(points, series.decimals, series.unit),
         },
         xAxis: {
             type: 'time',

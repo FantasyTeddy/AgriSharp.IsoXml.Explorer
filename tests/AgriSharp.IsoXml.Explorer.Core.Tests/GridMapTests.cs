@@ -31,13 +31,14 @@ public class GridMapTests
         Assert.Equal((12, 11), (map.Rows, map.Columns));
         Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
         Assert.Equal(
-            [new GridKey("ramp-1", "Zone 2 Low rate: 15000"), new GridKey("ramp-3", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
+            [new GridKey("ramp-1", "Zone 2 Low rate: 150 l/ha"), new GridKey("ramp-3", "Zone 1 Standard rate: 200 l/ha"), new GridKey("ramp-5", "Zone 3 High rate: 250 l/ha")],
             map.Legend(null).Keys);
+        Assert.Equal(UnitGap.None, map.Legend(null).NoUnit);
         // Low in the south-west corner, high in the north-east.
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(2, map.Colours[^1]);
         Assert.Equal(132, map.Colours.Length);
-        Assert.Equal("Row 1, column 1 from the south-west corner: Zone 2 Low rate, DDI 1 (hex 0001) = 15000", map.Describe(0, 0));
+        Assert.Equal("Row 1, column 1 from the south-west corner: Zone 2 Low rate, DDI 1 (hex 0001) = 150 l/ha", map.Describe(0, 0));
         Assert.Empty(map.Problems);
         Assert.Equal(new Dictionary<byte, string> { [1] = "ramp-3", [2] = "ramp-1", [3] = "ramp-5" }, map.ZoneKeys);
     }
@@ -52,12 +53,25 @@ public class GridMapTests
 
         Assert.Equal("DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
         Assert.Equal(["ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Legend(null).Keys.Select(k => k.Key));
-        Assert.Equal(["13000 to under 15160", "15160 to under 17320", "17320 to under 19480", "19480 to under 21640", "21640 to 23800"], map.Legend(null).Keys.Select(k => k.Label));
+        Assert.Equal(
+            ["130 l/ha to under 152 l/ha", "152 l/ha to under 173 l/ha", "173 l/ha to under 195 l/ha", "195 l/ha to under 216 l/ha", "216 l/ha to 238 l/ha"],
+            map.Legend(null).Keys.Select(k => k.Label));
         // 15000 in the south-west corner, 13000 in the dip west of the middle rows, 23800 in the north-east.
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(0, map.Colours[3 * 12]);
         Assert.Equal(4, map.Colours[^1]);
-        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 (hex 0001) = 15000", map.Describe(0, 0));
+        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 (hex 0001) = 150 l/ha", map.Describe(0, 0));
+    }
+
+    [Fact]
+    public async Task Says_where_no_unit_is_known_for_the_values()
+    {
+        var (set, grid) = await WithValuesAsync(column => 1_000 + column);
+
+        var map = await GridMap.ReadAsync(set, grid, Token);
+
+        Assert.Equal(UnitGap.All, map.Legend(null).NoUnit);
+        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 (hex 0001) = 1000, no unit known", map.Describe(0, 0));
     }
 
     [Theory]
@@ -146,6 +160,7 @@ public class GridMapTests
     {
         var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
+        WithoutUnits(task);
         task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0].Value = 0;
 
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
@@ -153,6 +168,18 @@ public class GridMapTests
         Assert.Equal(
             [new GridKey("zero", "Zone 2 Low rate: 0"), new GridKey("ramp-1", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
             map.Legend(null).Keys);
+    }
+
+    [Fact]
+    public async Task Says_when_only_some_zones_have_no_unit()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var task = Fertilizing(set);
+        task.TreatmentZones.Single(z => z.Code == 3).ProcessDataVariables[0].ValuePresentation = null;
+
+        var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
+
+        Assert.Equal(UnitGap.Some, map.Legend(null).NoUnit);
     }
 
     [Fact]
@@ -309,11 +336,12 @@ public class GridMapTests
             MapBounds.Around([new MapBounds(1, 4, 5, 6), null, new MapBounds(3, 2, 7, 8)]));
     }
 
-    // The top dressing's grid with a value for each column, the same in every row.
+    // The top dressing's grid with a value for each column, the same in every row, and without a unit.
     private static async Task<(TaskDataSet Set, IsoGrid Grid)> WithValuesAsync(Func<int, int> value)
     {
         var set = await ExampleSet.CreateAsync(Token);
         var task = set.TaskData.Tasks.Single(t => t.Designator == "Top dressing");
+        WithoutUnits(task);
         var cells = set.CreateValueGridCells(task, task.Grids[0]);
         for (var row = 0; row < cells.Rows; row++)
         {
@@ -325,6 +353,15 @@ public class GridMapTests
 
         set.SetGridCells(cells);
         return (set, task.Grids[0]);
+    }
+
+    // The values as the cells hold them: the example's value presentation removed.
+    private static void WithoutUnits(IsoTask task)
+    {
+        foreach (var variable in task.TreatmentZones.SelectMany(z => z.ProcessDataVariables))
+        {
+            variable.ValuePresentation = null;
+        }
     }
 
     private static IsoTask Fertilizing(TaskDataSet set) => set.TaskData.Tasks.Single(t => t.Designator == "Spring fertilizing");

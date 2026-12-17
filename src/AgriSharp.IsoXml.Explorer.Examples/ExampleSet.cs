@@ -162,10 +162,14 @@ public static class ExampleSet
             Partfield = north,
             ResponsibleWorker = taylor,
         };
+        // The rates the tasks set are shown in l/ha, as the sprayer shows its own (see its device value presentation).
+        var litresPerHectare = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
+        root.ValuePresentations.Add(litresPerHectare);
+
         // One treatment zone with the rate in the sprayer's DDI 1 (volume per area, mm³/m²): 200 l/ha.
         fertilizing.DefaultTreatmentZoneCode = 1;
         var zone = new IsoTreatmentZone { Code = 1, Designator = "Standard rate" };
-        zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 20_000, Product = nitrogen });
+        zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 20_000, Product = nitrogen, ValuePresentation = litresPerHectare });
         fertilizing.TreatmentZones.Add(zone);
         fertilizing.Times.Add(new IsoTime { Start = new DateTimeOffset(2027, 3, 15, 8, 0, 0, TimeSpan.FromHours(1)), Type = IsoTimeType.Planned });
         fertilizing.WorkerAllocations.Add(new IsoWorkerAllocation { Worker = taylor });
@@ -199,7 +203,7 @@ public static class ExampleSet
         root.Tasks.Add(mowing);
         root.Tasks.Add(spraying);
         root.Tasks.Add(topDressing);
-        AddGrids(set, fertilizing, topDressing, nitrogen, tankMix);
+        AddGrids(set, fertilizing, topDressing, nitrogen, tankMix, litresPerHectare);
         await AddTimeLogAsync(set, fertilizing, cancellationToken).ConfigureAwait(false);
 
         // A link list (version 4) gives the first task an ID of another system, as a UUID (made up).
@@ -272,12 +276,13 @@ public static class ExampleSet
     private const double CellNorthSize = 0.0003;
     private const double CellEastSize = 0.0005;
 
-    private static void AddGrids(TaskDataSet set, IsoTask fertilizing, IsoTask topDressing, IsoProduct nitrogen, IsoProduct tankMix)
+    private static void AddGrids(
+        TaskDataSet set, IsoTask fertilizing, IsoTask topDressing, IsoProduct nitrogen, IsoProduct tankMix, IsoValuePresentation litresPerHectare)
     {
         var low = new IsoTreatmentZone { Code = 2, Designator = "Low rate" };
-        low.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 15_000, Product = nitrogen });
+        low.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 15_000, Product = nitrogen, ValuePresentation = litresPerHectare });
         var high = new IsoTreatmentZone { Code = 3, Designator = "High rate" };
-        high.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 25_000, Product = nitrogen });
+        high.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 25_000, Product = nitrogen, ValuePresentation = litresPerHectare });
         fertilizing.TreatmentZones.Add(low);
         fertilizing.TreatmentZones.Add(high);
 
@@ -296,7 +301,7 @@ public static class ExampleSet
 
         // The template zone states which value each cell holds; its own value is 0, which implementations read alike.
         var template = new IsoTreatmentZone { Code = 1, Designator = "Rates per cell" };
-        template.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 0, Product = tankMix });
+        template.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 0, Product = tankMix, ValuePresentation = litresPerHectare });
         topDressing.TreatmentZones.Add(template);
 
         // Over the south field, which spans 6.8 to 388 m east and 61.8 m south to 197 m north.

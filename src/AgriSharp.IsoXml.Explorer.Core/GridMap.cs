@@ -60,7 +60,23 @@ public sealed record GridKey(string Key, string Label);
 /// <summary>What the colours of a grid show, and its legend.</summary>
 /// <param name="Caption">What the colours show, e.g. "DDI 1 (hex 0001), from the least to the most".</param>
 /// <param name="Keys">The legend, in order: each zone or value the cells have, or the five ranges of values.</param>
-public sealed record GridLegend(string Caption, IReadOnlyList<GridKey> Keys);
+/// <param name="NoUnit">
+/// Which of the values are shown without a unit, as neither the file nor the data dictionary the user loaded states one.
+/// </param>
+public sealed record GridLegend(string Caption, IReadOnlyList<GridKey> Keys, UnitGap NoUnit = UnitGap.None);
+
+/// <summary>Which values of a grid have no unit known.</summary>
+public enum UnitGap
+{
+    /// <summary>Every value has a unit, or none is shown by DDI.</summary>
+    None,
+
+    /// <summary>Some of the values.</summary>
+    Some,
+
+    /// <summary>All of them.</summary>
+    All,
+}
 
 /// <summary>
 /// The cells of a grid as the map draws them: each cell's colour, the legend, and what a cell holds when it is clicked.
@@ -185,7 +201,10 @@ public sealed class GridMap
     public (int Row, int Column)? CellAt(GeoPosition position) =>
         _cells.TryGetCell(position, out var row, out var column) ? (row, column) : null;
 
-    /// <summary>What a cell holds, e.g. "Row 3, column 5: Zone 2 Low, DDI 1 (hex 0001) = 15000".</summary>
+    /// <summary>
+    /// What a cell holds, e.g. "Row 3, column 5: Zone 2 Low, DDI 1 (hex 0001) = 15000, no unit known"; the unit is
+    /// missing where neither the file nor the data dictionary the user loaded states one.
+    /// </summary>
     /// <param name="row">The row, from 0 in the south.</param>
     /// <param name="column">The column, from 0 in the west.</param>
     /// <param name="names">The data dictionary the user loaded, if any.</param>
@@ -196,7 +215,8 @@ public sealed class GridMap
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Rows);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, Columns);
         var place = string.Create(CultureInfo.InvariantCulture, $"Row {row + 1}, column {column + 1} from the south-west corner");
-        var values = string.Join("; ", _cells.GetValues(row, column).Select(v => ValueText.Quantity(v.Variable, v.Value, names)));
+        var values = string.Join("; ", _cells.GetValues(row, column).Select(v => ValueText.Quantity(v.Variable, v.Value, names)
+            + (NoUnitKnown(v.Variable, names) ? ", no unit known" : "")));
         if (_cells is ZoneGridCells zones)
         {
             var code = zones.GetZoneCode(row, column);
@@ -231,6 +251,7 @@ public sealed class GridMap
         var colourOf = new Dictionary<byte, byte>();
         Func<IDdiDictionary?, bool, string> caption;
         Func<IDdiDictionary?, bool> allByDictionary = _ => false;
+        Func<IDdiDictionary?, UnitGap> noUnit = _ => UnitGap.None;
         var variable = found.Count > 0 && found.All(z => z.ProcessDataVariables.Count == 1)
             && found.All(z => z.ProcessDataVariables[0].Ddi.Value == found[0].ProcessDataVariables[0].Ddi.Value)
                 ? found[0].ProcessDataVariables[0]
@@ -244,6 +265,7 @@ public sealed class GridMap
             bool AllByDictionary(IDdiDictionary? names) =>
                 ordered.All(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary);
             allByDictionary = AllByDictionary;
+            noUnit = names => GapOf(ordered.Select(z => NoUnitKnown(z.ProcessDataVariables[0], names)));
             caption = (names, all) => $"zones by {ValueText.Ddi(variable.Ddi, names)}, from the least to the most"
                 + (all ? ValueScale.Of(variable, names).Note
                     : ordered.Any(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary)
@@ -304,7 +326,7 @@ public sealed class GridMap
             }
         }
 
-        return new GridMap(cells, bounds, LegendOf(caption, keys, labels, allByDictionary), colours, problems)
+        return new GridMap(cells, bounds, LegendOf(caption, keys, labels, allByDictionary, noUnit), colours, problems)
         {
             ZoneKeys = found.ToDictionary(z => z.Code, z => keys[colourOf[z.Code]]),
         };
@@ -315,11 +337,12 @@ public sealed class GridMap
         Func<IDdiDictionary?, bool, string> caption,
         List<string> keys,
         List<Func<IDdiDictionary?, bool, string>> labels,
-        Func<IDdiDictionary?, bool> allByDictionary) =>
+        Func<IDdiDictionary?, bool> allByDictionary,
+        Func<IDdiDictionary?, UnitGap> noUnit) =>
         names =>
         {
             var all = allByDictionary(names);
-            return new GridLegend(caption(names, all), [.. keys.Select((key, i) => new GridKey(key, labels[i](names, all)))]);
+            return new GridLegend(caption(names, all), [.. keys.Select((key, i) => new GridKey(key, labels[i](names, all)))], noUnit(names));
         };
 
     private static GridMap ByValue(ValueGridCells cells, MapBounds bounds, List<string> problems)
@@ -368,10 +391,22 @@ public sealed class GridMap
             $"{ValueText.Ddi(variable.Ddi, names)}, from the least to the most{(hasZero ? ", 0 apart" : "")}{ValueScale.Of(variable, names).Note}{more}";
 
         // One variable: the caption notes where its unit comes from, the labels need no mark.
-        return new GridMap(cells, bounds, LegendOf(Caption, keys, labels, _ => true), colours, problems);
+        return new GridMap(
+            cells, bounds, LegendOf(Caption, keys, labels, _ => true, names => GapOf([NoUnitKnown(variable, names)])), colours, problems);
     }
 
     private const string Zero = "zero";
+
+    // No unit is known where the file's presentation names none and the dictionary does not scale the value: a DDI
+    // the dictionary lists without a unit has none.
+    private static bool NoUnitKnown(IsoProcessDataVariable variable, IDdiDictionary? names) =>
+        ValueScale.Of(variable, names) is { Unit: null, Source: not ValueSource.Dictionary };
+
+    private static UnitGap GapOf(IEnumerable<bool> missing)
+    {
+        var all = missing.ToList();
+        return all.All(m => m) ? UnitGap.All : all.Any(m => m) ? UnitGap.Some : UnitGap.None;
+    }
 
     private static string Ramp(int step) => string.Create(CultureInfo.InvariantCulture, $"ramp-{step}");
 

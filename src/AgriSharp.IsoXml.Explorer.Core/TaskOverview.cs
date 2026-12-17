@@ -355,9 +355,19 @@ public static class TaskOverview
     // Each value a treatment zone sets: the default zone first, then the others by code.
     private static List<ZoneRate> Zones(IsoTask task, IDdiDictionary? names)
     {
+        // The zones a type 2 grid takes as its template: they say what each cell holds, the cells hold the values. A
+        // template value of 0, which implementations read alike, is neither shown nor measured; implementations differ
+        // on other values, so those are shown as they are. A zone the task also applies as its default, where the
+        // position is lost or out of the field, applies its 0 there, so it is shown.
+        var perCell = task.Grids.Where(g => g.Type == IsoGridType.Type2 && g.TreatmentZoneCode is not null)
+            .Select(g => g.TreatmentZoneCode!.Value).ToHashSet();
+        perCell.ExceptWith(new[] { task.DefaultTreatmentZoneCode, task.PositionLostTreatmentZoneCode, task.OutOfFieldTreatmentZoneCode }
+            .OfType<byte>());
+        bool PerCell(IsoTreatmentZone zone, IsoProcessDataVariable variable) => variable.Value == 0 && perCell.Contains(zone.Code);
+
         // The largest value of each DDI, which the bars of that DDI are measured against.
         var largest = new Dictionary<ushort, (long Most, int Count)>();
-        foreach (var variable in task.TreatmentZones.SelectMany(z => z.ProcessDataVariables))
+        foreach (var variable in task.TreatmentZones.SelectMany(z => z.ProcessDataVariables.Where(v => !PerCell(z, v))))
         {
             var (most, count) = largest.GetValueOrDefault(variable.Ddi.Value);
             largest[variable.Ddi.Value] = (Math.Max(most, variable.Value), count + 1);
@@ -389,6 +399,12 @@ public static class TaskOverview
             foreach (var variable in zone.ProcessDataVariables)
             {
                 var product = Name(variable.Product) is { } p ? $"{p.Text}, " : "";
+                if (PerCell(zone, variable))
+                {
+                    rates.Add(new ZoneRate(zone.Code, label, $"{product}{ValueText.Ddi(variable.Ddi, names)}, one value per cell of the grid", null));
+                    continue;
+                }
+
                 var (most, count) = largest[variable.Ddi.Value];
                 rates.Add(new ZoneRate(
                     zone.Code,

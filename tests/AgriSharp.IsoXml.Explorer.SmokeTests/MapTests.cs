@@ -58,30 +58,11 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
 
-        // Refused here, as without a connection: the partfields stay on a plain background.
+        // Refused here, as without a connection: the partfields stay on a plain background, without the maps' credit.
         await Expect(_page.Locator(".map-panel .message-warning")).ToContainTextAsync("could not be loaded from OpenFreeMap");
+        await Expect(_page.Locator(".map-credit")).ToBeHiddenAsync();
         Assert.NotEmpty(_basemapRequests);
         await ChooseNorthFieldOnTheMapAsync();
-        await NoErrorsAsync();
-    }
-
-    [Fact]
-    public async Task Switching_off_on_the_map_drops_the_background_at_once()
-    {
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
-        var map = _page.Locator(".map");
-        await Expect(_page.Locator(".map-panel .message-warning")).ToContainTextAsync("could not be loaded from OpenFreeMap");
-
-        await _page.Locator(".map-panel").GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
-
-        await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
-        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
-        var requests = _basemapRequests.Count;
-        await ChooseNorthFieldOnTheMapAsync();
-        Assert.Equal(requests, _basemapRequests.Count);
-        // Kept for the next visit.
-        await _page.ReloadAsync();
-        await Expect(_page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
         await NoErrorsAsync();
     }
 
@@ -99,11 +80,14 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await Expect(settings).Not.ToBeVisibleAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Settings" })).ToBeFocusedAsync();
-        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
         await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
         var requests = _basemapRequests.Count;
         await ChooseNorthFieldOnTheMapAsync();
         Assert.Equal(requests, _basemapRequests.Count);
+        // Kept for the next visit.
+        await _page.ReloadAsync();
+        await Expect(_page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
         await NoErrorsAsync();
     }
 
@@ -115,10 +99,11 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
 
         await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
-        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).Not.ToBeCheckedAsync();
         await ChooseNorthFieldOnTheMapAsync();
         Assert.Empty(_basemapRequests);
         await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
+        // No credit for maps not shown.
+        await Expect(_page.Locator(".map-credit")).ToBeHiddenAsync();
         await NoErrorsAsync();
     }
 
@@ -163,8 +148,9 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-zoom", new Regex(@"^\d"));
         var fitted = double.Parse((await map.GetAttributeAsync("data-zoom"))!, System.Globalization.CultureInfo.InvariantCulture);
 
-        // The layers, the buttons and the legend are part of the map.
-        await Expect(region.GetByRole(AriaRole.Group, new() { Name = "Map layers" }).GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToBeVisibleAsync();
+        // The layers, the buttons and the legend are part of the map; the background maps are switched elsewhere.
+        await Expect(region.GetByRole(AriaRole.Group, new() { Name = "Map layers" }).GetByRole(AriaRole.Combobox, new() { Name = "Task shown on the map" })).ToBeVisibleAsync();
+        await Expect(region.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToHaveCountAsync(0);
         // Folded at first, so that the map has its room.
         await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeHiddenAsync();
 
@@ -321,7 +307,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var legendToggle = _page.Locator(".map-legends > summary");
         await legendToggle.ClickAsync();
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
-            .ToHaveTextAsync(["Zone 2 Low rate: 15000", "Zone 1 Standard rate: 20000", "Zone 3 High rate: 25000"]);
+            .ToHaveTextAsync(["Zone 2 Low rate: 150 l/ha", "Zone 1 Standard rate: 200 l/ha", "Zone 3 High rate: 250 l/ha"]);
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Chosen partfield")).ToBeVisibleAsync();
 
         // Pointing at a cell shows what it holds; a click keeps it shown, and the task chosen. The open legend covers the
@@ -416,6 +402,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var chart = (await values.Locator("[data-chart]").First.BoundingBoxAsync())!;
         await _page.Mouse.MoveAsync(chart.X + (chart.Width / 2), chart.Y + (chart.Height / 2));
         await Expect(map).ToHaveAttributeAsync("data-moment", new Regex(@"^\d+$"));
+        // The tip names the least and the most area worked in the time step.
+        await Expect(values.Locator("[data-chart]").First).ToContainTextAsync(new Regex(@"Least [\d.]+ ha\s*Most [\d.]+ ha"));
         await _page.Mouse.MoveAsync(5, chart.Y);
         await Expect(map).ToHaveAttributeAsync("data-moment", "");
 
