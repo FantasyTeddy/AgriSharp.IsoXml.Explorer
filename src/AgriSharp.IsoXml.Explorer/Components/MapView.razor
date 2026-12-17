@@ -638,7 +638,7 @@
             try
             {
                 await _map.InvokeVoidAsync(
-                    "setTrack", track is { Points: > 0 } ? track.Coordinates : null, track?.Parts, track?.Bounds is { } b ? Bounds(b) : null, changes.RevealTrack);
+                    "setTrack", track is { Points: > 0 } ? track.Coordinates : null, track?.Parts, track?.Times, track?.Bounds is { } b ? Bounds(b) : null, changes.RevealTrack);
             }
             catch (JSException ex)
             {

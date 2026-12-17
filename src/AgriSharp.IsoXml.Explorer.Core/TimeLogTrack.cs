@@ -36,6 +36,10 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 /// reads them as they are.
 /// </param>
 /// <param name="Parts">The index of each part's first position; the track breaks between parts.</param>
+/// <param name="Times">
+/// When each kept position was recorded, as little-endian 64-bit floating-point milliseconds since 1970, the time as the
+/// TimeLog writes it read as UTC, as the charts take it: the map's script reads them as they are.
+/// </param>
 /// <param name="Records">How many records were read.</param>
 /// <param name="Positions">How many of them have a position that the track uses.</param>
 /// <param name="Spacing">
@@ -49,6 +53,7 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 public sealed record TimeLogTrack(
     byte[] Coordinates,
     int[] Parts,
+    byte[] Times,
     long Records,
     long Positions,
     double Spacing,
@@ -145,7 +150,7 @@ public sealed record TimeLogTrack(
                     if (Usable(position.Longitude, position.Latitude, record.PositionStatus))
                     {
                         positions++;
-                        thinner.Add(position.Longitude, position.Latitude);
+                        thinner.Add(position.Longitude, position.Latitude, (record.Time - DateTime.UnixEpoch).TotalMilliseconds);
                     }
                     else
                     {
@@ -166,10 +171,11 @@ public sealed record TimeLogTrack(
                 }
             }
 
-            var (coordinates, parts) = thinner.Finish();
+            var (coordinates, parts, times) = thinner.Finish();
             return new TimeLogTrack(
                 MemoryMarshal.AsBytes(coordinates.AsSpan()).ToArray(),
                 parts,
+                MemoryMarshal.AsBytes(times.AsSpan()).ToArray(),
                 records,
                 positions,
                 thinner.Spacing,

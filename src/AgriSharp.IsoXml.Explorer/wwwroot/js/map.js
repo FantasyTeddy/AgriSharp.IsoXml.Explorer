@@ -99,11 +99,8 @@ function gridImage(grid, colours) {
     return canvas.toDataURL('image/png');
 }
 
-// The track as GeoJSON: `bytes` holds 64-bit floats, longitude and latitude in turn; `parts` the index of each part's
-// first position.
-function trackData(bytes, parts) {
-    // Copied, as a Float64Array needs an offset that is a multiple of 8.
-    const values = new Float64Array(bytes.slice().buffer);
+// The track as GeoJSON: `values` holds longitude and latitude in turn; `parts` the index of each part's first position.
+function trackData(values, parts) {
     const count = values.length / 2;
     const lines = parts.map((start, part) => {
         const end = part + 1 < parts.length ? parts[part + 1] : count;
@@ -164,7 +161,8 @@ export function focusIfLost(element) {
 // and `container.dataset.selected` names the marked partfield, `container.dataset.mask` the partfield outside which the
 // grid is shaded ('' for none), `container.dataset.linked` the partfield outlined for a row or link pointed at
 // elsewhere on the page ('' for none), `container.dataset.grid` the rows and columns of the grid shown ('' for none),
-// `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.zoom` the zoom
+// `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.moment` the
+// position of the track marked for a moment pointed at ('' for none), `container.dataset.zoom` the zoom
 // level.
 export async function create(container, legend, popup, tip, geoJson, bounds, dotnet) {
     const maplibregl = await load();
@@ -249,16 +247,112 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         map.addSource('track', { type: 'geojson', data: track.data });
         map.addLayer({ id: 'track-casing', type: 'line', source: 'track', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': palette.background, 'line-width': 4.5 } }, 'line-casing');
         map.addLayer({ id: 'track', type: 'line', source: 'track', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': palette.track, 'line-width': 2.5 } }, 'line-casing');
+        // The moment pointed at in the charts or on the track, above everything else.
+        map.addSource('track-moment', { type: 'geojson', data: momentData() });
+        map.addLayer({ id: 'track-moment', type: 'circle', source: 'track-moment', paint: { 'circle-color': palette.track, 'circle-radius': 6, 'circle-stroke-color': palette.background, 'circle-stroke-width': 2 } });
+    };
+    // The track and the TimeLog's charts point at the same moment: pointing at one marks it on the other. The charts
+    // and the map tell each other through an event on the document, `timelog-time`, with the time in the charts' terms
+    // (milliseconds since 1970, the TimeLog's time read as UTC) or null, and who pointed.
+    let moment = -1;
+    const momentData = () => ({
+        type: 'FeatureCollection',
+        features: track && moment >= 0
+            ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [track.coordinates[2 * moment], track.coordinates[(2 * moment) + 1]] } }]
+            : [],
+    });
+    const showMoment = (index) => {
+        if (index === moment) {
+            return;
+        }
+
+        moment = index;
+        container.dataset.moment = index >= 0 ? String(index) : '';
+        map.getSource('track-moment')?.setData(momentData());
+    };
+    // The track's times, and its positions in the order they were recorded: a TimeLog's clock may step back, so the
+    // order of the records need not be the order in time.
+    const withTimes = (shown, times) => {
+        const order = Uint32Array.from(times.keys()).sort((a, b) => times[a] - times[b]);
+        const starts = new Set(shown.parts);
+        return { ...shown, times, order, starts };
+    };
+    // Where the machine was at a time: the last kept position recorded at or before it, as the positions in between lie
+    // closer to it than the track's spacing, e.g. through a stop. Past the end of a part, or before the first position,
+    // only within half a minute, as the position was lost or the machine not yet started [assumption: a span chosen for
+    // the map, longer than a few missed records].
+    const positionAt = (time) => {
+        const { times, order, starts } = track;
+        let low = 0;
+        let high = order.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (times[order[middle]] <= time) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        if (low === 0) {
+            return order.length > 0 && times[order[0]] - time <= 30_000 ? order[0] : -1;
+        }
+
+        const index = order[low - 1];
+        // The next position in time follows in the same part: the machine was on its way between the two.
+        const within = low < order.length && order[low] === index + 1 && !starts.has(index + 1);
+        return within || time - times[index] <= 30_000 ? index : -1;
+    };
+    // The kept position nearest to a point on the map, as the map's projection measures it.
+    const positionNear = (lngLat) => {
+        const scale = Math.cos(lngLat.lat * Math.PI / 180);
+        const values = track.coordinates;
+        let best = -1;
+        let bestDistance = Infinity;
+        for (let i = 0; i < values.length / 2; i++) {
+            const east = (values[2 * i] - lngLat.lng) * scale;
+            const north = values[(2 * i) + 1] - lngLat.lat;
+            const distance = (east * east) + (north * north);
+            if (distance < bestDistance) {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
+    };
+    const tellMoment = (time) => document.dispatchEvent(new CustomEvent('timelog-time', { detail: { time, from: 'map' } }));
+    const onChartsMoment = (event) => {
+        if (event.detail.from !== 'map' && track) {
+            showMoment(event.detail.time === null ? -1 : positionAt(event.detail.time));
+        }
+    };
+    document.addEventListener('timelog-time', onChartsMoment);
+    let onTrack = false;
+    const pointTrack = (point, lngLat) => {
+        const hit = Boolean(track && lngLat) && at([[point.x - 4, point.y - 4], [point.x + 4, point.y + 4]], ['track']).length > 0;
+        if (hit) {
+            const index = positionNear(lngLat);
+            showMoment(index);
+            tellMoment(track.times[index]);
+        } else if (onTrack) {
+            showMoment(-1);
+            tellMoment(null);
+        }
+
+        onTrack = hit;
     };
     const removeTrack = () => {
-        for (const id of ['track', 'track-casing']) {
+        for (const id of ['track-moment', 'track', 'track-casing']) {
             if (map.getLayer(id)) {
                 map.removeLayer(id);
             }
         }
 
-        if (map.getSource('track')) {
-            map.removeSource('track');
+        for (const id of ['track-moment', 'track']) {
+            if (map.getSource(id)) {
+                map.removeSource(id);
+            }
         }
     };
     const overlay = () => ({
@@ -553,10 +647,12 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         map.getCanvas().style.cursor = field ? 'pointer' : '';
         markRow(field?.address ?? null);
         hover(event.lngLat, field ?? null);
+        pointTrack(event.point, event.lngLat);
     });
     map.on('mouseout', () => {
         markRow(null);
         hover(null, null);
+        pointTrack(null, null);
     });
 
     // Pointing at, or focusing, a partfield or task elsewhere on the page (data-map-field) outlines its field here;
@@ -710,8 +806,18 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         },
         // Shows a track, or none for null: see trackData for `bytes` and `parts`; `trackBounds` is [west, south, east,
         // north]. If `reveal`, also moves the map to the track when it is not fully in view.
-        setTrack(bytes, parts, trackBounds, reveal) {
-            track = bytes ? { data: trackData(bytes, parts), bounds: trackBounds } : null;
+        // `times` holds when each position was recorded, as little-endian 64-bit floating-point numbers.
+        setTrack(bytes, parts, times, trackBounds, reveal) {
+            // Copied, as a Float64Array needs an offset that is a multiple of 8.
+            const coordinates = bytes ? new Float64Array(bytes.slice().buffer) : null;
+            track = bytes ? withTimes({ data: trackData(coordinates, parts), bounds: trackBounds, coordinates, parts }, new Float64Array(times.slice().buffer)) : null;
+            moment = -1;
+            container.dataset.moment = '';
+            // A moment pointed at on the last track is gone from the charts too.
+            if (onTrack) {
+                onTrack = false;
+                tellMoment(null);
+            }
             container.dataset.track = track ? String(bytes.length / 16) : '';
             if (!styleLoaded) {
                 revealTrack = Boolean(track && reveal);
@@ -757,6 +863,10 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             disposed = true;
             document.removeEventListener('fullscreenchange', onFullscreen);
             document.removeEventListener('pointerover', fromPage);
+            document.removeEventListener('timelog-time', onChartsMoment);
+            if (onTrack) {
+                tellMoment(null);
+            }
             document.removeEventListener('focusin', fromPage);
             markRow(null);
             popupSize?.disconnect();

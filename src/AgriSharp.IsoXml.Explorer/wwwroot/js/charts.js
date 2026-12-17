@@ -117,6 +117,47 @@ export async function render(list, start, step, buckets, series) {
     draw();
     echarts.connect('timelog');
 
+    // The moment pointed at in a chart is marked on the map's track, and the one pointed at on the track is shown here
+    // (map.js): an event on the document, `timelog-time`, with the time in milliseconds or null, and who pointed.
+    let fromMap = false;
+    const tell = (time) => document.dispatchEvent(new CustomEvent('timelog-time', { detail: { time, from: 'charts' } }));
+    for (const { chart } of charts) {
+        chart.on('updateAxisPointer', (event) => {
+            if (!fromMap) {
+                tell(event.axesInfo?.[0]?.value ?? null);
+            }
+        });
+        chart.on('globalout', () => tell(null));
+    }
+
+    const onMapMoment = (event) => {
+        if (event.detail.from !== 'map' || charts.length === 0) {
+            return;
+        }
+
+        const { time } = event.detail;
+        fromMap = true;
+        try {
+            if (time === null) {
+                // The tip, and the line across the charts at its time.
+                charts.forEach(({ chart }) => {
+                    chart.dispatchAction({ type: 'hideTip' });
+                    chart.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' });
+                });
+                delete list.dataset.moment;
+            } else {
+                // At the time's place on the first chart, also where its step holds no value; the connected charts
+                // follow. Outside the part zoomed into, there is no tip.
+                const { chart } = charts[0];
+                chart.dispatchAction({ type: 'showTip', x: chart.convertToPixel({ xAxisIndex: 0 }, time), y: chart.getHeight() / 2 });
+                list.dataset.moment = String(Math.floor((time - start) / step));
+            }
+        } finally {
+            fromMap = false;
+        }
+    };
+    document.addEventListener('timelog-time', onMapMoment);
+
     const resize = new ResizeObserver(() => charts.forEach(({ chart }) => chart.resize()));
     resize.observe(list);
     // The colour scheme can change while the charts are shown.
@@ -126,6 +167,8 @@ export async function render(list, start, step, buckets, series) {
     media.addEventListener('change', draw);
     list.dataset.drawn = String(charts.length);
     shown.set(list, () => {
+        document.removeEventListener('timelog-time', onMapMoment);
+        tell(null);
         resize.disconnect();
         observer.disconnect();
         media.removeEventListener('change', draw);

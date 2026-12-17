@@ -412,6 +412,13 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
+        // Pointing at a moment in a chart marks where the machine was then on the track, until the pointer leaves.
+        var chart = (await values.Locator("[data-chart]").First.BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(chart.X + (chart.Width / 2), chart.Y + (chart.Height / 2));
+        await Expect(map).ToHaveAttributeAsync("data-moment", new Regex(@"^\d+$"));
+        await _page.Mouse.MoveAsync(5, chart.Y);
+        await Expect(map).ToHaveAttributeAsync("data-moment", "");
+
         // The map takes the height the dock leaves; the separator changes it, and the bar folds it.
         var frame = _page.Locator(".map-frame");
         var mapHeight = (await frame.BoundingBoxAsync())!.Height;

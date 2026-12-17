@@ -21,20 +21,22 @@ public sealed class TrackThinner
     private readonly int _capacity;
     private readonly double _breakDistance;
 
-    // Longitude and latitude of each kept position, in turn; the index of each part's first position.
+    // Longitude and latitude of each kept position, in turn; the time of each; the index of each part's first position.
     private readonly List<double> _coordinates = [];
+    private readonly List<double> _times = [];
     private readonly List<int> _parts = [];
 
     private bool _inPart;
     private (double Longitude, double Latitude) _lastKept;
     private (double Longitude, double Latitude) _lastAdded;
 
-    // The last position added that was not kept: it ends the part if no other follows.
-    private (double Longitude, double Latitude)? _end;
+    // The last position added that was not kept, with its time: it ends the part if no other follows.
+    private ((double Longitude, double Latitude) Position, double Time)? _end;
 
-    // The defaults [assumption, chosen for the map, not from the standard]: 250,000 positions is 4 MB to send to the
-    // map and draws without delay; 0.5 m is finer than a map shows at any field-sized zoom; 100 m is more than a machine
-    // at work covers between two records logged a second or so apart, so a longer gap is a pause or a lost position.
+    // The defaults [assumption, chosen for the map, not from the standard]: 250,000 positions, with their times, is 6 MB
+    // to send to the map and draws without delay; 0.5 m is finer than a map shows at any field-sized zoom; 100 m is more
+    // than a machine at work covers between two records logged a second or so apart, so a longer gap is a pause or a
+    // lost position.
 
     /// <summary>The distance in metres between two positions in a row above which the track breaks, by default.</summary>
     public const double DefaultBreakDistance = 100;
@@ -66,7 +68,10 @@ public sealed class TrackThinner
     public bool Cut { get; private set; }
 
     /// <summary>Adds a position in degrees.</summary>
-    public void Add(double longitude, double latitude)
+    /// <param name="longitude">The longitude.</param>
+    /// <param name="latitude">The latitude.</param>
+    /// <param name="time">When the position was recorded, kept with it, e.g. milliseconds since 1970.</param>
+    public void Add(double longitude, double latitude, double time = 0)
     {
         if (Cut)
         {
@@ -84,15 +89,15 @@ public sealed class TrackThinner
         {
             _inPart = true;
             _parts.Add(Count);
-            Keep(position);
+            Keep(position, time);
         }
         else if (Distance(_lastKept, position) >= Spacing)
         {
-            Keep(position);
+            Keep(position, time);
         }
         else
         {
-            _end = position;
+            _end = (position, time);
         }
 
         if (Count > _capacity)
@@ -106,20 +111,21 @@ public sealed class TrackThinner
     {
         if (_end is { } end)
         {
-            Keep(end);
+            Keep(end.Position, end.Time);
         }
 
         _inPart = false;
     }
 
     /// <summary>
-    /// The kept positions as longitude and latitude in turn, and the index of each part's first position. A part of
-    /// one position, which no line can be drawn through, is left out.
+    /// The kept positions as longitude and latitude in turn, the index of each part's first position, and the time of
+    /// each kept position. A part of one position, which no line can be drawn through, is left out.
     /// </summary>
-    public (double[] Coordinates, int[] Parts) Finish()
+    public (double[] Coordinates, int[] Parts, double[] Times) Finish()
     {
         Break();
         var coordinates = new List<double>(_coordinates.Count);
+        var times = new List<double>(_times.Count);
         var parts = new List<int>(_parts.Count);
         for (var part = 0; part < _parts.Count; part++)
         {
@@ -128,16 +134,18 @@ public sealed class TrackThinner
             {
                 parts.Add(coordinates.Count / 2);
                 coordinates.AddRange(CollectionsMarshal.AsSpan(_coordinates)[(start * 2)..(end * 2)]);
+                times.AddRange(CollectionsMarshal.AsSpan(_times)[start..end]);
             }
         }
 
-        return ([.. coordinates], [.. parts]);
+        return ([.. coordinates], [.. parts], [.. times]);
     }
 
-    private void Keep((double Longitude, double Latitude) position)
+    private void Keep((double Longitude, double Latitude) position, double time)
     {
         _coordinates.Add(position.Longitude);
         _coordinates.Add(position.Latitude);
+        _times.Add(time);
         _lastKept = position;
         _end = null;
     }
@@ -176,6 +184,7 @@ public sealed class TrackThinner
             }
 
             _coordinates.RemoveRange(kept * 2, _coordinates.Count - (kept * 2));
+            _times.RemoveRange(kept, _times.Count - kept);
         }
     }
 
@@ -187,6 +196,7 @@ public sealed class TrackThinner
     {
         _coordinates[to * 2] = _coordinates[from * 2];
         _coordinates[(to * 2) + 1] = _coordinates[(from * 2) + 1];
+        _times[to] = _times[from];
     }
 
     private static double Distance((double Longitude, double Latitude) a, (double Longitude, double Latitude) b)
