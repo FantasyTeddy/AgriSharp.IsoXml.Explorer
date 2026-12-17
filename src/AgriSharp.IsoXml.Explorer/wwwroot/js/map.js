@@ -10,6 +10,10 @@ const styleUrls = {
     dark: 'https://tiles.openfreemap.org/styles/dark',
 };
 
+// The partfields' names are drawn in the page's font, from its own file: MapLibre draws the glyphs itself, so neither
+// a glyph server nor, with background maps on, OpenFreeMap's glyphs are asked for them.
+const fontFaces = { Inter: [{ url: new URL('../lib/inter/inter-latin-wght-normal.woff2', import.meta.url).href }] };
+
 let library = null;
 
 // Loads MapLibre and its style sheet once.
@@ -187,6 +191,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     // While a partfield is marked, the others are dimmed, so that the map is about what is chosen.
     const otherFill = () => fillOpacity(selected ? 0.12 : 0.35);
     const otherOutline = () => (selected ? 0.45 : 1);
+    const nameOrder = () => ['case', ['==', ['get', 'address'], selected ?? ''], 0, 1];
     const gridSource = () => {
         const [west, south, east, north] = grid.bounds;
         grid.url ??= gridImage(grid, gridColours(legend));
@@ -268,6 +273,9 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             { id: 'line', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': palette.line, 'line-width': 2 } },
             { id: 'guidance', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'guidance'], paint: { 'line-color': palette.guidance, 'line-width': 2, 'line-dasharray': [4, 2] } },
             { id: 'point', type: 'circle', source: 'fields', filter: ['==', ['get', 'kind'], 'point'], paint: { 'circle-color': palette.point, 'circle-radius': 4, 'circle-stroke-color': palette.outline, 'circle-stroke-width': 1 } },
+            // Where names would overlap, MapLibre leaves some out: the marked partfield's goes first, at least within
+            // its tile of the map.
+            { id: 'field-name', type: 'symbol', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], layout: { 'text-field': ['get', 'title'], 'text-font': ['Inter'], 'text-size': 12, 'text-max-width': 8, 'symbol-sort-key': nameOrder() }, paint: { 'text-color': palette.outline, 'text-halo-color': palette.background, 'text-halo-width': 1.5 } },
         ],
     });
 
@@ -313,6 +321,8 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     document.addEventListener('fullscreenchange', onFullscreen);
     map.on('style.load', () => {
         styleLoaded = true;
+        // Added to each style as it loads, also to OpenFreeMap's, which are given by address; its own fonts stay.
+        map.setFontFaces({ ...map.getStyle()['font-faces'], ...fontFaces });
         const own = overlay();
         map.addSource('fields', own.sources.fields);
         for (const layer of own.layers) {
@@ -553,6 +563,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         if (map.getLayer('field-fill')) {
             map.setPaintProperty('field-fill', 'fill-opacity', otherFill());
             map.setPaintProperty('field-outline', 'line-opacity', otherOutline());
+            map.setLayoutProperty('field-name', 'symbol-sort-key', nameOrder());
         }
 
         for (const id of ['field-selected', 'field-selected-outline']) {
