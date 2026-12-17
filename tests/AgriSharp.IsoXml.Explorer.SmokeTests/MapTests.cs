@@ -187,13 +187,30 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
-    public async Task Shows_a_clicked_partfield_in_a_popup_that_leads_to_its_details()
+    public async Task Chooses_a_clicked_partfield_without_a_popup_beside_the_details()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+
+        await ChooseNorthFieldOnTheMapAsync(popup: false);
+
+        // The details beside the map show it; a popup would repeat them.
+        await Expect(_page.GetByRole(AriaRole.Complementary, new() { Name = "Details" })
+            .GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Group, new() { Name = "North field" })).ToBeHiddenAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Shows_a_clicked_partfield_in_a_popup_in_narrow_windows()
+    {
+        await _page.SetViewportSizeAsync(820, 800);
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".workspace")).ToHaveAttributeAsync("data-narrow", "true");
         var popup = _page.GetByRole(AriaRole.Group, new() { Name = "North field" });
 
-        await ChooseNorthFieldOnTheMapAsync();
+        await ChooseNorthFieldOnTheMapAsync(popup: true);
         await Expect(popup).ToBeVisibleAsync();
         await Expect(popup.Locator("p")).ToHaveTextAsync(["Stated area 12.5 ha", "Boundary 12.5413 ha, 0.3 % more than stated", "1 task"]);
         // Tab goes on from the map, where the click left the focus, to the popup.
@@ -205,29 +222,23 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         Assert.InRange(box.X, map.X, map.X + map.Width - box.Width);
         Assert.InRange(box.Y, map.Y, map.Y + map.Height - box.Height);
 
-        // Details: the focus moves to the partfield's details, and the popup goes.
-        await popup.GetByRole(AriaRole.Button, new() { Name = "Details" }).ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeFocusedAsync();
-        await Expect(popup).ToBeHiddenAsync();
-
         // Escape on the map closes it, and leaves the focus there.
-        await ChooseNorthFieldOnTheMapAsync();
+        await _page.Locator(".map canvas").FocusAsync();
         await _page.Keyboard.PressAsync("Escape");
         await Expect(popup).ToBeHiddenAsync();
         await Expect(_page.Locator(".map canvas")).ToBeFocusedAsync();
 
         // So does Escape in the popup, which returns to the map.
-        await ChooseNorthFieldOnTheMapAsync();
+        await ChooseNorthFieldOnTheMapAsync(popup: true);
         await popup.GetByRole(AriaRole.Button, new() { Name = "Close" }).FocusAsync();
         await _page.Keyboard.PressAsync("Escape");
         await Expect(popup).ToBeHiddenAsync();
         await Expect(_page.Locator(".map canvas")).ToBeFocusedAsync();
 
-        // Choosing another element elsewhere also closes it.
-        await ChooseNorthFieldOnTheMapAsync();
-        await TreeItem("South field").ClickAsync();
+        // A window grown wide shows the details beside the map: the popup goes.
+        await ChooseNorthFieldOnTheMapAsync(popup: true);
+        await _page.SetViewportSizeAsync(1280, 900);
         await Expect(popup).ToBeHiddenAsync();
-        // Without a popup, the map shows the chosen partfield's areas.
         await Expect(_page.Locator(".map-chosen")).ToBeVisibleAsync();
         await NoErrorsAsync();
     }
@@ -248,39 +259,68 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
-    public async Task Shows_a_chosen_grid_with_its_legend_and_follows_the_chosen_task()
+    public async Task Shows_the_chosen_tasks_grid_which_a_button_hides()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var map = _page.Locator(".map");
-        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Grid" });
+        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Task shown on the map" });
+        var gridButton = _page.GetByRole(AriaRole.Button, new() { Name = "Grid", Exact = true });
         await Expect(picker).ToHaveValueAsync("");
+        await Expect(picker.Locator("option")).ToHaveTextAsync(
+            ["Choose a task to show its grid or track", "Spring fertilizing (grid and track)", "Top dressing (grid)"]);
+        await Expect(gridButton).ToHaveCountAsync(0);
 
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Grid: Spring fertilizing" });
+        await TreeItem("Spring fertilizing").ClickAsync();
 
         await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
+        // The task's partfield is marked.
+        await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
+        await Expect(picker).ToHaveValueAsync("0");
+        await Expect(gridButton).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
             .ToHaveTextAsync(["Zone 2 Low rate: 15000", "Zone 1 Standard rate: 20000", "Zone 3 High rate: 25000"]);
-        // A click in the north field also shows the cell under it.
-        await ChooseNorthFieldOnTheMapAsync();
+
+        // A click on a cell shows what it holds, and the task stays chosen. The open legend covers the middle of the map.
+        await _page.Locator(".map-legends > summary").ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        var box = (await map.BoundingBoxAsync())!;
+        await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
 
-        var topDressing = TreeItem("Top dressing");
-        await topDressing.ClickAsync();
-
+        // Another task: its grid and its partfield.
+        await TreeItem("Top dressing").ClickAsync();
         await Expect(picker).ToHaveValueAsync("1");
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
+        await Expect(map).ToHaveAttributeAsync("data-selected", "PFD2");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
 
-        // "No grid", then the same task again: its grid comes back.
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "No grid" });
+        // The button hides the grid, also for the next task chosen, until it is pressed again.
+        await gridButton.ClickAsync();
+        await Expect(gridButton).ToHaveAttributeAsync("aria-pressed", "false");
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
-        await topDressing.ClickAsync();
+        await TreeItem("Spring fertilizing").ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
+        await Expect(map).ToHaveAttributeAsync("data-grid", "");
+        await gridButton.ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
+
+        // Picking a task on the map chooses it on the page.
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Top dressing (grid)" });
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK4$"));
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
 
-        // Picking a grid chooses its task on the page.
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Grid: Spring fertilizing" });
-        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+        // A task without a grid, or a partfield: no grid.
+        await TreeItem("Mowing").ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-grid", "");
+        await Expect(map).ToHaveAttributeAsync("data-selected", "PFD3");
+        await Expect(picker.Locator("option").First).ToHaveTextAsync("Mowing: no grid or track");
+        await Expect(gridButton).ToHaveCountAsync(0);
+        await TreeItem("North field").ClickAsync();
+        await Expect(picker.Locator("option")).ToHaveTextAsync(["Tasks on North field with a grid or track", "Spring fertilizing (grid and track)"]);
+        await TreeItem("Meadow").ClickAsync();
+        await Expect(_page.GetByText("No task on Meadow has a grid or track")).ToBeVisibleAsync();
         await NoErrorsAsync();
     }
 
@@ -290,17 +330,20 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var map = _page.Locator(".map");
-        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Track" });
-        await Expect(picker).ToHaveValueAsync("");
+        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "Task shown on the map" });
+        var trackButton = _page.GetByRole(AriaRole.Button, new() { Name = "Track", Exact = true });
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(map).Not.ToHaveAttributeAsync("data-track", new Regex("."));
 
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Track: Spring fertilizing" });
+        await picker.SelectOptionAsync(new SelectOptionValue { Label = "Spring fertilizing (grid and track)" });
 
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await Expect(_page.Locator(".map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("2,012 records");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
-        // Picking a track chooses its task on the page.
+        // Picking a task on the map chooses it on the page.
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+        await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "true");
 
         // Its values, charted in the dock below the map.
         var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog values" });
@@ -348,13 +391,21 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
-        // "No track", then the task again: its track comes back.
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "No track" });
+        // The button hides the track and its charts, also when the task is chosen again, until it is pressed again.
+        await trackButton.ClickAsync();
+        await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "false");
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
         await TreeItem("Spring fertilizing").ClickAsync();
-        await Expect(picker).ToHaveValueAsync("0");
+        await Expect(map).ToHaveAttributeAsync("data-track", "");
+        await trackButton.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
+
+        // Another task without a TimeLog: no track, and no charts of another task.
+        await TreeItem("Top dressing").ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-track", "");
+        await Expect(values.Locator(".timelog-charts")).ToHaveCountAsync(0);
+        await Expect(trackButton).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }
 
@@ -388,19 +439,21 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         }
     }
 
-    // The map shows all partfields; the middle of its upper half lies in the north field.
-    private async Task ChooseNorthFieldOnTheMapAsync()
+    // The map shows all partfields; the middle of its upper half lies in the north field. In narrow windows the
+    // click shows the popup, which the announcement then mentions.
+    private async Task ChooseNorthFieldOnTheMapAsync(bool popup = false)
     {
         var map = _page.Locator(".map");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await map.ScrollIntoViewIfNeededAsync();
         var box = await map.BoundingBoxAsync();
         Assert.NotNull(box);
-        await _page.Mouse.ClickAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * 0.4f));
+        await _page.Mouse.ClickAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * (popup ? 0.35f : 0.4f)));
 
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("[#&]select=PFD1$"));
-        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated. Its details are a button away, after the map.");
+        var areas = "North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated.";
+        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync(popup ? areas + " Its details are a button away, after the map." : areas);
     }
 
     // An element's row in the navigator tree.

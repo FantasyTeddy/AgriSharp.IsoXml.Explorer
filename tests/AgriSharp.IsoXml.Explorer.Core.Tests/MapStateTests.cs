@@ -7,29 +7,69 @@ namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 public class MapStateTests
 {
     [Fact]
-    public async Task A_chosen_task_shows_its_grid_and_other_elements_leave_it()
+    public async Task A_chosen_task_shows_its_grid_and_marks_its_partfield_and_other_elements_show_no_grid()
     {
         var (_, opened) = await OpenAsync();
         var state = new MapState();
         state.Show(opened, null);
         await state.ReadGridAsync();
         Assert.Null(state.GridChoice);
-        Assert.Equal(-1, state.GridIndex);
 
-        state.Show(opened, Task(opened, "Top dressing"));
+        var task = Task(opened, "Top dressing");
+        state.Show(opened, task);
         Assert.True(state.GridPending);
         await state.ReadGridAsync();
-        Assert.Equal(1, state.GridIndex);
+        Assert.Same(opened.Grids[1], state.GridChoice);
+        Assert.Same(state.GridChoice, state.TaskGrid);
         Assert.NotNull(state.GridMap);
-        Assert.True(state.Changes().Reveal);
+        var changes = state.Changes();
+        Assert.True(changes.Reveal);
+        Assert.Same(task.Partfield!.Target, state.Chosen);
+        Assert.Equal(("PFD2", true, true), (changes.Address, changes.Mark, changes.BringIntoView));
+        Drawn(state);
 
-        state.Show(opened, opened.Set.TaskData.Partfields[0]);
-        Assert.False(state.GridPending);
-        Assert.Equal(1, state.GridIndex);
+        // A partfield, even the task's own: no grid, so that the map shows nothing of a task not chosen.
+        state.Show(opened, task.Partfield.Target);
+        Assert.True(state.GridPending);
+        await state.ReadGridAsync();
+        Assert.Null(state.GridChoice);
+        Assert.Equal((true, null), (state.Changes().Grid, state.Changes().GridMap));
+
+        // A task without a grid shows none either, and marks its partfield.
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        await state.ReadGridAsync();
+        state.Show(opened, Task(opened, "Mowing"));
+        Assert.True(state.GridPending);
+        await state.ReadGridAsync();
+        Assert.Null(state.GridMap);
+        Assert.Null(state.TaskGrid);
+        Assert.Equal("PFD3", state.Changes().Address);
     }
 
     [Fact]
-    public async Task Draws_a_grid_chosen_again_from_the_page_after_None()
+    public async Task Offers_the_tasks_with_a_grid_or_track_of_the_chosen_partfield_or_all()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, null);
+        Assert.Equal(["Spring fertilizing", "Top dressing"], state.LayerTasks.Select(t => t.Designator));
+
+        var partfields = opened.Set.TaskData.Partfields;
+        state.Show(opened, partfields[0]);
+        Assert.Equal(["Spring fertilizing"], state.LayerTasks.Select(t => t.Designator));
+        state.Show(opened, partfields[2]);
+        Assert.Empty(state.LayerTasks);
+
+        // A task chosen: all of them, to pick another.
+        state.Show(opened, Task(opened, "Mowing"));
+        Assert.Equal(2, state.LayerTasks.Count);
+        Assert.Empty(state.TaskTracks);
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        Assert.Single(state.TaskTracks);
+    }
+
+    [Fact]
+    public async Task The_grid_switch_hides_grids_until_it_is_switched_on_again()
     {
         var (_, opened) = await OpenAsync();
         var state = new MapState();
@@ -38,17 +78,24 @@ public class MapStateTests
         await state.ReadGridAsync();
         Drawn(state);
 
-        state.ChooseGrid(-1);
+        state.ShowGrid(false);
+        Assert.True(state.GridPending);
         await state.ReadGridAsync();
-        Assert.True(state.Changes().Grid);
+        Assert.Equal((true, null), (state.Changes().Grid, state.Changes().GridMap));
+        Assert.NotNull(state.TaskGrid);
         Drawn(state);
 
-        // The page still has the task chosen: choosing it again shows its grid again.
+        // Choosing the task again, or another, keeps the grids hidden.
         state.Follow(task);
+        Assert.False(state.GridPending);
+        state.Show(opened, Task(opened, "Top dressing"));
+        Assert.False(state.GridPending);
+
+        state.ShowGrid(true);
         await state.ReadGridAsync();
         var changes = state.Changes();
         Assert.True(changes.Grid);
-        Assert.NotNull(changes.GridMap);
+        Assert.Same(opened.Grids[1], state.GridChoice);
         Assert.True(changes.Reveal);
     }
 
@@ -79,12 +126,11 @@ public class MapStateTests
     {
         var (_, opened) = await OpenAsync();
         var state = new MapState();
-        state.Show(opened, null);
         // Reads wait while the set is held, e.g. during a conversion.
         var release = await opened.HoldForChangeAsync();
-        state.ChooseGrid(0);
+        state.Show(opened, Task(opened, "Spring fertilizing"));
         var reading = state.ReadGridAsync();
-        state.ChooseGrid(1);
+        state.Show(opened, Task(opened, "Top dressing"));
         release();
         await reading;
 
@@ -168,14 +214,13 @@ public class MapStateTests
     {
         var (_, opened) = await OpenAsync();
         var state = new MapState();
-        state.Show(opened, null);
-        state.ChooseGrid(0);
+        state.Show(opened, Task(opened, "Spring fertilizing"));
         await state.ReadGridAsync();
         var first = state.Changes();
         state.SendingGrid(first);
 
         // While the map was told the first grid, the second was chosen and read.
-        state.ChooseGrid(1);
+        state.Show(opened, Task(opened, "Top dressing"));
         await state.ReadGridAsync();
         state.GridNotDrawn(first, "Too large for this device.");
 
@@ -215,7 +260,7 @@ public class MapStateTests
 
         await state.ReadTrackAsync(() => { });
 
-        Assert.Equal(0, state.TrackIndex);
+        Assert.Same(opened.Tracks[0], state.TrackChoice);
         Assert.Equal(ExampleSet.TimeLogRecords, state.Track!.Records);
         Assert.Null(state.TrackProgress);
         var changes = state.Changes();
@@ -223,16 +268,30 @@ public class MapStateTests
         state.SendingTrack(changes);
         Assert.False(state.Changes().Track);
 
-        // Another task without a TimeLog leaves the track as it is.
+        // Another task without a TimeLog: the map is told to show no track.
         state.Show(opened, Task(opened, "Mowing"));
-        Assert.False(state.TrackPending);
-
-        // None: the map is told to show no track.
-        state.ChooseTrack(-1);
+        Assert.True(state.TrackPending);
         await state.ReadTrackAsync(() => { });
         Assert.Null(state.Track);
         changes = state.Changes();
         Assert.Equal((true, null), (changes.Track, changes.TimeLogTrack));
+        state.SendingTrack(changes);
+
+        // Switched off, the task's track is not shown, nor that of the next task chosen.
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        state.ShowTrack(false);
+        Assert.Null(state.TrackChoice);
+        await state.ReadTrackAsync(() => { });
+        Assert.False(state.Changes().Track);
+        state.Show(opened, Task(opened, "Top dressing"));
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        Assert.Null(state.TrackChoice);
+
+        // Picking the task's TimeLog switches tracks on again.
+        state.ChooseTrack(0);
+        Assert.True(state.TrackOn);
+        Assert.True(state.TrackPending);
+        Assert.Same(state.TaskTracks[0], state.TrackChoice);
     }
 
     [Fact]
@@ -325,25 +384,26 @@ public class MapStateTests
         state.Show(session.Current!, null);
         Assert.Null(state.Extent);
 
-        state.ChooseTrack(0);
+        var fertilizing = Task(session.Current!, "Spring fertilizing");
+        state.Show(session.Current!, fertilizing);
         await state.ReadTrackAsync(() => { });
         var extent = state.Extent;
         Assert.NotNull(extent);
 
         // No track, or another being read: the map stays where it was rather than going away.
-        state.ChooseTrack(-1);
+        state.Show(session.Current!, null);
         await state.ReadTrackAsync(() => { });
         Assert.Equal(extent, state.Extent);
-        state.ChooseTrack(0);
+        state.Show(session.Current!, fertilizing);
         Assert.True(state.TrackPending);
         Assert.Equal(extent, state.Extent);
         await state.ReadTrackAsync(() => { });
 
         // A converted revision reads the track again, in the same place.
         await session.ConvertAsync(IsoVersion.V3);
-        state.Show(session.Current!, null);
+        state.Show(session.Current!, Task(session.Current!, "Spring fertilizing"));
         Assert.True(state.TrackPending);
-        state.ChooseTrack(-1);
+        state.Show(session.Current!, null);
         await state.ReadTrackAsync(() => { });
         Assert.Equal(extent, state.Extent);
 

@@ -149,7 +149,8 @@ export function focusIfLost(element) {
 }
 
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
-// a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, BasemapFailed() when the
+// a partfield is clicked, Inspect(latitude, longitude) when the map is clicked while a grid is shown, which says whether
+// the click read a cell and so chooses no partfield, BasemapFailed() when the
 // background cannot be loaded, FullscreenChanged(full) when the map's frame fills the screen or leaves it, and Dismiss()
 // when a click finds no partfield. `popup`, which the page shows for a clicked partfield, is kept beside the point clicked.
 // `container.dataset.drawn` is 'true' once the partfields are drawn on the current background, and
@@ -180,6 +181,9 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
 
     // While a grid is shown, the partfields are outlines only, so that the cells show their legend's colours.
     const fillOpacity = (opacity) => (grid ? 0 : opacity);
+    // While a partfield is marked, the others are dimmed, so that the map is about what is chosen.
+    const otherFill = () => fillOpacity(selected ? 0.12 : 0.35);
+    const otherOutline = () => (selected ? 0.45 : 1);
     const gridSource = () => {
         const [west, south, east, north] = grid.bounds;
         grid.url ??= gridImage(grid, gridColours(legend));
@@ -207,9 +211,9 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
     const overlay = () => ({
         sources: { fields: { type: 'geojson', data } },
         layers: [
-            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': fillOpacity(0.35) } },
+            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': otherFill() } },
             { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': fillOpacity(0.55) } },
-            { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5 } },
+            { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5, 'line-opacity': otherOutline() } },
             { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
             { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5] } },
             // A border in the background's colour keeps lines readable on cells of a similar colour.
@@ -304,13 +308,16 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
         return present.length > 0 ? map.queryRenderedFeatures(where, { layers: present }) : [];
     };
 
-    // A click chooses the partfield under it: a point or line near the click first, then the area it lies in. On a
-    // cell of the grid, it also shows what the cell holds.
-    map.on('click', (event) => {
+    // A click on a cell of the grid shows what the cell holds, and the chosen task stays chosen. Elsewhere, a click
+    // chooses the partfield under it: a point or line near the click first, then the area it lies in.
+    map.on('click', async (event) => {
         // The page asks the library which cell the position lies in, so that a click on a cell edge picks the cell the
         // library would.
         if (grid) {
-            tell('Inspect', event.lngLat.lat, event.lngLat.lng);
+            const onCell = await dotnet.invokeMethodAsync('Inspect', event.lngLat.lat, event.lngLat.lng).catch(() => false);
+            if (onCell || disposed) {
+                return;
+            }
         }
 
         const near = [[event.point.x - 4, event.point.y - 4], [event.point.x + 4, event.point.y + 4]];
@@ -389,6 +396,11 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
 
     const highlight = () => {
         container.dataset.selected = selected ?? '';
+        if (map.getLayer('field-fill')) {
+            map.setPaintProperty('field-fill', 'fill-opacity', otherFill());
+            map.setPaintProperty('field-outline', 'line-opacity', otherOutline());
+        }
+
         for (const id of ['field-selected', 'field-selected-outline']) {
             if (map.getLayer(id)) {
                 map.setFilter(id, ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']]);
@@ -450,7 +462,7 @@ export async function create(container, legend, popup, geoJson, bounds, dotnet) 
 
             container.dataset.drawn = 'false';
             map.once('idle', () => { container.dataset.drawn = 'true'; });
-            map.setPaintProperty('field-fill', 'fill-opacity', fillOpacity(0.35));
+            map.setPaintProperty('field-fill', 'fill-opacity', otherFill());
             map.setPaintProperty('field-selected', 'fill-opacity', fillOpacity(0.55));
             if (grid && reveal) {
                 showGrid(reducedMotion() ? 0 : 400);

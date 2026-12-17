@@ -17,23 +17,31 @@
                         {
                             <p>
                                 The partfields' boundaries, lines and points. Click a partfield to choose it; the list of
-                                elements offers the same.
+                                elements offers the same. The chosen partfield, or the chosen task's, is marked, and the
+                                others are dimmed.
                             </p>
                         }
                         @if (_state.Extent is not null && Set.Grids.Count > 0 && Set.Tracks.Count > 0)
                         {
                             <p>
-                                Choosing a task shows its grid and the track of its TimeLog, where the machine recorded its
-                                positions; click a cell to see what it holds.
+                                The map shows the grid of the chosen task and the track of its TimeLog, where the machine
+                                recorded its positions. Switched off, the grid or track stays hidden for the tasks chosen
+                                next. Click a cell to see what it holds.
                             </p>
                         }
                         else if (_state.Extent is not null && Set.Grids.Count > 0)
                         {
-                            <p>Choosing a task shows its grid; click a cell to see what it holds.</p>
+                            <p>
+                                The map shows the grid of the chosen task; switched off, it stays hidden for the tasks
+                                chosen next. Click a cell to see what it holds.
+                            </p>
                         }
                         else if (Set.Tracks.Count > 0)
                         {
-                            <p>Choosing a task shows the track of its TimeLog, where the machine recorded its positions.</p>
+                            <p>
+                                The map shows the track of the chosen task's TimeLog, where the machine recorded its
+                                positions; switched off, it stays hidden for the tasks chosen next.
+                            </p>
                         }
                     </HelpButton>
                 }
@@ -80,7 +88,7 @@
         <div class="map-overlay">
         @* Stays on the page, so that a partfield or cell clicked on the map is announced. *@
         <div class="map-readout" aria-live="polite">
-            @if (_state.Chosen is { } chosen)
+            @if (Selected is IsoPartfield chosen)
             {
                 var (stated, boundary) = TaskOverview.Areas(chosen, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
                 @* Announced; shown too while there is no popup, e.g. for a partfield chosen in the list. *@
@@ -234,34 +242,63 @@
 </section>
 
 @code {
-    // The layers the map can show: a grid and a track to choose, and the background maps.
+    // The layers the map can show: the task whose grid and track are shown, chosen here or anywhere on the page; its
+    // grid and track, each of which can be switched off; and the background maps.
     private RenderFragment Layers =>
         @<div class="map-chip-row" role="group" aria-label="Map layers">
-            @if (Set.Grids.Count > 0)
+            @if (Set.Grids.Count > 0 || Set.Tracks.Count > 0)
             {
-                <label class="map-chip">
-                    <Icon Name="grid" />
-                    <select value="@GridValue" @onchange="ChooseGridAsync" aria-label="Grid">
-                        <option value="">No grid</option>
-                        @for (var i = 0; i < Set.Grids.Count; i++)
-                        {
-                            <option value="@i">Grid: @Set.Grids[i].Title</option>
-                        }
-                    </select>
-                </label>
-            }
-            @if (Set.Tracks.Count > 0)
-            {
-                <label class="map-chip">
-                    <Icon Name="track" />
-                    <select value="@TrackValue" @onchange="ChooseTrackAsync" aria-label="Track" @ref="_trackSelect">
-                        <option value="">No track</option>
-                        @for (var i = 0; i < Set.Tracks.Count; i++)
-                        {
-                            <option value="@i">Track: @Set.Tracks[i].Title</option>
-                        }
-                    </select>
-                </label>
+                var tasks = _state.LayerTasks;
+                var listed = _state.Task is { } current && tasks.Contains(current);
+                @if (tasks.Count > 0 || _state.Task is not null)
+                {
+                    <label class="map-chip">
+                        <Icon Name="tasks" />
+                        <select value="@TaskValue(tasks)" @onchange="e => ChooseTaskAsync(e, tasks)" aria-label="Task shown on the map" @ref="_taskSelect">
+                            @if (!listed)
+                            {
+                                <option value="">@TaskPrompt(tasks)</option>
+                            }
+                            @for (var i = 0; i < tasks.Count; i++)
+                            {
+                                <option value="@i">@ModelTree.Name(tasks[i]) (@LayerText(tasks[i]))</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else if (Selected is IsoPartfield partfield)
+                {
+                    <span class="map-chip map-chip-note">No task on @ModelTree.Name(partfield) has a grid or track</span>
+                }
+
+                @if (_state.TaskGrid is not null)
+                {
+                    <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.GridOn ? "true" : "false")" @onclick="ToggleGridAsync">
+                        <Icon Name="grid" /> Grid
+                    </button>
+                }
+
+                var taskTracks = _state.TaskTracks;
+                @if (taskTracks.Count == 1)
+                {
+                    <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.TrackOn ? "true" : "false")" @onclick="ToggleTrackAsync"
+                            @ref="_trackControl">
+                        <Icon Name="track" /> Track
+                    </button>
+                }
+                else if (taskTracks.Count > 1)
+                {
+                    <label class="map-chip">
+                        <Icon Name="track" />
+                        <select value="@TrackValue(taskTracks)" @onchange="ChooseTrackAsync" aria-label="Track" @ref="_trackControl">
+                            <option value="">No track</option>
+                            @for (var i = 0; i < taskTracks.Count; i++)
+                            {
+                                <option value="@i">TimeLog @taskTracks[i].TimeLog.FileName</option>
+                            }
+                        </select>
+                    </label>
+                }
             }
             <span class="map-chip"><BasemapSwitch /></span>
         </div>;
@@ -275,10 +312,18 @@
     private bool _canFillScreen;
     private bool _fullScreen;
 
-    // A track chosen before there was a map: once it is read, the map appears with the choices on it, and the focus
-    // follows the choice there.
-    private ElementReference _trackSelect;
-    private bool _refocusTrack;
+    // A task or track chosen before there was a map: once the track is read, the map appears with the choices on it,
+    // and the focus follows to the control used, there.
+    private ElementReference _taskSelect;
+    private ElementReference _trackControl;
+    private Refocus _refocus;
+
+    private enum Refocus
+    {
+        None,
+        Task,
+        Track,
+    }
     private ElementReference _container;
     private ElementReference _legend;
     private ElementReference _heading;
@@ -302,9 +347,16 @@
     [Parameter]
     public IDdiDictionary? Names { get; set; }
 
-    /// <summary>Called with the partfield the user clicked on the map, or the task whose grid was picked.</summary>
+    /// <summary>Called with the partfield the user clicked on the map, or the task picked on the map.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
+
+    /// <summary>
+    /// Whether the window is narrow, where the details are a drawer: a partfield clicked on the map shows a popup with
+    /// the way to them. In wide windows the details beside the map show it.
+    /// </summary>
+    [Parameter]
+    public bool Narrow { get; set; }
 
     /// <summary>Called when the user asks for the details of the partfield chosen on the map.</summary>
     [Parameter]
@@ -317,22 +369,57 @@
     private TimeLogTrack? _announced;
 
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track, _state.GridOn, _state.TrackOn];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
     private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.Track is { Points: > 0 } || _state.GridMap is not null;
 
-    private string GridValue => _state.GridIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+    private static string Number(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private string TrackValue => _state.TrackIndex is var index and >= 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+    private string TaskValue(IReadOnlyList<IsoTask> tasks) =>
+        _state.Task is { } task && IndexOf(tasks, task) is var index and >= 0 ? Number(index) : "";
+
+    private string TrackValue(IReadOnlyList<TrackChoice> tracks) =>
+        _state.TrackChoice is { } track && IndexOf(tracks, track) is var index and >= 0 ? Number(index) : "";
+
+    // What the task picker offers while the chosen element is not one of its tasks, e.g. "Mowing: no grid or track".
+    private string TaskPrompt(IReadOnlyList<IsoTask> tasks) => Selected switch
+    {
+        IsoTask task => $"{ModelTree.Name(task)}: no grid or track",
+        IsoPartfield field => $"Tasks on {ModelTree.Name(field)} with a grid or track",
+        _ => tasks.Count == 1 ? "Choose the task to show its grid or track" : "Choose a task to show its grid or track",
+    };
+
+    // E.g. "grid and track", "track".
+    private string LayerText(IsoTask task)
+    {
+        var grid = Set.Grids.Any(g => ReferenceEquals(g.Task, task));
+        var tracks = Set.Tracks.Count(t => ReferenceEquals(t.Task, task));
+        var track = tracks switch { 0 => null, 1 => "track", _ => $"{tracks} tracks" };
+        return grid && track is not null ? $"grid and {track}" : grid ? "grid" : track!;
+    }
+
+    private static int IndexOf<T>(IReadOnlyList<T> items, T item)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (Equals(items[i], item))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
 
     private static string Percent(double share) => share.ToString("P0", System.Globalization.CultureInfo.InvariantCulture);
 
     protected override void OnParametersSet()
     {
-        // Another element chosen elsewhere, or another set: the popup goes.
-        if (_popupFor is not null && (!ReferenceEquals(Selected, _popupFor) || !ReferenceEquals(Set, _state.Set)))
+        // Another element chosen elsewhere, another set, or a window grown wide, where the details show the partfield:
+        // the popup goes.
+        if (_popupFor is not null && (!ReferenceEquals(Selected, _popupFor) || !ReferenceEquals(Set, _state.Set) || !Narrow))
         {
             _popupFor = null;
         }
@@ -342,8 +429,8 @@
     }
 
     /// <summary>
-    /// An element was chosen on the page, also one chosen already: a task shows its grid, e.g. again after "No grid" was
-    /// picked; other elements leave the grid as it is. The grid is read when the page renders next.
+    /// An element was chosen on the page, also one chosen already: a task shows its grid and track, each if switched on;
+    /// anything else shows neither. They are read when the page renders next.
     /// </summary>
     public void Follow(IsoElement? element) => _state.Follow(element);
 
@@ -404,30 +491,47 @@
         }
     }
 
-    private async Task ChooseTrackAsync(ChangeEventArgs e)
-    {
-        _refocusTrack = _state.Extent is null;
-        _state.ChooseTrack(int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1);
-        // The track's task becomes the page's choice, so that the address names it; the page then reads the track.
-        if (_state.TrackChoice is { } chosen)
-        {
-            await OnSelect.InvokeAsync(new ElementTarget(chosen.Task, null));
-        }
+    private static int Parse(ChangeEventArgs e) =>
+        int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1;
 
+    // A task picked on the map becomes the page's choice, so that the details and the address name it; the page then
+    // follows it here, and the grid and track are read.
+    private async Task ChooseTaskAsync(ChangeEventArgs e, IReadOnlyList<IsoTask> tasks)
+    {
+        if (Parse(e) is var index and >= 0 && index < tasks.Count)
+        {
+            _refocus = _state.Extent is null ? Refocus.Task : Refocus.None;
+            await OnSelect.InvokeAsync(new ElementTarget(tasks[index], null));
+        }
+    }
+
+    private async Task ToggleGridAsync()
+    {
+        _state.ShowGrid(!_state.GridOn);
+        if (_state.GridPending)
+        {
+            await _state.ReadGridAsync();
+        }
+    }
+
+    private async Task ToggleTrackAsync()
+    {
+        _refocus = _state.Extent is null ? Refocus.Track : Refocus.None;
+        _state.ShowTrack(!_state.TrackOn);
         if (_state.TrackPending)
         {
             await ReadTrackAsync();
         }
     }
 
-    private async Task ChooseGridAsync(ChangeEventArgs e)
+    // One of the chosen task's several TimeLogs, or none.
+    private async Task ChooseTrackAsync(ChangeEventArgs e)
     {
-        _state.ChooseGrid(int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1);
-        await _state.ReadGridAsync();
-        // The grid's task becomes the page's choice, so that the address names it.
-        if (_state.GridChoice is { } chosen)
+        _refocus = _state.Extent is null ? Refocus.Track : Refocus.None;
+        _state.ChooseTrack(Parse(e));
+        if (_state.TrackPending)
         {
-            await OnSelect.InvokeAsync(new ElementTarget(chosen.Task, null));
+            await ReadTrackAsync();
         }
     }
 
@@ -449,6 +553,12 @@
 
         if (_state.Extent is not { } bounds)
         {
+            // A choice that is read to no map, e.g. a task with its track switched off, leaves nothing to follow.
+            if (!_state.TrackPending && _state.TrackProgress is null)
+            {
+                _refocus = Refocus.None;
+            }
+
             // Nothing to show: the container is gone, and with it the map.
             await RemoveMapAsync();
             return;
@@ -468,10 +578,11 @@
                     StateHasChanged();
                 }
 
-                if (_refocusTrack)
+                if (_refocus != Refocus.None)
                 {
-                    _refocusTrack = false;
-                    await _module.InvokeVoidAsync("focusIfLost", _trackSelect);
+                    var control = _refocus == Refocus.Task ? _taskSelect : _trackControl;
+                    _refocus = Refocus.None;
+                    await _module.InvokeVoidAsync("focusIfLost", control);
                 }
             }
             else if (changes.Fields)
@@ -571,7 +682,10 @@
         StateHasChanged();
     }
 
-    /// <summary>A partfield was clicked on the map: it is chosen, and its popup shown.</summary>
+    /// <summary>
+    /// A partfield was clicked on the map: it is chosen; in narrow windows its popup is shown, with the way to the
+    /// details' drawer.
+    /// </summary>
     [JSInvokable]
     public async Task Choose(string address)
     {
@@ -579,7 +693,7 @@
         {
             _state.Clicked(address);
             await OnSelect.InvokeAsync(target);
-            _popupFor = target.Element as IsoPartfield;
+            _popupFor = Narrow ? target.Element as IsoPartfield : null;
             StateHasChanged();
         }
     }
@@ -625,14 +739,27 @@
         }
     }
 
-    /// <summary>The map was clicked at a position while a grid is shown.</summary>
+    /// <summary>
+    /// The map was clicked at a position while a grid is shown; returns whether a cell lies there, which the click then
+    /// reads, leaving the task chosen.
+    /// </summary>
     [JSInvokable]
-    public void Inspect(double latitude, double longitude)
+    public bool Inspect(double latitude, double longitude)
     {
-        if (_state.Inspect(new GeoPosition(latitude, longitude)))
+        // A grid still being read or drawn for the task just chosen: the click is not one on a partfield, which would
+        // choose it in place of the task.
+        if (_state.GridPending || (_state.GridChoice is not null && _state.GridMap is null && _state.GridFailure is null))
         {
-            StateHasChanged();
+            return true;
         }
+
+        if (!_state.Inspect(new GeoPosition(latitude, longitude)))
+        {
+            return false;
+        }
+
+        StateHasChanged();
+        return true;
     }
 
     /// <summary>The background map could not be loaded; the map shows a plain background instead.</summary>

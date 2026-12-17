@@ -42,9 +42,10 @@ public sealed record MapChanges(
     bool KeepView = false);
 
 /// <summary>
-/// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, the grid and
-/// the TimeLog track chosen on the map or followed from the page's choice, their content once read, a clicked cell,
-/// and why something cannot be shown.
+/// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, or the chosen
+/// task's partfield; the chosen task's grid and TimeLog track, each of which can be switched off; their content once
+/// read, a clicked cell, and why something cannot be shown. Only the chosen task's grid and track are shown, so that
+/// the map, the TimeLog charts and the details are about the same task.
 /// </summary>
 /// <remarks>
 /// The page calls <see cref="Show"/> whenever it renders, reads a pending grid and track, and then asks for the
@@ -81,8 +82,50 @@ public sealed class MapState
     /// <summary>The main element chosen on the page.</summary>
     public IsoElement? Selected { get; private set; }
 
-    /// <summary>The chosen partfield, which the map marks.</summary>
-    public IsoPartfield? Chosen => Selected as IsoPartfield;
+    /// <summary>The partfield the map marks: the chosen one, or the chosen task's.</summary>
+    public IsoPartfield? Chosen => Selected switch
+    {
+        IsoPartfield partfield => partfield,
+        IsoTask task => task.Partfield?.Target,
+        _ => null,
+    };
+
+    /// <summary>The chosen task, whose grid and track the map shows; <see langword="null"/> while no task is chosen.</summary>
+    public IsoTask? Task => Selected as IsoTask;
+
+    /// <summary>The chosen task's grid, shown or not, or <see langword="null"/>.</summary>
+    public GridChoice? TaskGrid => GridOf(Task);
+
+    /// <summary>The chosen task's TimeLogs that have a track, shown or not.</summary>
+    public IReadOnlyList<TrackChoice> TaskTracks => Set is { } set && Task is { } task
+        ? [.. set.Tracks.Where(t => ReferenceEquals(t.Task, task))]
+        : [];
+
+    /// <summary>
+    /// The tasks with a grid or a track, to choose one of them on the map: those of the chosen partfield, or all of
+    /// them.
+    /// </summary>
+    public IReadOnlyList<IsoTask> LayerTasks
+    {
+        get
+        {
+            if (Set is not { } set)
+            {
+                return [];
+            }
+
+            var partfield = Selected as IsoPartfield;
+            return [.. set.Set.TaskData.Tasks.Where(t =>
+                (partfield is null || ReferenceEquals(t.Partfield?.Target, partfield))
+                && (set.Grids.Any(g => ReferenceEquals(g.Task, t)) || set.Tracks.Any(r => ReferenceEquals(r.Task, t))))];
+        }
+    }
+
+    /// <summary>Whether the chosen task's grid is shown when it has one; on until the user switches it off.</summary>
+    public bool GridOn { get; private set; } = true;
+
+    /// <summary>Whether the chosen task's track is shown when it has one; on until the user switches it off.</summary>
+    public bool TrackOn { get; private set; } = true;
 
     /// <summary>
     /// What the map shows at first: the partfields, or without them the grids and the track read; <see langword="null"/>
@@ -97,9 +140,6 @@ public sealed class MapState
 
     /// <summary>The grid chosen, or <see langword="null"/> for none.</summary>
     public GridChoice? GridChoice { get; private set; }
-
-    /// <summary>The position of the chosen grid in the set's <see cref="OpenedTaskData.Grids"/>, or -1 for none.</summary>
-    public int GridIndex => Set is null || GridChoice is null ? -1 : IndexOf(Set.Grids, GridChoice);
 
     /// <summary>The chosen grid's cells, once read and while they can be shown.</summary>
     public GridMap? GridMap { get; private set; }
@@ -120,9 +160,6 @@ public sealed class MapState
     /// <summary>The TimeLog whose track is chosen, or <see langword="null"/> for none.</summary>
     public TrackChoice? TrackChoice { get; private set; }
 
-    /// <summary>The position of the chosen track in the set's <see cref="OpenedTaskData.Tracks"/>, or -1 for none.</summary>
-    public int TrackIndex => Set is null || TrackChoice is null ? -1 : IndexOf(Set.Tracks, TrackChoice);
-
     /// <summary>The chosen track, once read and while it can be shown.</summary>
     public TimeLogTrack? Track { get; private set; }
 
@@ -139,8 +176,9 @@ public sealed class MapState
     public string? Failure { get; private set; }
 
     /// <summary>
-    /// The set and the page's chosen element, each time the page renders. Another set or revision keeps the grid of the
-    /// same task, read again, if it still has one; a newly chosen element is followed (see <see cref="Follow"/>).
+    /// The set and the page's chosen element, each time the page renders. Another set or revision keeps the grid and
+    /// the track of the same task, read again, if it still has them; a newly chosen element is followed (see
+    /// <see cref="Follow"/>).
     /// </summary>
     public void Show(OpenedTaskData set, IsoElement? selected)
     {
@@ -155,7 +193,7 @@ public sealed class MapState
         if (!ReferenceEquals(_gridFor, set))
         {
             _gridFor = set;
-            GridChoice = GridChoice is { } kept ? set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, kept.Task)) : null;
+            GridChoice = GridChoice is { } kept ? set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, kept.Task)) ?? GridFor(selected) : null;
             GridPending = true;
         }
 
@@ -163,7 +201,9 @@ public sealed class MapState
         {
             var bounds = Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, _trackFor) ? last.Bounds : null);
             _trackFor = set;
-            TrackChoice = TrackChoice is { } kept ? set.Tracks.FirstOrDefault(t => ReferenceEquals(t.TimeLog, kept.TimeLog)) : null;
+            TrackChoice = TrackChoice is { } kept
+                ? set.Tracks.FirstOrDefault(t => ReferenceEquals(t.TimeLog, kept.TimeLog)) ?? TrackFor(selected)
+                : null;
             TrackPending = true;
 
             // The same TimeLog in another revision lies where it did while it is read again.
@@ -180,38 +220,85 @@ public sealed class MapState
 
     /// <summary>
     /// An element was chosen on the page, also one chosen already: a task shows its grid and its first TimeLog's track,
-    /// e.g. again after "None" was picked, unless one of its tracks is shown; other elements leave both as they are. They
-    /// are read next (<see cref="GridPending"/>, <see cref="TrackPending"/>).
+    /// each if switched on, or the track of it already shown; anything else shows neither. They are read next
+    /// (<see cref="GridPending"/>, <see cref="TrackPending"/>).
     /// </summary>
     public void Follow(IsoElement? element)
     {
-        if (Set is null || element is not IsoTask task)
+        if (Set is null)
         {
             return;
         }
 
-        if (Set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) is { } choice && !ReferenceEquals(choice, GridChoice))
+        if (GridFor(element) is var grid && !ReferenceEquals(grid, GridChoice))
         {
-            GridChoice = choice;
+            GridChoice = grid;
             GridPending = true;
-            _reveal = true;
+            _reveal = grid is not null;
         }
 
-        if (!ReferenceEquals(TrackChoice?.Task, task) && Set.Tracks.FirstOrDefault(t => ReferenceEquals(t.Task, task)) is { } track)
+        if (TrackFor(element) is var track && !ReferenceEquals(track, TrackChoice))
         {
             TrackChoice = track;
+            TrackPending = true;
+            _revealTrack = track is not null;
+        }
+    }
+
+    /// <summary>Switches the chosen task's grid on or off; the setting stays for the tasks chosen next.</summary>
+    public void ShowGrid(bool on)
+    {
+        GridOn = on;
+        Follow(Selected);
+    }
+
+    /// <summary>Switches the chosen task's track on or off; the setting stays for the tasks chosen next.</summary>
+    public void ShowTrack(bool on)
+    {
+        TrackOn = on;
+        Follow(Selected);
+    }
+
+    /// <summary>
+    /// Shows the track of one of the chosen task's TimeLogs (<see cref="TaskTracks"/>), by its position there, or none
+    /// for any other value.
+    /// </summary>
+    public void ChooseTrack(int index)
+    {
+        var tracks = TaskTracks;
+        if (index < 0 || index >= tracks.Count)
+        {
+            ShowTrack(false);
+            return;
+        }
+
+        TrackOn = true;
+        if (!ReferenceEquals(tracks[index], TrackChoice))
+        {
+            TrackChoice = tracks[index];
             TrackPending = true;
             _revealTrack = true;
         }
     }
 
-    /// <summary>A track was picked on the map by its position in the set's tracks, or none for any other value.</summary>
-    public void ChooseTrack(int index)
+    // The grid to show for a chosen element: the task's, while grids are switched on.
+    private GridChoice? GridFor(IsoElement? element) => GridOn ? GridOf(element as IsoTask) : null;
+
+    private GridChoice? GridOf(IsoTask? task) =>
+        Set is { } set && task is not null ? set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) : null;
+
+    // The track to show for a chosen element: the task's track shown already, else its first TimeLog's, while tracks
+    // are switched on.
+    private TrackChoice? TrackFor(IsoElement? element)
     {
-        var tracks = Set?.Tracks ?? [];
-        TrackChoice = index >= 0 && index < tracks.Count ? tracks[index] : null;
-        TrackPending = true;
-        _revealTrack = true;
+        if (!TrackOn || element is not IsoTask task || Set is not { } set)
+        {
+            return null;
+        }
+
+        return ReferenceEquals(TrackChoice?.Task, task) && set.Tracks.Contains(TrackChoice)
+            ? TrackChoice
+            : set.Tracks.FirstOrDefault(t => ReferenceEquals(t.Task, task));
     }
 
     /// <summary>
@@ -275,15 +362,6 @@ public sealed class MapState
 
             _revealTrack &= Track?.Bounds is not null;
         }
-    }
-
-    /// <summary>A grid was picked on the map by its position in the set's grids, or none for any other value.</summary>
-    public void ChooseGrid(int index)
-    {
-        var grids = Set?.Grids ?? [];
-        GridChoice = index >= 0 && index < grids.Count ? grids[index] : null;
-        GridPending = true;
-        _reveal = true;
     }
 
     /// <summary>Reads the chosen grid's cells, or forgets the cells shown if none is chosen.</summary>
@@ -439,19 +517,5 @@ public sealed class MapState
 
         _listening = null;
         _onProgress = null;
-    }
-
-    private static int IndexOf<T>(IReadOnlyList<T> choices, T choice)
-        where T : class
-    {
-        for (var i = 0; i < choices.Count; i++)
-        {
-            if (ReferenceEquals(choices[i], choice))
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 }

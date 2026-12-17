@@ -389,3 +389,23 @@
 .map ::deep .maplibregl-ctrl-scale {
     border-color: var(--text);
 }
+/* The chosen task's grid and track, each switched on or off; pressed while shown. */
+.map-toggle {
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+.map-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+.map-toggle[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+.map-toggle[aria-pressed="false"] {
+    color: var(--text-muted);
+}
+.map-chip-note {
+    color: var(--text-muted);
+}
