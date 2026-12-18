@@ -807,22 +807,32 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const kept = () => inView(target.bounds, target.padding - 1);
     let refit = 0;
     let size = null;
+    // Whether the map had no size, e.g. in a hidden view: the view MapLibre chose then fits nothing, so the area is fitted
+    // anew, even where it is in view.
+    let hidden = false;
     const keep = () => {
-        if (disposed) {
+        // Hidden again meanwhile: the observer calls again once the map has a size.
+        if (disposed || container.clientWidth === 0 || container.clientHeight === 0) {
             return;
         }
 
         // A move under way was planned for the size before: decide once it has ended.
         if (map.isMoving()) {
             map.once('moveend', keep);
-        } else if (!kept()) {
+        } else if (hidden || !kept()) {
+            hidden = false;
             const [west, south, east, north] = target.bounds;
             map.fitBounds([[west, south], [east, north]], { padding: target.padding, maxZoom: 18, duration: reducedMotion() ? 0 : 300 }, { refitting: true });
         }
     };
     const resized = new ResizeObserver(() => {
         const now = `${container.clientWidth}x${container.clientHeight}`;
-        if (size !== null && now !== size) {
+        if (container.clientWidth === 0 || container.clientHeight === 0) {
+            // Nothing to fit until the map has a size again.
+            hidden = true;
+            clearTimeout(refit);
+            container.dataset.kept = '';
+        } else if (size !== null && now !== size) {
             container.dataset.kept = '';
             // Once the size settles, e.g. after the dock or the separator has moved, and after MapLibre has resized.
             clearTimeout(refit);
@@ -839,9 +849,10 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             target = viewTarget();
         }
     });
-    // Whether the area kept is in view, once the map is still, for tests; '' from a change of size until then.
+    // Whether the area kept is in view, once the map is still, for tests; '' from a change of size until then, and
+    // while the map has had no size since it was last fitted.
     map.on('idle', () => {
-        container.dataset.kept = String(kept());
+        container.dataset.kept = hidden ? '' : String(kept());
     });
 
     // Moves the map to bounds ([west, south, east, north]) when they are not fully in view.
