@@ -161,6 +161,13 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).Not.ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
         await region.GetByRole(AriaRole.Button, new() { Name = "Show everything" }).ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
+        // The wheel zooms without a key held: nothing around the map scrolls.
+        var box = (await map.BoundingBoxAsync())!;
+        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await _page.Mouse.WheelAsync(0, -300);
+        await Expect(map).Not.ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
+        await region.GetByRole(AriaRole.Button, new() { Name = "Show everything" }).ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
 
         await region.GetByRole(AriaRole.Button, new() { Name = "Full screen" }).ClickAsync();
         await Expect(region.GetByRole(AriaRole.Button, new() { Name = "Exit full screen" })).ToBeVisibleAsync();
@@ -269,9 +276,10 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await TreeItem("Meadow").FocusAsync();
         await Expect(map).ToHaveAttributeAsync("data-linked", "PFD3");
 
-        // A field pointed at on the map marks its partfield's row and is named by the pointer.
+        // A field pointed at on the map is outlined as from its row, marks that row and is named by the pointer.
         var box = (await map.BoundingBoxAsync())!;
         await _page.Mouse.MoveAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * 0.4f));
+        await Expect(map).ToHaveAttributeAsync("data-linked", "PFD1");
         await Expect(_page.Locator("[data-map-row='PFD1']")).ToHaveClassAsync(new Regex("map-pointed"));
         await Expect(_page.Locator(".map-tip")).ToHaveTextAsync("North field");
         // Escape hides the name while the pointer stays on the field.
@@ -282,6 +290,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
         await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y - 40);
         await Expect(_page.Locator(".map-pointed")).ToHaveCountAsync(0);
+        await Expect(map).ToHaveAttributeAsync("data-linked", "");
         await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
         await NoErrorsAsync();
     }
@@ -311,8 +320,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
             .ToHaveTextAsync(["Zone 2 Low rate: 150 l/ha", "Zone 1 Standard rate: 200 l/ha", "Zone 3 High rate: 250 l/ha"]);
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Chosen partfield")).ToBeVisibleAsync();
 
-        // Pointing at a cell shows what it holds; a click keeps it shown, and the task chosen. The open legend covers the
-        // middle of the map.
+        // Pointing at a cell outlines it and shows what it holds; a click keeps it shown and outlined, and the task
+        // chosen. The open legend covers the middle of the map.
         var cellText = new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d");
         var tip = _page.Locator(".map-tip");
         await legendToggle.ClickAsync();
@@ -321,8 +330,12 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
         await Expect(tip).ToHaveTextAsync(cellText);
         await Expect(tip).Not.ToHaveClassAsync(new Regex("map-tip-pinned"));
+        var cellAttribute = new Regex(@"^\d+,\d+$");
+        await Expect(map).ToHaveAttributeAsync("data-pointed-cell", cellAttribute);
+        await Expect(map).ToHaveAttributeAsync("data-pinned-cell", "");
         await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
         await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
+        await Expect(map).ToHaveAttributeAsync("data-pinned-cell", cellAttribute);
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(cellText);
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
         // Escape on the map closes it.
@@ -330,12 +343,15 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.Keyboard.PressAsync("Escape");
         await Expect(tip).ToBeHiddenAsync();
         await Expect(_page.Locator(".map-cell")).ToHaveCountAsync(0);
+        await Expect(map).ToHaveAttributeAsync("data-pinned-cell", "");
 
         // Another task: its grid and its partfield, without the cell read on the last grid.
         await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
         await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
         await TreeItem("Top dressing").ClickAsync();
         await Expect(tip).ToBeHiddenAsync();
+        await Expect(map).ToHaveAttributeAsync("data-pinned-cell", "");
+        await Expect(map).ToHaveAttributeAsync("data-pointed-cell", "");
         await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD2");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");

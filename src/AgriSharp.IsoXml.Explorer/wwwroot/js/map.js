@@ -160,7 +160,9 @@ export function focusIfLost(element) {
 // `container.dataset.drawn` is 'true' once the partfields are drawn on the current background,
 // and `container.dataset.selected` names the marked partfield, `container.dataset.mask` the partfield outside which the
 // grid is shaded ('' for none), `container.dataset.linked` the partfield outlined for a row or link pointed at
-// elsewhere on the page ('' for none), `container.dataset.grid` the rows and columns of the grid shown ('' for none),
+// elsewhere on the page or for its field pointed at here ('' for none), `container.dataset.grid` the rows and columns
+// of the grid shown ('' for none), `container.dataset.pointedCell` and `container.dataset.pinnedCell` the cells
+// outlined as pointed at and clicked, as 'row,column' ('' for none),
 // `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.moment` the
 // position of the track marked for a moment pointed at ('' for none), `container.dataset.kept` whether what the map
 // keeps in view while its size changes is in view, `container.dataset.zoom` the zoom level.
@@ -409,8 +411,6 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         attributionControl: false,
         // The canvas is a region; the section around it is already called "Map".
         locale: { 'Map.Title': 'Interactive map' },
-        // On a long page, the mouse wheel scrolls; Ctrl and the wheel, or two fingers, move the map.
-        cooperativeGestures: true,
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,
@@ -452,6 +452,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             grid.url = null;
             map.addSource('grid', gridSource());
             map.addLayer(gridLayer, 'field-selected');
+            addCells();
             if (revealGrid) {
                 revealGrid = false;
                 showGrid(0);
@@ -503,6 +504,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
                 if (cell) {
                     pinned = event.lngLat;
                     showTip(cell, pinned);
+                    updateCells();
                 }
 
                 return;
@@ -569,6 +571,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         pinned = null;
         hovered = null;
         hideTip();
+        updateCells();
         if (was && forget) {
             dotnet.invokeMethodAsync('CellClosed').catch(() => { });
         }
@@ -578,6 +581,58 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         const row = Math.floor(((lngLat.lat - south) / (north - south)) * grid.rows);
         const column = Math.floor(((lngLat.lng - west) / (east - west)) * grid.columns);
         return row >= 0 && column >= 0 && row < grid.rows && column < grid.columns ? `${row},${column}` : null;
+    };
+    // Two cells are outlined: thinly the one pointed at, strongly the one clicked while its tip is pinned. The grid is
+    // one image, one pixel per cell, which cannot mark a cell itself. A border in the background's colour keeps each readable on cells
+    // of any colour. Above the grid and its shade, below the partfields' outlines.
+    let pointedCell = null;
+    const pinnedCell = () => (grid && pinned ? cellAt(pinned) : null);
+    const cellRing = (cell) => {
+        const [row, column] = cell.split(',').map(Number);
+        const [west, south, east, north] = grid.bounds;
+        const height = (north - south) / grid.rows;
+        const width = (east - west) / grid.columns;
+        const cellSouth = south + (row * height);
+        const cellWest = west + (column * width);
+        const cellNorth = cellSouth + height;
+        const cellEast = cellWest + width;
+        return { type: 'Polygon', coordinates: [[[cellWest, cellSouth], [cellEast, cellSouth], [cellEast, cellNorth], [cellWest, cellNorth], [cellWest, cellSouth]]] };
+    };
+    const cellData = () => ({
+        type: 'FeatureCollection',
+        features: [[pointedCell, false], [pinnedCell(), true]]
+            .filter(([cell]) => grid && cell)
+            .map(([cell, clicked]) => ({ type: 'Feature', properties: { clicked }, geometry: cellRing(cell) })),
+    });
+    const updateCells = () => {
+        container.dataset.pointedCell = pointedCell ?? '';
+        container.dataset.pinnedCell = pinnedCell() ?? '';
+        map.getSource('grid-cells')?.setData(cellData());
+    };
+    const addCells = () => {
+        for (const id of ['grid-cell', 'grid-cell-casing']) {
+            if (map.getLayer(id)) {
+                map.removeLayer(id);
+            }
+        }
+
+        if (map.getSource('grid-cells')) {
+            map.removeSource('grid-cells');
+        }
+
+        if (grid) {
+            const width = ['case', ['get', 'clicked'], 2.5, 1.25];
+            map.addSource('grid-cells', { type: 'geojson', data: cellData() });
+            map.addLayer({ id: 'grid-cell-casing', type: 'line', source: 'grid-cells', paint: { 'line-color': palette.background, 'line-width': ['+', width, 2] } }, 'field-outline');
+            map.addLayer({ id: 'grid-cell', type: 'line', source: 'grid-cells', paint: { 'line-color': palette.outline, 'line-width': width } }, 'field-outline');
+        }
+    };
+    const pointCell = (lngLat) => {
+        const cell = grid && lngLat ? cellAt(lngLat) : null;
+        if (cell !== pointedCell) {
+            pointedCell = cell;
+            updateCells();
+        }
     };
     // Off the grid's rectangle, the tip names the partfield pointed at (`field`, its feature's properties), which its
     // label may not show where names would overlap; a name dismissed with Escape stays hidden while the pointer stays
@@ -665,28 +720,33 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const popupSize = popup ? new ResizeObserver(placePopup) : null;
     popupSize?.observe(popup);
 
+    // A tap also sends a mouse move, and nothing when the finger lifts: only a mouse or pen outlines what it points at.
+    let touching = false;
+    const onPointer = (event) => { touching = event.pointerType === 'touch'; };
+    map.getCanvas().addEventListener('pointerdown', onPointer);
+    map.getCanvas().addEventListener('pointermove', onPointer);
     map.on('mousemove', (event) => {
         const field = at(event.point, ['field-fill'])[0]?.properties;
         map.getCanvas().style.cursor = field ? 'pointer' : '';
         markRow(field?.address ?? null);
+        // Outlined as when its row is pointed at, so that pointing at either marks both.
+        link(touching ? null : field?.address ?? null);
         hover(event.lngLat, field ?? null);
+        pointCell(touching ? null : event.lngLat);
         pointTrack(event.point, event.lngLat);
     });
     map.on('mouseout', () => {
         markRow(null);
+        link(null);
         hover(null, null);
+        pointCell(null);
         pointTrack(null, null);
     });
 
     // Pointing at, or focusing, a partfield or task elsewhere on the page (data-map-field) outlines its field here;
-    // pointing at a field here marks its row in the navigator (data-map-row).
+    // pointing at a field here outlines it the same way and marks its row in the navigator (data-map-row).
     // A tap fires pointerover too, and nothing when the finger lifts: only a mouse or pen points.
-    const fromPage = (event) => {
-        if (event.pointerType === 'touch') {
-            return;
-        }
-
-        const address = event.target.closest?.('[data-map-field]')?.dataset.mapField ?? null;
+    const link = (address) => {
         if (address !== linked) {
             linked = address;
             container.dataset.linked = linked ?? '';
@@ -694,6 +754,13 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
                 map.setFilter('field-linked', linkedFilter());
             }
         }
+    };
+    const fromPage = (event) => {
+        if (event.pointerType === 'touch') {
+            return;
+        }
+
+        link(event.target.closest?.('[data-map-field]')?.dataset.mapField ?? null);
     };
     document.addEventListener('pointerover', fromPage);
     document.addEventListener('focusin', fromPage);
@@ -851,6 +918,9 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
 
             grid = colours ? { colours, rows, columns, bounds: gridBounds, url: null } : null;
             container.dataset.grid = grid ? `${rows}x${columns}` : '';
+            // Another grid, or none: a cell read or pointed at on the last one is gone, also while a style loads.
+            pointedCell = null;
+            closeTip(false);
             if (!styleLoaded) {
                 // Added with the rest once the style has loaded.
                 revealGrid = Boolean(grid && reveal);
@@ -870,8 +940,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
                 map.addLayer(gridLayer, 'field-selected');
             }
 
-            // Another grid, or none: a cell read on the last one is gone.
-            closeTip(false);
+            addCells();
             updateMask();
             container.dataset.drawn = 'false';
             map.once('idle', () => { container.dataset.drawn = 'true'; });
