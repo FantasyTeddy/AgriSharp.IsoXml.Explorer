@@ -20,7 +20,7 @@ await RetryAsync(() => SaveAsync(set, Path.Combine(output, ExampleFiles.ExampleN
 var problems = 0;
 problems += await Checks.ExpectAsync("example", Path.Combine(output, "example"), []);
 problems += await Checks.ExpectAsync(ExampleFiles.ExampleName, Path.Combine(output, ExampleFiles.ExampleName), []);
-problems += await Checks.ExpectTimeLogAsync(ExampleFiles.ExampleName, Path.Combine(output, ExampleFiles.ExampleName), ExampleSet.TimeLogRecords);
+problems += await Checks.ExpectTimeLogsAsync(ExampleFiles.ExampleName, Path.Combine(output, ExampleFiles.ExampleName), ExampleSet.TimeLogRecords, ExampleSet.MowingRecords);
 
 var problemsPath = Path.Combine(output, ExampleFiles.ProblemsName);
 var problemsZip = await ExampleFiles.ProblemsAsync();
@@ -34,7 +34,7 @@ problems += Checks.ExpectConversion("example -> version 3", (await converted.Con
 var v3Path = Path.Combine(output, ExampleFiles.ExampleV3Name);
 await RetryAsync(() => SaveAsync(converted, v3Path));
 problems += await Checks.ExpectAsync(ExampleFiles.ExampleV3Name, v3Path, []);
-problems += await Checks.ExpectTimeLogAsync(ExampleFiles.ExampleV3Name, v3Path, ExampleSet.TimeLogRecords);
+problems += await Checks.ExpectTimeLogsAsync(ExampleFiles.ExampleV3Name, v3Path, ExampleSet.TimeLogRecords, ExampleSet.MowingRecords);
 
 // Converting the variant with problems is refused, for its template task alone.
 var problemsSet = (await TaskDataSet.LoadAsync(problemsPath)).TaskDataSet;

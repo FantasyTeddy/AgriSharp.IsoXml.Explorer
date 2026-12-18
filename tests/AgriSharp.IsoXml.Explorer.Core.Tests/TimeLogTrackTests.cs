@@ -31,6 +31,24 @@ public class TimeLogTrackTests
     }
 
     [Fact]
+    public async Task Reads_the_track_of_the_mowing_within_the_meadow()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var mowing = set.TaskData.Tasks.Single(t => t.Designator == "Mowing");
+
+        var track = await TimeLogTrack.ReadAsync(set, mowing.TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal(ExampleSet.MowingRecords, track.Records);
+        Assert.Empty(track.Problems);
+        var boundary = mowing.Partfield!.Target!.Polygons.Single(p => p.Type == IsoPolygonType.PartfieldBoundary).LineStrings[0].Points;
+        var (latitudes, longitudes) = (boundary.Select(p => p.Latitude!.Value).ToList(), boundary.Select(p => p.Longitude!.Value).ToList());
+        Assert.InRange(track.Bounds!.West, longitudes.Min(), longitudes.Max());
+        Assert.InRange(track.Bounds.East, longitudes.Min(), longitudes.Max());
+        Assert.InRange(track.Bounds.South, latitudes.Min(), latitudes.Max());
+        Assert.InRange(track.Bounds.North, latitudes.Min(), latitudes.Max());
+    }
+
+    [Fact]
     public async Task Reports_progress_at_each_pause()
     {
         var set = await WithTimeLogAsync([.. Enumerable.Range(0, 20).Select(i => (IsoPositionStatus.GnssFix, i))]);

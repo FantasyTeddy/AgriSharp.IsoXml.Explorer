@@ -80,7 +80,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Beside the view, the set's overview until a task is chosen, then the task's facts.
         var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 2 })).ToBeVisibleAsync();
-        await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["5 partfields", "4 tasks", "1 device"]);
+        await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["5 partfields", "4 tasks", "2 devices"]);
         await ChooseTaskAsync("Spring fertilizing");
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
         await Expect(pane.GetByRole(AriaRole.List, new() { Name = "Status" }).Locator("[aria-current=step]")).ToContainTextAsync("Completed");
@@ -175,7 +175,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await TreeItem("Sprayer").ClickAsync();
         var structure = pane.GetByRole(AriaRole.List, new() { Name = "Structure" });
         await Expect(structure.Locator(".device-boxes-row > li")).ToHaveTextAsync(["Section 1 Section", "Section 2 Section"]);
-        await Expect(structure.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(5);
+        await Expect(structure.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(6);
         await NoErrorsAsync();
     }
 
@@ -254,7 +254,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
 
-        var toggle = devices.GetByRole(AriaRole.Button, new() { Name = "5 elements of Sprayer", Exact = true });
+        var toggle = devices.GetByRole(AriaRole.Button, new() { Name = "6 elements of Sprayer", Exact = true });
         await toggle.ClickAsync();
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
         await Expect(devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" }).GetByText("Rate: DDI 1 (hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
@@ -287,7 +287,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
-        await devices.GetByRole(AriaRole.Button, new() { Name = "5 elements of Sprayer", Exact = true }).ClickAsync();
+        await devices.GetByRole(AriaRole.Button, new() { Name = "6 elements of Sprayer", Exact = true }).ClickAsync();
         var elements = devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" });
         await Expect(elements.GetByText("Rate: Made-up Rate (DDI 1, hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
 

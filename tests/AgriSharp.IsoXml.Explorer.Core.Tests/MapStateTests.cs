@@ -54,10 +54,12 @@ public class MapStateTests
         state.Show(opened, null);
         Assert.Empty(state.TaskTracks);
 
-        state.Show(opened, Task(opened, "Mowing"));
+        state.Show(opened, Task(opened, "Top dressing"));
         Assert.Empty(state.TaskTracks);
         state.Show(opened, Task(opened, "Spring fertilizing"));
         Assert.Single(state.TaskTracks);
+        state.Show(opened, Task(opened, "Mowing"));
+        Assert.Equal("Mowing", Assert.Single(state.TaskTracks).Title);
     }
 
     [Fact]
@@ -264,8 +266,8 @@ public class MapStateTests
         state.SendingTrack(changes);
         Assert.False(state.Changes().Track);
 
-        // Another task without a TimeLog: the map is told to show no track.
-        state.Show(opened, Task(opened, "Mowing"));
+        // A task without a TimeLog: the map is told to show no track.
+        state.Show(opened, Task(opened, "Top dressing"));
         Assert.True(state.TrackPending);
         await state.ReadTrackAsync(() => { });
         Assert.Null(state.Track);

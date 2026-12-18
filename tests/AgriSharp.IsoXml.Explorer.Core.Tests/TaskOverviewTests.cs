@@ -33,7 +33,9 @@ public class TaskOverviewTests
             card.Rates);
         // The responsible worker is also allocated: listed once.
         Assert.Equal([new Named("Robin Taylor (responsible)", root.Workers[0])], card.Workers);
-        Assert.Equal([new Named("Sprayer", root.Devices[0])], card.Devices);
+        Assert.Equal([new Named("Tractor", root.Devices[1]), new Named("Sprayer", root.Devices[0])], card.Devices);
+        // The quantity in the unit of the allocation's value presentation.
+        Assert.Equal([new Named("Nitrogen fertilizer: filling, DDI 80 (hex 0050) = 1200 l", root.Products[0])], card.Products);
         Assert.Equal(1, card.Grids);
         Assert.Equal(1, card.TimeLogs);
         Assert.Equal(

@@ -7,8 +7,10 @@ namespace AgriSharp.IsoXml.Explorer.Examples;
 
 /// <summary>
 /// Builds the example task data set. Names, places and values are made up. Every element and attribute is defined by
-/// the ISO 11783-10 schemas of version 4.3 (task data and link list); the device and its DDIs are those of the
-/// library's device tree sample, with the units its other samples state (total area in m², rate in mm³/m²).
+/// the ISO 11783-10 schemas of version 4.3 (task data and link list). The sprayer and its DDIs are those of the
+/// library's device tree sample, with the units its other samples state (total area in m², rate in mm³/m²); the
+/// tractor is made up after it. The product allocation states its quantity in DDI 80, application total volume in l,
+/// as the ISO 11783-11 data dictionary on isobus.net lists it.
 /// </summary>
 public static class ExampleSet
 {
@@ -30,6 +32,9 @@ public static class ExampleSet
 
     /// <summary>How many records the fertilizing task's TimeLog holds.</summary>
     public const int TimeLogRecords = 973;
+
+    /// <summary>How many records the mowing task's TimeLog holds.</summary>
+    public const int MowingRecords = 1313;
 
     /// <summary>Builds the set, as version 4.3.</summary>
     public static async Task<TaskDataSet> CreateAsync(CancellationToken cancellationToken = default)
@@ -162,7 +167,9 @@ public static class ExampleSet
         root.Workers.Add(lee);
 
         var sprayer = CreateSprayer();
+        var tractor = CreateTractor();
         root.Devices.Add(sprayer);
+        root.Devices.Add(tractor);
 
         // Tasks in different states, with and without references.
         // Done: its TimeLog records the work (see AddTimeLogAsync).
@@ -187,17 +194,62 @@ public static class ExampleSet
         fertilizing.TreatmentZones.Add(zone);
         fertilizing.Times.Add(new IsoTime { Start = new DateTimeOffset(2027, 3, 15, 8, 0, 0, TimeSpan.FromHours(1)), Type = IsoTimeType.Planned });
         fertilizing.WorkerAllocations.Add(new IsoWorkerAllocation { Worker = taylor });
+        fertilizing.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = tractor.ClientName, Device = tractor });
         fertilizing.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = sprayer.ClientName, Device = sprayer });
+        // The sprayer on the tractor's hitch, each at its connector.
+        fertilizing.Connections.Add(new IsoConnection
+        {
+            FirstDevice = tractor,
+            FirstDeviceElement = tractor.Elements.Single(e => e.Type == IsoDeviceElementType.Connector),
+            SecondDevice = sprayer,
+            SecondDeviceElement = sprayer.Elements.Single(e => e.Type == IsoDeviceElementType.Connector),
+        });
+        // The tank filled before the work: 1,200 l of the nitrogen fertilizer, as DDI 80 (hex 0050, application total
+        // volume in l) states it.
+        var litres = new IsoValuePresentation { Id = new IsoId("VPN", 2), Offset = 0, Scale = 1, NumberOfDecimals = 0, UnitDesignator = "l" };
+        root.ValuePresentations.Add(litres);
+        var filling = new IsoProductAllocation
+        {
+            Product = nitrogen,
+            QuantityDdi = IsoDdi.Parse("0050"),
+            QuantityValue = 1_200,
+            TransferMode = IsoTransferMode.Filling,
+            DeviceElement = sprayer.Elements.Single(e => e.Type == IsoDeviceElementType.Bin),
+            ValuePresentation = litres,
+        };
+        filling.AllocationStamps.Add(new IsoAllocationStamp
+        {
+            Start = new DateTimeOffset(2027, 3, 16, 8, 40, 0, TimeSpan.FromHours(1)),
+            Stop = new DateTimeOffset(2027, 3, 16, 8, 52, 0, TimeSpan.FromHours(1)),
+            Type = IsoAllocationStampType.Effective,
+        });
+        fertilizing.ProductAllocations.Add(filling);
+
+        // Done with the tractor alone; its TimeLog records the work (see AddMowingTimeLogAsync).
         var mowing = new IsoTask
         {
             Id = new IsoId("TSK", 2),
             Designator = "Mowing",
-            Status = IsoTaskStatus.Planned,
+            Status = IsoTaskStatus.Completed,
             Customer = brook,
             Farm = river,
             Partfield = meadow,
             ResponsibleWorker = taylor,
         };
+        mowing.Times.Add(new IsoTime { Start = new DateTimeOffset(2027, 6, 2, 9, 30, 0, TimeSpan.FromHours(2)), Type = IsoTimeType.Planned });
+        mowing.WorkerAllocations.Add(new IsoWorkerAllocation { Worker = taylor });
+        mowing.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = tractor.ClientName, Device = tractor });
+
+        // A coded comment with its choices, in a group, and the one chosen for the mowing, with a free text.
+        var notes = new IsoCodedCommentGroup { Id = new IsoId("CCG", 1), Designator = "Field notes" };
+        root.CodedCommentGroups.Add(notes);
+        var ground = new IsoCodedComment { Id = new IsoId("CCT", 1), Designator = "Ground conditions", Scope = IsoCodedCommentScope.Global, Group = notes };
+        var dry = new IsoCodedCommentListValue { Id = new IsoId("CCL", 1), Designator = "Dry" };
+        ground.ListValues.Add(dry);
+        ground.ListValues.Add(new IsoCodedCommentListValue { Id = new IsoId("CCL", 2), Designator = "Wet" });
+        ground.ListValues.Add(new IsoCodedCommentListValue { Id = new IsoId("CCL", 3), Designator = "Waterlogged" });
+        root.CodedComments.Add(ground);
+        mowing.CommentAllocations.Add(new IsoCommentAllocation { CodedComment = ground, ListValue = dry, FreeText = "Edge of the pond left standing" });
         // Without a field yet. Status 1, which both versions define (version 3 calls it Initial), so that the set converts
         // to version 3; the variant with problems makes another task a template, which version 3 does not define.
         var spraying = new IsoTask { Id = new IsoId("TSK", 3), Designator = "Spraying", Status = IsoTaskStatus.Planned };
@@ -219,6 +271,7 @@ public static class ExampleSet
         root.Tasks.Add(topDressing);
         AddGrids(set, fertilizing, topDressing, nitrogen, tankMix, litresPerHectare);
         await AddTimeLogAsync(set, fertilizing, cancellationToken).ConfigureAwait(false);
+        await AddMowingTimeLogAsync(set, mowing, cancellationToken).ConfigureAwait(false);
 
         // A link list (version 4) gives the first task an ID of another system, as a UUID (made up).
         var links = new IsoLinkGroup { Id = new IsoId("LGP", 1), Type = IsoLinkGroupType.Uuids, Designator = "Farm system IDs" };
@@ -549,84 +602,143 @@ public static class ExampleSet
     };
 
     // The fertilizing task as the sprayer's task controller logged it: passes 24 m apart along the North field's AB line,
-    // from its north-west edge to its south-east edge, at 2.5 m/s, one record a second, a 25 s turn between passes. Each record holds the position, the total area
-    // worked (DDI 0074, m²) and, when it changes, the rate of the zone of the task's grid under the position (DDI 0001,
-    // as the zones state it). The times are those of the task controller's clock (+01:00).
-    private const double PassSpacing = 24;
-    private const double Speed = 2.5;
-
+    // from its north-west edge to its south-east edge, at 2.5 m/s, one record a second, a 25 s turn between passes. Each
+    // record holds the position, the total area worked (DDI 0074, m²) and, when it changes, the rate of the zone of the
+    // task's grid under the position (DDI 0001, as the zones state it). The times are those of the task controller's
+    // clock (+01:00).
     private static async Task AddTimeLogAsync(TaskDataSet set, IsoTask task, CancellationToken cancellationToken)
     {
+        const double spacing = 24;
+        const double speed = 2.5;
         var start = new DateTime(2027, 3, 16, 9, 0, 0, DateTimeKind.Unspecified);
         var time = start;
         var stop = start;
         var totalArea = new TimeLogValueDefinition(IsoDdi.Parse("0074"), new IsoId("DET", 1));
         var rate = new TimeLogValueDefinition(IsoDdi.Parse("0001"), new IsoId("DET", 2));
-        var header = new TimeLogHeader(
-            [totalArea, rate],
-            new TimeLogPositionLayout { Latitude = TimeLogField.Logged, Longitude = TimeLogField.Logged, PositionStatus = TimeLogField.Logged });
         var zones = (ZoneGridCells)await set.ReadGridCellsAsync(task.Grids[0], cancellationToken).ConfigureAwait(false);
-        await using (var log = set.CreateTimeLog(task, header))
+        await using (var log = set.CreateTimeLog(task, Header(totalArea, rate)))
         {
-            // Along the AB line from A, and across it to the right, i.e. to the south-east.
-            var ((aEast, aNorth), (bEast, bNorth)) = (GuidanceA, GuidanceB);
-            var length = Math.Sqrt(((bEast - aEast) * (bEast - aEast)) + ((bNorth - aNorth) * (bNorth - aNorth)));
-            var (alongEast, alongNorth) = ((bEast - aEast) / length, (bNorth - aNorth) / length);
-            var (acrossEast, acrossNorth) = (alongNorth, -alongEast);
-            // The passes and the stretch along them that cover the field.
-            var across = NorthField.Select(p => ((p.East - aEast) * acrossEast) + ((p.North - aNorth) * acrossNorth)).ToArray();
-            var along = NorthField.Select(p => ((p.East - aEast) * alongEast) + ((p.North - aNorth) * alongNorth)).ToArray();
-            var (firstPass, lastPass) = ((int)Math.Ceiling(across.Min() / PassSpacing), (int)Math.Floor(across.Max() / PassSpacing));
-            var (firstStep, lastStep) = ((int)Math.Floor(along.Min() / Speed), (int)Math.Ceiling(along.Max() / Speed));
             var area = 0.0;
             int? lastRate = null;
             var entry = new TimeLogEntry { PositionStatus = IsoPositionStatus.RtkFixedInteger };
-            for (var pass = firstPass; pass <= lastPass; pass++)
+            foreach (var (east, north, skipped) in Passes(NorthField, [], GuidanceA, GuidanceB, spacing, speed))
             {
-                var steps = Enumerable.Range(firstStep, lastStep - firstStep + 1).Select(i => i * Speed);
-                foreach (var distance in (pass - firstPass) % 2 == 0 ? steps : steps.Reverse())
+                time = time.AddSeconds(skipped < 0 ? 25 : skipped);
+                area += spacing * speed;
+                var position = Position(east, north);
+                entry.Time = time;
+                entry.Position = position;
+                entry.Values.Clear();
+                entry.Values.Add(totalArea, (int)Math.Round(area));
+                var zoneRate = RateAt(zones, task, position);
+                if (zoneRate != lastRate)
                 {
-                    var east = aEast + (distance * alongEast) + (pass * PassSpacing * acrossEast);
-                    var north = aNorth + (distance * alongNorth) + (pass * PassSpacing * acrossNorth);
-                    if (!Inside(NorthField, east, north))
-                    {
-                        continue;
-                    }
-
-                    area += PassSpacing * Speed;
-                    // As the file holds it (1e-7 degrees), so that the rate is that of the cell the logged position lies in.
-                    var position = new GeoPosition(
-                        Math.Round(OriginLatitude + (north / MetresPerDegreeLatitude), 7),
-                        Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 7));
-                    entry.Time = time;
-                    entry.Position = position;
-                    entry.Values.Clear();
-                    entry.Values.Add(totalArea, (int)Math.Round(area));
-                    var zoneRate = RateAt(zones, task, position);
-                    if (zoneRate != lastRate)
-                    {
-                        entry.Values.Add(rate, zoneRate);
-                        lastRate = zoneRate;
-                    }
-
-                    await log.WriteAsync(entry, cancellationToken).ConfigureAwait(false);
-                    stop = time;
-                    time = time.AddSeconds(1);
+                    entry.Values.Add(rate, zoneRate);
+                    lastRate = zoneRate;
                 }
 
-                time = time.AddSeconds(25);
+                await log.WriteAsync(entry, cancellationToken).ConfigureAwait(false);
+                stop = time;
+                time = time.AddSeconds(1);
             }
 
             await log.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var offset = TimeSpan.FromHours(1);
-        task.Times.Add(new IsoTime
+        AddEffectiveTime(task, start, stop, TimeSpan.FromHours(1));
+    }
+
+    // The mowing as the tractor's task controller logged it: passes 6 m apart from west to east, in turn towards the
+    // south and the north, with a 15 s turn between them, at 3 m/s, one record a second. The mower is lifted over the
+    // pond, where nothing is recorded but the time goes on. Each record holds the position and the total area worked
+    // (DDI 0074, m²) on the tractor. The times are those of the task controller's clock (+02:00, summer time).
+    private static async Task AddMowingTimeLogAsync(TaskDataSet set, IsoTask task, CancellationToken cancellationToken)
+    {
+        const double spacing = 6;
+        const double speed = 3;
+        var start = new DateTime(2027, 6, 2, 10, 0, 0, DateTimeKind.Unspecified);
+        var time = start;
+        var stop = start;
+        var totalArea = new TimeLogValueDefinition(IsoDdi.Parse("0074"), new IsoId("DET", 7));
+        await using (var log = set.CreateTimeLog(task, Header(totalArea)))
         {
-            Start = new DateTimeOffset(start, offset),
-            Stop = new DateTimeOffset(stop, offset),
-            Type = IsoTimeType.Effective,
-        });
+            var area = 0.0;
+            var entry = new TimeLogEntry { PositionStatus = IsoPositionStatus.RtkFixedInteger };
+            var west = Meadow.Min(p => p.East);
+            foreach (var (east, north, skipped) in Passes(Meadow, [Pond], (west, 0), (west, 1), spacing, speed))
+            {
+                time = time.AddSeconds(skipped < 0 ? 15 : skipped);
+                area += spacing * speed;
+                entry.Time = time;
+                entry.Position = Position(east, north);
+                entry.Values.Clear();
+                entry.Values.Add(totalArea, (int)Math.Round(area));
+                await log.WriteAsync(entry, cancellationToken).ConfigureAwait(false);
+                stop = time;
+                time = time.AddSeconds(1);
+            }
+
+            await log.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        AddEffectiveTime(task, start, stop, TimeSpan.FromHours(2));
+    }
+
+    private static TimeLogHeader Header(params TimeLogValueDefinition[] values) =>
+        new(values, new TimeLogPositionLayout { Latitude = TimeLogField.Logged, Longitude = TimeLogField.Logged, PositionStatus = TimeLogField.Logged });
+
+    // As the file holds it (1e-7 degrees), so that a value read for a position is that of the cell it lies in.
+    private static GeoPosition Position(double east, double north) => new(
+        Math.Round(OriginLatitude + (north / MetresPerDegreeLatitude), 7),
+        Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 7));
+
+    private static void AddEffectiveTime(IsoTask task, DateTime start, DateTime stop, TimeSpan offset) => task.Times.Add(new IsoTime
+    {
+        Start = new DateTimeOffset(start, offset),
+        Stop = new DateTimeOffset(stop, offset),
+        Type = IsoTimeType.Effective,
+    });
+
+    // The places a machine records on passes over a field: parallel to the line from a to b, `spacing` metres apart,
+    // from the left of the line to the right, in turn forwards and back, one every `step` metres. Places outside the
+    // field or in an area left out are skipped. Each comes with how many steps were skipped since the last one in the
+    // same pass, or -1 for the first of a pass after the first.
+    private static IEnumerable<(double East, double North, int Skipped)> Passes(
+        (double East, double North)[] field,
+        (double East, double North)[][] leftOut,
+        (double East, double North) a,
+        (double East, double North) b,
+        double spacing,
+        double step)
+    {
+        var length = Distance(a, b);
+        var (alongEast, alongNorth) = ((b.East - a.East) / length, (b.North - a.North) / length);
+        var (acrossEast, acrossNorth) = (alongNorth, -alongEast);
+        // The passes and the stretch along them that cover the field.
+        var across = field.Select(p => ((p.East - a.East) * acrossEast) + ((p.North - a.North) * acrossNorth)).ToArray();
+        var along = field.Select(p => ((p.East - a.East) * alongEast) + ((p.North - a.North) * alongNorth)).ToArray();
+        var (firstPass, lastPass) = ((int)Math.Ceiling(across.Min() / spacing), (int)Math.Floor(across.Max() / spacing));
+        var (firstStep, lastStep) = ((int)Math.Floor(along.Min() / step), (int)Math.Ceiling(along.Max() / step));
+        var started = false;
+        for (var pass = firstPass; pass <= lastPass; pass++)
+        {
+            var steps = Enumerable.Range(firstStep, lastStep - firstStep + 1).Select(i => i * step);
+            int? skipped = null;
+            foreach (var distance in (pass - firstPass) % 2 == 0 ? steps : steps.Reverse())
+            {
+                var east = a.East + (distance * alongEast) + (pass * spacing * acrossEast);
+                var north = a.North + (distance * alongNorth) + (pass * spacing * acrossNorth);
+                if (!Inside(field, east, north) || leftOut.Any(area => Inside(area, east, north)))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                yield return (east, north, skipped ?? (started ? -1 : 0));
+                started = true;
+                skipped = 0;
+            }
+        }
     }
 
     // The rate the zone of the grid cell under a position states, or that of the task's default zone outside the grid.
@@ -657,6 +769,7 @@ public static class ExampleSet
         device.Elements.Add(Element(3, 3, IsoDeviceElementType.Section, "Section 1", 2, 2, 12));
         device.Elements.Add(Element(4, 4, IsoDeviceElementType.Section, "Section 2", 3, 2, 12));
         device.Elements.Add(Element(5, 5, IsoDeviceElementType.Bin, "Tank", 4, 1));
+        device.Elements.Add(Element(6, 6, IsoDeviceElementType.Connector, "Drawbar", 5, 1));
         device.ProcessData.Add(new IsoDeviceProcessData
         {
             ObjectId = 10,
@@ -686,6 +799,35 @@ public static class ExampleSet
         device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 30, Offset = 0, Scale = 0.0001, NumberOfDecimals = 2, UnitDesignator = "ha" });
         // The rate in mm³/m² (see the treatment zones) as l/ha: 100 mm³/m² are 1 l/ha.
         device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 31, Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" });
+        return device;
+    }
+
+    // A tractor with a hitch to connect a device to, which counts the area worked. The NAME is made up; its device class
+    // is 1, which implementations read as tractor.
+    private static IsoDevice CreateTractor()
+    {
+        var device = new IsoDevice
+        {
+            Id = new IsoId("DVC", 2),
+            Designator = "Tractor",
+            SoftwareVersion = "1.0",
+            SerialNumber = "EX-456",
+            ClientName = IsoName.Parse("A00200000E2A9B13"),
+            StructureLabel = IsoStructureLabel.Parse("31303030303031"),
+            LocalizationLabel = IsoLocalizationLabel.Parse("FF656E00000000"),
+        };
+        device.Elements.Add(Element(7, 1, IsoDeviceElementType.Device, "Tractor", 0, 0, 10));
+        device.Elements.Add(Element(8, 2, IsoDeviceElementType.Connector, "Hitch", 1, 1));
+        device.ProcessData.Add(new IsoDeviceProcessData
+        {
+            ObjectId = 10,
+            Ddi = IsoDdi.Parse("0074"),
+            Properties = IsoProcessDataProperties.DefaultSet,
+            TriggerMethods = IsoTriggerMethods.Total,
+            Designator = "Total area",
+            ValuePresentationObjectId = 30,
+        });
+        device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 30, Offset = 0, Scale = 0.0001, NumberOfDecimals = 2, UnitDesignator = "ha" });
         return device;
     }
 

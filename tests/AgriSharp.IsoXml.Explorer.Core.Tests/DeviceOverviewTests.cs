@@ -18,7 +18,8 @@ public class DeviceOverviewTests
         var set = await ExampleSet.CreateAsync(Token);
         var root = set.TaskData;
 
-        var card = Assert.Single(DeviceOverview.Devices(set));
+        var cards = DeviceOverview.Devices(set);
+        var card = cards[0];
 
         Assert.Same(root.Devices[0], card.Device);
         Assert.Equal("Sprayer", card.Title);
@@ -27,7 +28,10 @@ public class DeviceOverviewTests
         Assert.Equal("1.0", card.SoftwareVersion);
         Assert.Equal("A00084000E2A9B12", card.ClientName);
         Assert.Equal([new Named("Spring fertilizing", root.Tasks[0])], card.Tasks);
-        Assert.Equal(5, card.Elements);
+        Assert.Equal(6, card.Elements);
+        // The tractor pulls the sprayer and mows alone.
+        Assert.Equal(["Sprayer", "Tractor"], cards.Select(c => c.Title));
+        Assert.Equal([new Named("Spring fertilizing", root.Tasks[0]), new Named("Mowing", root.Tasks[1])], cards[1].Tasks);
     }
 
     [Fact]
@@ -65,19 +69,20 @@ public class DeviceOverviewTests
         var sprayer = Assert.Single(structure.Roots);
 
         Assert.Equal(("Sprayer", "Device"), (sprayer.Title, sprayer.Kind));
-        Assert.Equal(["Boom", "Tank"], sprayer.Children.Select(c => c.Title));
+        Assert.Equal(["Boom", "Tank", "Drawbar"], sprayer.Children.Select(c => c.Title));
         Assert.Equal([IsoDeviceElementType.Section, IsoDeviceElementType.Section], sprayer.Children[0].Children.Select(c => c.Type));
         Assert.Equal(0, structure.Left);
 
         // At most three elements, or one level.
         var three = DeviceOverview.Structure(device, most: 3);
-        Assert.Equal(2, three.Left);
+        Assert.Equal(3, three.Left);
         Assert.Equal(["Sprayer", "Boom", "Section 1"], Titles(three.Roots));
-        // Each box says how many of the elements directly below it are left out: the tank and the second section.
-        Assert.Equal((1, 1), (three.Roots[0].Hidden, three.Roots[0].Children[0].Hidden));
+        // Each box says how many of the elements directly below it are left out: the tank, the drawbar and the second
+        // section.
+        Assert.Equal((2, 1), (three.Roots[0].Hidden, three.Roots[0].Children[0].Hidden));
         var one = DeviceOverview.Structure(device, deepest: 1);
-        Assert.Equal(4, one.Left);
-        Assert.Equal(2, one.Roots[0].Hidden);
+        Assert.Equal(5, one.Left);
+        Assert.Equal(3, one.Roots[0].Hidden);
 
         static IEnumerable<string> Titles(IEnumerable<DeviceBox> boxes) => boxes.SelectMany(b => Titles(b.Children).Prepend(b.Title));
     }
@@ -96,6 +101,7 @@ public class DeviceOverviewTests
                 (2, "Section 1", "Section, number 2", "Boom"),
                 (2, "Section 2", "Section, number 3", "Boom"),
                 (1, "Tank", "Bin, number 4", "Sprayer"),
+                (1, "Drawbar", "Connector, number 5", "Sprayer"),
             ],
             tree.Lines.Select(l => (l.Depth, l.Title, l.Kind, l.Parent)));
         Assert.Equal(["Total area: DDI 116 (hex 0074), in ha"], tree.Lines[0].ProcessData);

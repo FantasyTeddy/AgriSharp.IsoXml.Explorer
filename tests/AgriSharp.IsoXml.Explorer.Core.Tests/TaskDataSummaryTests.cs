@@ -15,11 +15,11 @@ public class TaskDataSummaryTests
         Assert.Equal("ISOXML Explorer Example data 1", summary.ManagementSoftware);
         Assert.Null(summary.TaskController);
         Assert.Equal(
-            ["TSK 4", "PFD 5", "FRM 2", "CTR 2", "DVC 1", "PDT 4", "WKR 2", "AFE 1", "CTP 1", "PGP 2", "VPN 1"],
+            ["TSK 4", "PFD 5", "FRM 2", "CTR 2", "DVC 2", "PDT 4", "WKR 2", "AFE 1", "CCG 1", "CCT 1", "CTP 1", "PGP 2", "VPN 2"],
             summary.Elements.Select(e => $"{e.Code} {e.Count}"));
-        // The attached file announces the link list; the cells of each grid and the TimeLog's records are in binary files.
+        // The attached file announces the link list; the cells of each grid and the records of each TimeLog are in binary files.
         Assert.Equal(
-            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList", "GRD00001.BIN Other", "GRD00002.BIN Other", "TLG00001.XML Other", "TLG00001.BIN Other"],
+            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList", "GRD00001.BIN Other", "GRD00002.BIN Other", "TLG00001.XML Other", "TLG00001.BIN Other", "TLG00002.XML Other", "TLG00002.BIN Other"],
             summary.Files.Select(f => $"{f.Name} {f.Kind}"));
     }
 

@@ -372,14 +372,16 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await TreeItem("Top dressing").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-grid", "14x13");
 
-        // A task without a grid, or a partfield: no grid.
+        // A task without a grid: no grid, but its track. A partfield: neither.
         await TreeItem("Mowing").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD3");
         await Expect(gridButton).ToHaveCountAsync(0);
-        await Expect(_page.Locator(".map-chip-row")).ToBeHiddenAsync();
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Track", Exact = true })).ToBeVisibleAsync();
+        await Expect(map).ToHaveAttributeAsync("data-track", "1313");
         await TreeItem("Meadow").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
+        await Expect(_page.Locator(".map-chip-row")).ToBeHiddenAsync();
         await NoErrorsAsync();
     }
 

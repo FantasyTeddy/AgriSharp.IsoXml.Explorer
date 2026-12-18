@@ -53,10 +53,11 @@ public sealed class ValueScale
     }
 
     /// <summary>
-    /// The scale of a device object's values, e.g. a property or process data: its device value presentation (DVP),
-    /// else the dictionary's for <paramref name="ddi"/>.
+    /// The scale of values that name a value presentation: a device object's, e.g. a property or process data, with its
+    /// device value presentation (DVP), or a product allocation's quantity with its value presentation (VPN); else the
+    /// dictionary's for <paramref name="ddi"/>.
     /// </summary>
-    public static ValueScale Of(IsoDeviceValuePresentation? presentation, IsoDdi? ddi, IDdiDictionary? names, IsoDevice? device = null) =>
+    public static ValueScale Of(IIsoValuePresentation? presentation, IsoDdi? ddi, IDdiDictionary? names, IsoDevice? device = null) =>
         OfPresentation(presentation) ?? (ddi is { } known ? OfDictionary(known, names, device) : Raw);
 
     // A presentation the file gives, if it can present a value: one whose offset or scale is missing or unusable (e.g.

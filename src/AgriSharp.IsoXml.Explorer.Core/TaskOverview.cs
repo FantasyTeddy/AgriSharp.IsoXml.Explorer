@@ -291,7 +291,7 @@ public static class TaskOverview
 
             if (allocation.QuantityDdi is { } ddi && allocation.QuantityValue is { } quantity)
             {
-                details.Add(Quantity(ddi, quantity, names));
+                details.Add($"{ValueText.Ddi(ddi, names)} = {ValueScale.Of(allocation.ValuePresentation?.Target, ddi, names).Marked(quantity)}");
             }
 
             products.Add(details.Count == 0 ? product : product with { Text = $"{product.Text}: {string.Join(", ", details)}" });
@@ -416,10 +416,6 @@ public static class TaskOverview
 
         return rates;
     }
-
-    // An allocation has no value presentation: its raw value, or scaled by the data dictionary.
-    private static string Quantity(IsoDdi ddi, int value, IDdiDictionary? names) =>
-        $"{ValueText.Ddi(ddi, names)} = {ValueScale.Of(null, ddi, names).Marked(value)}";
 
     private static IsoTime? Planned(List<IsoTime> times, TimeSpan assumed) =>
         times.Where(t => t.Type == IsoTimeType.Planned).MinBy(t => Instant(t.Start, assumed));

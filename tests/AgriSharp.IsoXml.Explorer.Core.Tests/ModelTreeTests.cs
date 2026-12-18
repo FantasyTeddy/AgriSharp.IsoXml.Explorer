@@ -10,7 +10,7 @@ public class ModelTreeTests
         var groups = ModelTree.Groups(await ExampleSet.CreateAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(["PFD", "TSK", "DVC", "PDT", "FRM", "CTR", "WKR"], groups.Select(g => g.Code));
-        Assert.Equal([5, 4, 1, 4, 2, 2, 2], groups.Select(g => g.Elements.Count));
+        Assert.Equal([5, 4, 2, 4, 2, 2, 2], groups.Select(g => g.Elements.Count));
         Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[1].Elements[0]));
         Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[5].Elements[0]));
     }
@@ -50,7 +50,9 @@ public class ModelTreeTests
                 new("TreatmentZones", "TZN", 3),
                 new("Times", "TIM", 2),
                 new("WorkerAllocations", "WAN", 1),
-                new("DeviceAllocations", "DAN", 1),
+                new("DeviceAllocations", "DAN", 2),
+                new("Connections", "CNN", 1),
+                new("ProductAllocations", "PAN", 1),
                 new("TimeLogs", "TLG", 1),
                 new("Grids", "GRD", 1),
             ],
