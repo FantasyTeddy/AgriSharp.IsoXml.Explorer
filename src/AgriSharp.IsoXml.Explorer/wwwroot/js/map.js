@@ -162,8 +162,8 @@ export function focusIfLost(element) {
 // grid is shaded ('' for none), `container.dataset.linked` the partfield outlined for a row or link pointed at
 // elsewhere on the page ('' for none), `container.dataset.grid` the rows and columns of the grid shown ('' for none),
 // `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.moment` the
-// position of the track marked for a moment pointed at ('' for none), `container.dataset.zoom` the zoom
-// level.
+// position of the track marked for a moment pointed at ('' for none), `container.dataset.kept` whether what the map
+// keeps in view while its size changes is in view, `container.dataset.zoom` the zoom level.
 export async function create(container, legend, popup, tip, geoJson, bounds, dotnet) {
     const maplibregl = await load();
     let data = JSON.parse(geoJson);
@@ -710,11 +710,68 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const observer = new MutationObserver(() => applyStyle());
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
+    // The area kept in view while the map's size changes, e.g. when the TimeLog's dock appears below it: what the map
+    // was last moved to, by the user or to bring something into view, as { bounds: [west, south, east, north], padding }.
+    // The map moves again only if that area no longer fits, so that a smaller map shows the same area, zoomed out.
+    let target = { bounds, padding: 32 };
+    const viewTarget = () => {
+        const view = map.getBounds();
+        return { bounds: [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()], padding: 0 };
+    };
+    const inView = ([west, south, east, north], padding) => {
+        const northWest = map.project([west, north]);
+        const southEast = map.project([east, south]);
+        return northWest.x >= padding && northWest.y >= padding
+            && southEast.x <= container.clientWidth - padding && southEast.y <= container.clientHeight - padding;
+    };
+    // Within a pixel, as a fit lands on the padding.
+    const kept = () => inView(target.bounds, target.padding - 1);
+    let refit = 0;
+    let size = null;
+    const keep = () => {
+        if (disposed) {
+            return;
+        }
+
+        // A move under way was planned for the size before: decide once it has ended.
+        if (map.isMoving()) {
+            map.once('moveend', keep);
+        } else if (!kept()) {
+            const [west, south, east, north] = target.bounds;
+            map.fitBounds([[west, south], [east, north]], { padding: target.padding, maxZoom: 18, duration: reducedMotion() ? 0 : 300 }, { refitting: true });
+        }
+    };
+    const resized = new ResizeObserver(() => {
+        const now = `${container.clientWidth}x${container.clientHeight}`;
+        if (size !== null && now !== size) {
+            container.dataset.kept = '';
+            // Once the size settles, e.g. after the dock or the separator has moved, and after MapLibre has resized.
+            clearTimeout(refit);
+            refit = setTimeout(keep, 150);
+        }
+
+        size = now;
+    });
+    resized.observe(container);
+    // Any other move sets the area to keep. The refit does not, so that the area stays the same while the dock opens and
+    // closes; nor does MapLibre's own resize, which ends as a move carrying the observer's entries.
+    map.on('moveend', (event) => {
+        if (!event.refitting && !event.revealing && !(event[0] instanceof ResizeObserverEntry)) {
+            target = viewTarget();
+        }
+    });
+    // Whether the area kept is in view, once the map is still, for tests; '' from a change of size until then.
+    map.on('idle', () => {
+        container.dataset.kept = String(kept());
+    });
+
     // Moves the map to bounds ([west, south, east, north]) when they are not fully in view.
-    const showBounds = ([west, south, east, north], duration) => {
+    const showBounds = ([west, south, east, north], duration, padding = 32) => {
         const view = map.getBounds();
         if (!view.contains([west, south]) || !view.contains([east, north])) {
-            map.fitBounds([[west, south], [east, north]], { padding: 32, maxZoom: 18, duration });
+            // What is being brought into view is kept, also while the map moves there.
+            target = { bounds: [west, south, east, north], padding };
+            map.fitBounds([[west, south], [east, north]], { padding, maxZoom: 18, duration }, { revealing: true });
         }
     };
     // A grid is brought into view by the partfield it belongs to, which may be much smaller than its rectangle.
@@ -759,7 +816,8 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
 
             updateMask();
             if (newBounds) {
-                map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 });
+                target = { bounds: newBounds, padding: 32 };
+                map.fitBounds([[newBounds[0], newBounds[1]], [newBounds[2], newBounds[3]]], { padding: 32, maxZoom: 18, duration: 0 }, { revealing: true });
             }
         },
         // Marks the chosen partfield, or none. If `reveal`, also moves the map to it when it is not fully in view.
@@ -768,11 +826,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             highlight();
             const feature = markedField();
             if (reveal && feature) {
-                const [west, south, east, north] = bboxOf(feature.geometry);
-                const view = map.getBounds();
-                if (!view.contains([west, south]) || !view.contains([east, north])) {
-                    map.fitBounds([[west, south], [east, north]], { padding: 48, maxZoom: 18, duration: reducedMotion() ? 0 : 400 });
-                }
+                showBounds(bboxOf(feature.geometry), reducedMotion() ? 0 : 400, 48);
             }
         },
         // Shows a grid, or none for null: `colours` has one byte per cell, row by row from the south, the index of the
@@ -881,6 +935,8 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             document.removeEventListener('focusin', fromPage);
             markRow(null);
             popupSize?.disconnect();
+            resized.disconnect();
+            clearTimeout(refit);
             media.removeEventListener('change', onSystemScheme);
             observer.disconnect();
             map.remove();

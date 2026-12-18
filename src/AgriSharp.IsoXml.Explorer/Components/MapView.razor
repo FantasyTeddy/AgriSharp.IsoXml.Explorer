@@ -147,6 +147,10 @@
                 }
             </ul>
         }
+        @if (_state.Track is { Points: > 0 } shownTrack && _state.TrackChoice is { } shownChoice)
+        {
+            <p class="map-grid-caption"><strong>Track of @shownChoice.Title</strong>: @shownTrack.Caption.</p>
+        }
         </details>
         </div>
         <div class="map" @ref="_container"></div>
@@ -204,9 +208,18 @@
         {
             <p class="reading"><span class="spinner" aria-hidden="true"></span> Reading the track of @reading.Title …</p>
         }
+        @* A track drawn is described in the legend, so that the map keeps its room, and announced here once read; one
+           with nothing to draw is described here. *@
         @if (_state.Track is { } track && _state.TrackChoice is { } trackChoice)
         {
-            <p class="map-grid-caption"><strong>Track of @trackChoice.Title</strong>: @track.Caption.</p>
+            @if (track.Points > 0)
+            {
+                <p class="visually-hidden">Track of @trackChoice.Title read; the legend describes it.</p>
+            }
+            else
+            {
+                <p class="map-grid-caption"><strong>Track of @trackChoice.Title</strong>: @track.Caption.</p>
+            }
         }
         @if (_state.TrackFailure is { } trackFailure && _state.TrackChoice is { } notShown)
         {

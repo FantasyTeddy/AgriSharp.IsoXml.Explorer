@@ -375,9 +375,13 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await TreeItem("Spring fertilizing").ClickAsync();
 
         await Expect(map).ToHaveAttributeAsync("data-track", "2012");
+        // The dock takes room below the map: the map brings the track back into view in what is left.
+        await Expect(_page.Locator(".timelog .timelog-charts")).ToBeVisibleAsync();
+        await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
-        await Expect(_page.Locator(".map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("2,012 records");
         await _page.Locator(".map-legends > summary").ClickAsync();
+        // What the track shows is in the legend, so that the map keeps its room.
+        await Expect(_page.Locator(".map-legends .map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("2,012 records");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "true");
 
