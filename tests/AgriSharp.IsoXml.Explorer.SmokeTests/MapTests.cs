@@ -213,7 +213,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await ChooseNorthFieldOnTheMapAsync(popup: true);
         await Expect(popup).ToBeVisibleAsync();
-        await Expect(popup.Locator("p")).ToHaveTextAsync(["Stated area 12.5 ha", "Boundary 12.5413 ha, 0.3 % more than stated", "1 task"]);
+        await Expect(popup.Locator("p")).ToHaveTextAsync(["Stated area 5.81 ha", "Boundary 5.8296 ha, 0.3 % more than stated", "1 task"]);
         // Tab goes on from the map, where the click left the focus, to the popup.
         await _page.Keyboard.PressAsync("Tab");
         await Expect(popup.GetByRole(AriaRole.Button, new() { Name = "Close" })).ToBeFocusedAsync();
@@ -255,8 +255,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await TreeItem("Meadow").ClickAsync();
 
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-selected", "PFD3");
-        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("Meadow: stated area 4 ha; area of the boundary 4.0261 ha, 0.7 % more than stated.");
-        await Expect(_page.Locator(".area-bars")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Boundary area\s*4\.0261 ha, 0\.7 % more than stated"));
+        await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync("Meadow: stated area 2.56 ha; area of the boundary 2.5628 ha, 0.1 % more than stated.");
+        await Expect(_page.Locator(".area-bars")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Boundary area\s*2\.5628 ha, 0\.1 % more than stated"));
         await NoErrorsAsync();
     }
 
@@ -278,7 +278,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         // A field pointed at on the map is outlined as from its row, marks that row and is named by the pointer.
         var box = (await map.BoundingBoxAsync())!;
-        await _page.Mouse.MoveAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * 0.4f));
+        await _page.Mouse.MoveAsync(box.X + (box.Width * 0.47f), box.Y + (box.Height * 0.22f));
         await Expect(map).ToHaveAttributeAsync("data-linked", "PFD1");
         await Expect(_page.Locator("[data-map-row='PFD1']")).ToHaveClassAsync(new Regex("map-pointed"));
         await Expect(_page.Locator(".map-tip")).ToHaveTextAsync("North field");
@@ -286,7 +286,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await map.Locator("canvas").FocusAsync();
         await _page.Keyboard.PressAsync("Escape");
         await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
-        await _page.Mouse.MoveAsync(box.X + (box.Width * 0.45f) + 5, box.Y + (box.Height * 0.4f));
+        await _page.Mouse.MoveAsync(box.X + (box.Width * 0.47f) + 5, box.Y + (box.Height * 0.22f));
         await Expect(_page.Locator(".map-tip")).ToBeHiddenAsync();
         await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y - 40);
         await Expect(_page.Locator(".map-pointed")).ToHaveCountAsync(0);
@@ -309,7 +309,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await TreeItem("Spring fertilizing").ClickAsync();
 
-        await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
+        await Expect(map).ToHaveAttributeAsync("data-grid", "8x11");
         // The task's partfield is marked, and the grid outside it shaded.
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Expect(map).ToHaveAttributeAsync("data-mask", "PFD1");
@@ -321,19 +321,21 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Chosen partfield")).ToBeVisibleAsync();
 
         // Pointing at a cell outlines it and shows what it holds; a click keeps it shown and outlined, and the task
-        // chosen. The open legend covers the middle of the map.
+        // chosen. The open legend covers part of the map, so it is closed first.
         var cellText = new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d");
         var tip = _page.Locator(".map-tip");
         await legendToggle.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         var box = (await map.BoundingBoxAsync())!;
-        await _page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        var (x, y) = (box.X + (box.Width * 0.47f), box.Y + (box.Height * 0.22f));
+        await _page.Mouse.MoveAsync(x, y);
         await Expect(tip).ToHaveTextAsync(cellText);
         await Expect(tip).Not.ToHaveClassAsync(new Regex("map-tip-pinned"));
         var cellAttribute = new Regex(@"^\d+,\d+$");
         await Expect(map).ToHaveAttributeAsync("data-pointed-cell", cellAttribute);
         await Expect(map).ToHaveAttributeAsync("data-pinned-cell", "");
-        await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await _page.Mouse.ClickAsync(x, y);
         await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
         await Expect(map).ToHaveAttributeAsync("data-pinned-cell", cellAttribute);
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(cellText);
@@ -346,13 +348,13 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-pinned-cell", "");
 
         // Another task: its grid and its partfield, without the cell read on the last grid.
-        await _page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await _page.Mouse.ClickAsync(x, y);
         await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
         await TreeItem("Top dressing").ClickAsync();
         await Expect(tip).ToBeHiddenAsync();
         await Expect(map).ToHaveAttributeAsync("data-pinned-cell", "");
         await Expect(map).ToHaveAttributeAsync("data-pointed-cell", "");
-        await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
+        await Expect(map).ToHaveAttributeAsync("data-grid", "14x13");
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD2");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
 
@@ -365,10 +367,10 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
         await gridButton.ClickAsync();
-        await Expect(map).ToHaveAttributeAsync("data-grid", "12x11");
+        await Expect(map).ToHaveAttributeAsync("data-grid", "8x11");
 
         await TreeItem("Top dressing").ClickAsync();
-        await Expect(map).ToHaveAttributeAsync("data-grid", "8x12");
+        await Expect(map).ToHaveAttributeAsync("data-grid", "14x13");
 
         // A task without a grid, or a partfield: no grid.
         await TreeItem("Mowing").ClickAsync();
@@ -393,14 +395,14 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         await TreeItem("Spring fertilizing").ClickAsync();
 
-        await Expect(map).ToHaveAttributeAsync("data-track", "2012");
+        await Expect(map).ToHaveAttributeAsync("data-track", "973");
         // The dock takes room below the map: the map brings the track back into view in what is left.
         await Expect(_page.Locator(".timelog .timelog-charts")).ToBeVisibleAsync();
         await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await _page.Locator(".map-legends > summary").ClickAsync();
         // What the track shows is in the legend, so that the map keeps its room.
-        await Expect(_page.Locator(".map-legends .map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("2,012 records");
+        await Expect(_page.Locator(".map-legends .map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("973 records");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "true");
 
@@ -411,9 +413,10 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
-        // Pointing at a moment in a chart marks where the machine was then on the track, until the pointer leaves.
+        // Pointing at a moment in a chart marks where the machine was then on the track, until the pointer leaves. A
+        // little right of the middle lies a pass; in the turns, nothing is recorded.
         var chart = (await values.Locator("[data-chart]").First.BoundingBoxAsync())!;
-        await _page.Mouse.MoveAsync(chart.X + (chart.Width / 2), chart.Y + (chart.Height / 2));
+        await _page.Mouse.MoveAsync(chart.X + (chart.Width * 0.55f), chart.Y + (chart.Height / 2));
         await Expect(map).ToHaveAttributeAsync("data-moment", new Regex(@"^\d+$"));
         // The tip names the least and the most area worked in the time step.
         await Expect(values.Locator("[data-chart]").First).ToContainTextAsync(new Regex(@"Least [\d.]+ ha\s*Most [\d.]+ ha"));
@@ -472,7 +475,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await TreeItem("Spring fertilizing").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await trackButton.ClickAsync();
-        await Expect(map).ToHaveAttributeAsync("data-track", "2012");
+        await Expect(map).ToHaveAttributeAsync("data-track", "973");
 
         // Another task without a TimeLog: no track, and no dock with charts of another task.
         await TreeItem("Top dressing").ClickAsync();
@@ -513,20 +516,22 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         }
     }
 
-    // The map shows all partfields; the middle of its upper half lies in the north field. In narrow windows the
-    // click shows the popup, which the announcement then mentions.
+    // The map shows all partfields; a little left of the middle, near the top, lies the north field, in maps from
+    // about as tall as wide to twice as wide. In narrow windows the click shows the popup, which the announcement
+    // then mentions.
     private async Task ChooseNorthFieldOnTheMapAsync(bool popup = false)
     {
         var map = _page.Locator(".map");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await map.ScrollIntoViewIfNeededAsync();
+        await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         var box = await map.BoundingBoxAsync();
         Assert.NotNull(box);
-        await _page.Mouse.ClickAsync(box.X + (box.Width * 0.45f), box.Y + (box.Height * (popup ? 0.35f : 0.4f)));
+        await _page.Mouse.ClickAsync(box.X + (box.Width * 0.47f), box.Y + (box.Height * 0.22f));
 
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("[#&]select=PFD1$"));
-        var areas = "North field: stated area 12.5 ha; area of the boundary 12.5413 ha, 0.3 % more than stated.";
+        var areas = "North field: stated area 5.81 ha; area of the boundary 5.8296 ha, 0.3 % more than stated.";
         await Expect(_page.Locator(".map-chosen")).ToHaveTextAsync(popup ? areas + " Its details are a button away, after the map." : areas);
     }
 

@@ -17,21 +17,21 @@ public class TimeLogSeriesTests
 
         var series = (await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token)).Series;
 
-        // 38 min 56 s: beyond 1,024 steps of 1 s, so steps of 4 s.
+        // 21 min 14 s: beyond 1,024 steps of 1 s, so steps of 2 s.
         Assert.Equal(new DateTime(2027, 3, 16, 9, 0, 0), series.Start);
-        Assert.Equal(TimeSpan.FromSeconds(4), series.Step);
-        Assert.Equal(585, series.Buckets);
+        Assert.Equal(TimeSpan.FromSeconds(2), series.Step);
+        Assert.Equal(637, series.Buckets);
         Assert.Equal(0, series.NotLogged);
         Assert.Equal(
             [
-                ("Total area", "of Sprayer, DDI 116 (hex 0074), in ha", "ha", 2, "from 0.01 ha to 12.07 ha"),
+                ("Total area", "of Sprayer, DDI 116 (hex 0074), in ha", "ha", 2, "from 0.01 ha to 5.84 ha"),
                 ("Rate", "of Boom, DDI 1 (hex 0001), in l/ha", "l/ha", 0, "from 150 l/ha to 250 l/ha"),
             ],
             series.Show(null).Select(v => (v.Title, v.Detail, v.Unit, v.Decimals, v.Range)));
-        Assert.All(series.Show(null), v => Assert.Equal(2 * 585, v.Values.Length));
+        Assert.All(series.Show(null), v => Assert.Equal(2 * 637, v.Values.Length));
         // The rate is recorded only when it changes, and holds until the next; nothing is recorded in the 25 s turns,
         // where the line breaks: the same steps for both values.
-        Assert.Equal(142, series.Show(null)[1].Values.Count(v => v is null));
+        Assert.Equal(288, series.Show(null)[1].Values.Count(v => v is null));
         Assert.Equal(series.Show(null)[0].Values.Select(v => v is null), series.Show(null)[1].Values.Select(v => v is null));
         Assert.Equal(250, series.Show(null)[1].Values.Max());
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 
@@ -119,8 +120,8 @@ public static class ProblemsVariant
     private static void ChangePartfields(XElement root)
     {
         Find(root, "PFD", "PFD3").SetAttributeValue("C", "Meadow with a designator that is far too long");
-        Find(root, "PFD", "PFD2").SetAttributeValue("D", "8.25 ha");
-        Find(root, "PFD", "PFD1").SetAttributeValue("D", "150000");
+        Find(root, "PFD", "PFD2").SetAttributeValue("D", FormattableString.Invariant($"{ExampleSet.SouthFieldArea / 10_000.0:0.##} ha"));
+        Find(root, "PFD", "PFD1").SetAttributeValue("D", (ExampleSet.NorthFieldArea * 6 / 5).ToString(CultureInfo.InvariantCulture));
     }
 
     private static XElement Find(XElement root, string code, string id) =>

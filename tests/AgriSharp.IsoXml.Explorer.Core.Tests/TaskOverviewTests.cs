@@ -18,12 +18,12 @@ public class TaskOverviewTests
         Assert.Equal("Spring fertilizing", card.Title);
         Assert.Equal("TSK1", card.Id);
         Assert.Equal("Completed", card.Status);
-        Assert.Equal(new Named("North field (12.5 ha)", root.Partfields[0]), card.Field);
+        Assert.Equal(new Named("North field (5.81 ha)", root.Partfields[0]), card.Field);
         Assert.Equal(new Named("Hillside Farm", root.Farms[0]), card.Farm);
         Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
         Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
         Assert.Equal(new DateTime(2027, 3, 15, 7, 0, 0).Ticks, card.PlannedAt);
-        Assert.Equal("2027-03-16 09:00 UTC+01:00 to 2027-03-16 09:38 UTC+01:00", card.Worked);
+        Assert.Equal("2027-03-16 09:00 UTC+01:00 to 2027-03-16 09:21 UTC+01:00", card.Worked);
         Assert.Equal(
             [
                 "Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 (hex 0001) = 200 l/ha",
@@ -59,7 +59,7 @@ public class TaskOverviewTests
             [
                 new TaskStep("Planned", StepState.Done, "2027-03-15 08:00 UTC+01:00"),
                 new TaskStep("Running", StepState.Done, "2027-03-16 09:00 UTC+01:00"),
-                new TaskStep("Completed", StepState.Current, "2027-03-16 09:38 UTC+01:00"),
+                new TaskStep("Completed", StepState.Current, "2027-03-16 09:21 UTC+01:00"),
             ],
             card.Progress!.Steps);
     }
@@ -240,14 +240,14 @@ public class TaskOverviewTests
         var rows = FieldRows.Of(loaded.TaskDataSet, loaded.Diagnostics);
 
         // The south field's area is written with its unit; the model holds 0 in its place.
-        Assert.Equal("cannot be read: '8.25 ha' as written", rows[1].Area);
+        Assert.Equal("cannot be read: '10.02 ha' as written", rows[1].Area);
         // The north field states a fifth more than its boundary holds; the stated value is shown as it is.
-        Assert.Equal("15 ha", rows[0].Area);
+        Assert.Equal("6.972 ha", rows[0].Area);
         Assert.Equal("0 ha (stated; may mean not known)", FieldRows.Of(loaded.TaskDataSet)[1].Area);
         // Neither has an area to compare in a bar.
         Assert.Null(rows[1].StatedSquareMetres);
         Assert.Null(FieldRows.Of(loaded.TaskDataSet)[1].StatedSquareMetres);
-        Assert.Equal(150_000, rows[0].StatedSquareMetres);
+        Assert.Equal(69_720, rows[0].StatedSquareMetres);
     }
 
     [Fact]
@@ -373,8 +373,8 @@ public class TaskOverviewTests
 
         var fields = FieldRows.Of(set);
 
-        Assert.Equal(["North field", "South field", "Meadow"], fields.Select(f => f.Title));
-        Assert.Equal(["12.5 ha", "8.25 ha", "4 ha"], fields.Select(f => f.Area));
+        Assert.Equal(["North field", "South field", "Meadow", "West field", "Roadside field"], fields.Select(f => f.Title));
+        Assert.Equal(["5.81 ha", "10.02 ha", "2.56 ha", "4.59 ha", "10.16 ha"], fields.Select(f => f.Area));
         // Without the map, no boundary to compare.
         Assert.All(fields, f => Assert.Null(f.BoundarySquareMetres));
         Assert.Same(set.TaskData.Tasks[0], Assert.Single(fields[0].Tasks));
@@ -408,7 +408,7 @@ public class TaskOverviewTests
         var miller = ModelTree.Details(set, root.Customers[0]);
         var nitrogen = ModelTree.Details(set, root.Products[0]);
 
-        Assert.Equal([root.Partfields[0], root.Partfields[1], root.Tasks[0], root.Tasks[3], root.Farms[0]], miller.ReferencedBy);
+        Assert.Equal([root.Partfields[0], root.Partfields[1], root.Partfields[3], root.Partfields[4], root.Tasks[0], root.Tasks[3], root.Farms[0]], miller.ReferencedBy);
         // Through the rate of the task's treatment zone, and as part of the tank mix.
         Assert.Equal([root.Tasks[0], root.Products[3]], nitrogen.ReferencedBy);
     }

@@ -80,14 +80,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Beside the view, the set's overview until a task is chosen, then the task's facts.
         var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 2 })).ToBeVisibleAsync();
-        await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["3 partfields", "4 tasks", "1 device"]);
+        await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["5 partfields", "4 tasks", "1 device"]);
         await ChooseTaskAsync("Spring fertilizing");
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
         await Expect(pane.GetByRole(AriaRole.List, new() { Name = "Status" }).Locator("[aria-current=step]")).ToContainTextAsync("Completed");
-        await Expect(pane.Locator(".details-facts")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Partfield\s*North field \(12\.5 ha\)"));
+        await Expect(pane.Locator(".details-facts")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Partfield\s*North field \(5\.81 ha\)"));
 
         // Its partfield, one jump away, with the focus on its name.
-        await pane.GetByRole(AriaRole.Button, new() { Name = "North field (12.5 ha)" }).ClickAsync();
+        await pane.GetByRole(AriaRole.Button, new() { Name = "North field (5.81 ha)" }).ClickAsync();
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeFocusedAsync();
         await Expect(pane.Locator(".details-tasks li")).ToHaveTextAsync(["Spring fertilizing Status: Completed"]);
         await ChooseTaskAsync("Spring fertilizing");
@@ -158,7 +158,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(steps).ToHaveCountAsync(3);
         await Expect(steps.Nth(0)).ToContainTextAsync("Planned, done");
         await Expect(steps.Nth(2)).ToHaveAttributeAsync("aria-current", "step");
-        await Expect(steps.Nth(2)).ToContainTextAsync("2027-03-16 09:38");
+        await Expect(steps.Nth(2)).ToContainTextAsync("2027-03-16 09:21");
         var zones = pane.GetByRole(AriaRole.Region, new() { Name = "Setpoints" }).GetByRole(AriaRole.Listitem);
         await Expect(zones).ToHaveCountAsync(3);
         await Expect(zones.Nth(1)).ToHaveAttributeAsync("data-grid", "ramp-1");
@@ -167,7 +167,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // The partfield's outline beside its areas.
         await TreeItem("North field").ClickAsync();
         await Expect(pane.Locator(".details-visual .field-outline path")).ToHaveCountAsync(1);
-        await Expect(pane.Locator(".area-bars")).ToContainTextAsync("12.5 ha");
+        await Expect(pane.Locator(".area-bars")).ToContainTextAsync("5.81 ha");
 
         // The device's elements as nested lists: the boom holds its sections.
         await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Devices" }).ClickAsync();
@@ -377,7 +377,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(details.GetByRole(AriaRole.Heading, new() { Name = "Problems", Level = 3 })).ToBeFocusedAsync();
         var problems = details.GetByRole(AriaRole.List, new() { Name = "Problems" });
         await Expect(problems.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
-        await Expect(problems).ToContainTextAsync("'8.25 ha'");
+        await Expect(problems).ToContainTextAsync("'10.02 ha'");
         await Expect(problems.GetByRole(AriaRole.Button, new() { Name = "Show element" })).ToHaveCountAsync(0);
 
         await Tab("Problems").ClickAsync();
@@ -665,7 +665,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var root = _page.GetByRole(AriaRole.Treeitem, new() { Name = "example.zip, version 4.3" });
-        var partfields = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Partfields, 3 elements" });
+        var partfields = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Partfields, 5 elements" });
 
         // One tab stop, after the set's actions: the set, chosen while no element is.
         await _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" }).FocusAsync();

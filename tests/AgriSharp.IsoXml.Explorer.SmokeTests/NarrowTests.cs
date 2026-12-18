@@ -64,7 +64,7 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
 
         // A click on the map shows the popup, whose Details opens the drawer.
         var map = (await _page.Locator(".map").BoundingBoxAsync())!;
-        await _page.Mouse.ClickAsync(map.X + (map.Width * 0.45f), map.Y + (map.Height * 0.35f));
+        await _page.Mouse.ClickAsync(map.X + (map.Width * 0.47f), map.Y + (map.Height * 0.22f));
         var popup = _page.GetByRole(AriaRole.Group, new() { Name = "North field" });
         await Expect(popup).ToBeVisibleAsync();
         await Expect(details).ToBeHiddenAsync();

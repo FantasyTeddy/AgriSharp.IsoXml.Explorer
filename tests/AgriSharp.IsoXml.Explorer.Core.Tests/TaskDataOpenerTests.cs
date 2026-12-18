@@ -18,7 +18,7 @@ public class TaskDataOpenerTests
         var opened = Assert.IsType<OpenedTaskData>(outcome.Opened);
         Assert.Empty(opened.LoadDiagnostics);
         Assert.Equal(4, opened.Set.TaskData.Tasks.Count);
-        Assert.Equal(3, opened.Set.TaskData.Partfields.Count);
+        Assert.Equal(5, opened.Set.TaskData.Partfields.Count);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class TaskDataOpenerTests
         Assert.Equal("Export", outcome.Name);
         var opened = Assert.IsType<OpenedTaskData>(outcome.Opened);
         Assert.Empty(opened.LoadDiagnostics);
-        Assert.Equal(3, opened.Set.TaskData.Partfields.Count);
+        Assert.Equal(5, opened.Set.TaskData.Partfields.Count);
     }
 
     [Fact]

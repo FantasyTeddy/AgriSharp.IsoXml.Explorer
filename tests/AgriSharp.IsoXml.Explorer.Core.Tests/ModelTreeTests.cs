@@ -10,7 +10,7 @@ public class ModelTreeTests
         var groups = ModelTree.Groups(await ExampleSet.CreateAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(["PFD", "TSK", "DVC", "PDT", "FRM", "CTR", "WKR"], groups.Select(g => g.Code));
-        Assert.Equal([3, 4, 1, 4, 2, 2, 2], groups.Select(g => g.Elements.Count));
+        Assert.Equal([5, 4, 1, 4, 2, 2, 2], groups.Select(g => g.Elements.Count));
         Assert.Equal("TSK1 · Spring fertilizing", ModelTree.Title(groups[1].Elements[0]));
         Assert.Equal("CTR1 · Sam Miller", ModelTree.Title(groups[5].Elements[0]));
     }
@@ -67,7 +67,7 @@ public class ModelTreeTests
 
         Assert.Equal("PFD00001", details.File);
         Assert.Equal(["Id", "Designator", "Area", "Customer", "Farm"], details.Fields.Select(f => f.Name));
-        Assert.Contains(new ModelField("Area", "82500"), details.Fields);
+        Assert.Contains(new ModelField("Area", "100200"), details.Fields);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class ModelTreeTests
 
         // The model holds "" and 0 in their place; the file has no last name, and the area with its unit.
         Assert.Contains(new ModelField("LastName", "missing", null, ValueProblem.Missing), brook.Fields);
-        Assert.Contains(new ModelField("Area", "8.25 ha", null, ValueProblem.Unreadable), south.Fields);
+        Assert.Contains(new ModelField("Area", "10.02 ha", null, ValueProblem.Unreadable), south.Fields);
         Assert.Equal(["Id", "Designator", "Area", "Customer", "Farm"], south.Fields.Select(f => f.Name));
         Assert.DoesNotContain(north.Fields, f => f.Problem != ValueProblem.None);
 
@@ -112,7 +112,7 @@ public class ModelTreeTests
         var validation = await loaded.TaskDataSet.ValidateAsync(cancellationToken: TestContext.Current.CancellationToken);
         var shown = DiagnosticList.Create(loaded.Diagnostics, validation.Diagnostics).Select(e => e.Diagnostic).ToList();
         Assert.Contains(new ModelField("LastName", "missing", null, ValueProblem.Missing), ModelTree.Details(loaded.TaskDataSet, root.Customers[1], shown).Fields);
-        Assert.Contains(new ModelField("Area", "8.25 ha", null, ValueProblem.Unreadable), ModelTree.Details(loaded.TaskDataSet, root.Partfields[1], shown).Fields);
+        Assert.Contains(new ModelField("Area", "10.02 ha", null, ValueProblem.Unreadable), ModelTree.Details(loaded.TaskDataSet, root.Partfields[1], shown).Fields);
     }
 
     [Fact]

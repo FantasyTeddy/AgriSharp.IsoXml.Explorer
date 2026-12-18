@@ -29,7 +29,7 @@ public static class ExampleSet
     ];
 
     /// <summary>How many records the fertilizing task's TimeLog holds.</summary>
-    public const int TimeLogRecords = 2012;
+    public const int TimeLogRecords = 973;
 
     /// <summary>Builds the set, as version 4.3.</summary>
     public static async Task<TaskDataSet> CreateAsync(CancellationToken cancellationToken = default)
@@ -108,29 +108,43 @@ public static class ExampleSet
         wheat.Varieties.Add(variety);
         root.CropTypes.Add(wheat);
 
-        // Partfields with boundaries (see AddGeometry); the area is stated in square metres, close to the boundary's.
+        // Partfields with boundaries (see AddGeometry); the area is stated in square metres, that of the boundary
+        // without its holes, to the nearest 100 m².
         var north = new IsoPartfield
         {
             Id = new IsoId("PFD", 1),
             Code = "N1",
             Designator = "North field",
-            Area = 125_000,
+            Area = NorthFieldArea,
             Customer = miller,
             Farm = hillside,
             CropType = wheat,
             CropVariety = variety,
         };
-        var south = new IsoPartfield { Id = new IsoId("PFD", 2), Designator = "South field", Area = 82_500, Customer = miller, Farm = hillside };
-        var meadow = new IsoPartfield { Id = new IsoId("PFD", 3), Designator = "Meadow", Area = 40_000, Customer = brook, Farm = river };
-        root.Partfields.Add(north);
-        root.Partfields.Add(south);
-        root.Partfields.Add(meadow);
-        AddGeometry(north, south, meadow);
+        var south = new IsoPartfield { Id = new IsoId("PFD", 2), Designator = "South field", Area = SouthFieldArea, Customer = miller, Farm = hillside };
+        var meadow = new IsoPartfield { Id = new IsoId("PFD", 3), Designator = "Meadow", Area = StatedArea(Meadow), Customer = brook, Farm = river };
+        var west = new IsoPartfield { Id = new IsoId("PFD", 4), Designator = "West field", Area = StatedArea(WestField), Customer = miller, Farm = hillside };
+        var roadside = new IsoPartfield
+        {
+            Id = new IsoId("PFD", 5),
+            Designator = "Roadside field",
+            Area = StatedArea(RoadsideField, Copse),
+            Customer = miller,
+            Farm = hillside,
+        };
+        IsoPartfield[] partfields = [north, south, meadow, west, roadside];
+        foreach (var partfield in partfields)
+        {
+            root.Partfields.Add(partfield);
+        }
+
+        AddGeometry(north, south, meadow, west, roadside);
 
         // In an external file, as many exports keep partfields.
-        set.MoveToExternalFile(north, "PFD00001");
-        set.MoveToExternalFile(south, "PFD00001");
-        set.MoveToExternalFile(meadow, "PFD00001");
+        foreach (var partfield in partfields)
+        {
+            set.MoveToExternalFile(partfield, "PFD00001");
+        }
 
         var taylor = new IsoWorker
         {
@@ -223,32 +237,78 @@ public static class ExampleSet
         return set;
     }
 
-    // Where two farm tracks meet in open arable land in the Magdeburger Boerde, Germany, read off the OpenStreetMap map.
-    // The fields are made up and placed by eye along the tracks: one runs north and a little east, the other east and a
-    // little south. No coordinates are taken from the map data.
-    private const double OriginLatitude = 52.04995;
-    private const double OriginLongitude = 11.34891;
+    // By Arreskov lake on Funen, Denmark, south-west of the lake, between its woods, field paths and a country road,
+    // read off the OpenStreetMap map. The fields are made up and drawn by eye between them; no coordinates are taken
+    // from the map data. The origin is a round position south-west of all fields.
+    private const double OriginLatitude = 55.1395;
+    private const double OriginLongitude = 10.295;
 
     // Metres per degree near the origin, on a sphere: close enough to place made-up fields.
     private const double MetresPerDegreeLatitude = 111_250;
     private static readonly double MetresPerDegreeLongitude = 111_320 * Math.Cos(OriginLatitude * Math.PI / 180);
 
-    // Boundaries, a hole for an obstacle, a drainage line, a gate and a guidance line, given in metres east and north
-    // of the origin. The fields keep 6 m from the tracks and 5 m from each other. No line string or point has an ID:
-    // most exports give them none.
-    // The North field's boundary, a convex quadrilateral counter-clockwise, and its AB line parallel to the west edge:
-    // the TimeLog drives along them.
-    private static readonly (double East, double North)[] NorthField = [(38.3, 202), (392, 205), (396, 589), (100.2, 589)];
-    private static readonly (double East, double North) GuidanceA = (65.5, 222);
-    private static readonly (double East, double North) GuidanceB = (121, 569);
+    // The fields' outlines, as drawn: corners in metres east and north of the origin, counter-clockwise, which Outline
+    // turns into a boundary as a field's is recorded, with rounded corners and small bends along the edges. The pond
+    // and the copse are drawn the same way; the holes run clockwise. The pylon and the farm track keep square corners.
+    private static readonly (double East, double North)[] NorthField = Outline(
+        [(358.5, 975), (355, 920.5), (365.5, 852.5), (420.5, 831.5), (493.5, 806), (557, 790.5), (582.5, 842.5), (617.5, 920.5),
+         (652, 991), (678.5, 1045.5), (493.5, 1039.5), (357, 1027.5)],
+        seed: 1);
 
-    private static void AddGeometry(IsoPartfield north, IsoPartfield south, IsoPartfield meadow)
+    private static readonly (double East, double North)[] SouthField = Outline(
+        [(575, 665), (577.5, 580), (569, 524), (525, 509.5), (501, 475.5), (510.5, 431.5), (591, 402.5), (737, 347.5), (878, 295.5),
+         (907.5, 375.5), (902.5, 414.5), (846.5, 519), (785.5, 614), (739.5, 685.5), (664, 718.5), (581, 745.5)],
+        seed: 2);
+
+    // A power pylon in the South field, which is not worked: a hole, clockwise, its corners kept square.
+    private static readonly (double East, double North)[] Pylon = [(706.5, 519), (727, 519), (727, 499.5), (706.5, 499.5)];
+
+    private static readonly (double East, double North)[] Meadow = Outline(
+        [(884, 475.5), (914.5, 409.5), (962, 372), (1029, 387.5), (1059.5, 409.5), (1064.5, 456), (1052, 497), (998.5, 540),
+         (946.5, 569), (913.5, 555.5), (872, 527.5)],
+        seed: 3, radius: 12, bend: 2.5);
+
+    private static readonly (double East, double North)[] Pond = Outline(
+        [(981.5, 426.5), (1000, 415.5), (1023, 424), (1030.5, 446), (1017, 465.5), (995, 468), (978, 456)],
+        seed: 4, radius: 6, bend: 1);
+
+    private static readonly (double East, double North)[] WestField = Outline(
+        [(51.5, 726), (48, 665), (62.5, 606.5), (131, 602), (213.5, 609), (278, 616.5), (264.5, 643), (244, 752.5), (223.5, 869.5),
+         (177, 853.5), (116, 830.5), (47, 799)],
+        seed: 5);
+
+    private static readonly (double East, double North)[] RoadsideField = Outline(
+        [(375.5, 188.5), (384, 117.5), (398.5, 47), (493.5, 45), (664, 43.5), (849, 47), (861, 117.5), (868.5, 184.5), (785.5, 220),
+         (664, 265), (542, 310), (476.5, 328), (432.5, 285.5), (385, 232)],
+        seed: 6);
+
+    // A copse in the Roadside field: a hole, clockwise.
+    private static readonly (double East, double North)[] Copse = Outline(
+        [(479, 164), (508, 171.5), (549.5, 166.5), (555.5, 142), (547, 119), (512, 114), (484, 120)],
+        seed: 7, radius: 6, bend: 1.5);
+
+    // A farm track in the South field, along its southern edge, from near its west corner to its east end. Not a hole:
+    // the field's stated area includes it.
+    private static readonly (double East, double North)[] FarmTrack =
+        [(535, 430.5), (659, 384), (781, 339), (871, 304), (875.5, 321), (785.5, 356), (664, 401), (540, 447.5)];
+
+    // The North field's AB line, along its length: the TimeLog drives along it.
+    private static readonly (double East, double North) GuidanceA = (390, 862);
+    private static readonly (double East, double North) GuidanceB = (652, 1032.5);
+
+    /// <summary>The North field's stated area, in m².</summary>
+    public static readonly uint NorthFieldArea = StatedArea(NorthField);
+
+    /// <summary>The South field's stated area, in m².</summary>
+    public static readonly uint SouthFieldArea = StatedArea(SouthField, Pylon);
+
+    // Boundaries, holes, a water surface, a road, a drainage line, a gate, a flag and a guidance line. No line string
+    // or point has an ID: most exports give them none.
+    private static void AddGeometry(IsoPartfield north, IsoPartfield south, IsoPartfield meadow, IsoPartfield west, IsoPartfield roadside)
     {
         north.Polygons.Add(Boundary("North field", Ring(IsoLineStringType.PolygonExterior, NorthField)));
-        // On the west edge, from the track.
-        north.Points.Add(Point(IsoPointType.Other, "Gate", 47.9, 262)); // field access (3) is new in version 4; "other" keeps the example convertible to version 3
 
-        // An AB line parallel to the west edge, with its two reference points.
+        // An AB line along the field, with its two reference points.
         var line = new IsoLineString { Type = IsoLineStringType.GuidancePattern };
         line.Points.Add(Point(IsoPointType.GuidanceReferenceA, null, GuidanceA.East, GuidanceA.North));
         line.Points.Add(Point(IsoPointType.GuidanceReferenceB, null, GuidanceB.East, GuidanceB.North));
@@ -258,16 +318,126 @@ public static class ExampleSet
         guidance.Patterns.Add(pattern);
         north.GuidanceGroups.Add(guidance);
 
-        // A hole around a power pylon, which is not worked.
-        var hole = Ring(IsoLineStringType.PolygonInterior, (180, 80), (200, 80), (200, 100), (180, 100));
+        var hole = Ring(IsoLineStringType.PolygonInterior, Pylon);
         hole.Designator = "Pylon";
-        south.Polygons.Add(Boundary("South field", Ring(IsoLineStringType.PolygonExterior, (6.8, 4.8), (385, -61.8), (388, 197), (37.5, 197)), hole));
+        south.Polygons.Add(Boundary("South field", Ring(IsoLineStringType.PolygonExterior, SouthField), hole));
+        south.Polygons.Add(Area(IsoPolygonType.Road, "Farm track", FarmTrack));
         var drainage = new IsoLineString { Type = IsoLineStringType.Drainage, Designator = "Drainage" };
-        drainage.Points.Add(Point(IsoPointType.Other, null, 40, 120));
-        drainage.Points.Add(Point(IsoPointType.Other, null, 370, 110));
-        south.LineStrings.Add(drainage);
+        foreach (var (east, northOf) in ((double, double)[])[(518, 468), (603, 446), (688.5, 424), (785.5, 395), (883, 366)])
+        {
+            drainage.Points.Add(Point(IsoPointType.Other, null, east, northOf));
+        }
 
-        meadow.Polygons.Add(Boundary("Meadow", Ring(IsoLineStringType.PolygonExterior, (393, -63.2), (592, -98.2), (594, 122), (395, 120))));
+        south.LineStrings.Add(drainage);
+        // At the field's west corner, from the road.
+        south.Points.Add(Point(IsoPointType.Other, "Gate", 507, 426.5)); // field access (3) is new in version 4; "other" keeps the example convertible to version 3
+
+        meadow.Polygons.Add(Boundary("Meadow", Ring(IsoLineStringType.PolygonExterior, Meadow)));
+        meadow.Polygons.Add(Area(IsoPolygonType.WaterSurface, "Pond", Pond));
+
+        west.Polygons.Add(Boundary("West field", Ring(IsoLineStringType.PolygonExterior, WestField)));
+        west.Points.Add(Point(IsoPointType.Flag, "Stone", 165, 726));
+
+        var copse = Ring(IsoLineStringType.PolygonInterior, Copse);
+        copse.Designator = "Copse";
+        roadside.Polygons.Add(Boundary("Roadside field", Ring(IsoLineStringType.PolygonExterior, RoadsideField), copse));
+    }
+
+    // A boundary as a field's is recorded, from the corners drawn: each corner rounded over about `radius` metres, and
+    // a point every 30 m or so along the edges in between, up to `bend` metres off the straight line. The bends come
+    // from a fixed seed, so that the example is the same every time.
+    private static (double East, double North)[] Outline((double East, double North)[] corners, int seed, double radius = 11, double bend = 2)
+    {
+        var random = new ParkMiller(seed);
+        var outline = new List<(double East, double North)>();
+        var count = corners.Length;
+        for (var i = 0; i < count; i++)
+        {
+            var (before, corner, after) = (corners[(i + count - 1) % count], corners[i], corners[(i + 1) % count]);
+            var into = Toward(corner, before, Math.Min(radius, Distance(before, corner) / 3));
+            var from = Toward(corner, after, Math.Min(radius, Distance(corner, after) / 3));
+            // The corner as a quadratic curve from where it starts to where it ends.
+            for (var step = 0; step <= 3; step++)
+            {
+                var t = step / 3.0;
+                outline.Add((
+                    Round(((1 - t) * (1 - t) * into.East) + (2 * (1 - t) * t * corner.East) + (t * t * from.East)),
+                    Round(((1 - t) * (1 - t) * into.North) + (2 * (1 - t) * t * corner.North) + (t * t * from.North))));
+            }
+
+            var to = Toward(after, corner, Math.Min(radius, Distance(corner, after) / 3));
+            var length = Distance(from, to);
+            var (acrossEast, acrossNorth) = ((corner.North - after.North) / Distance(corner, after), (after.East - corner.East) / Distance(corner, after));
+            var steps = (int)(length / 30);
+            for (var step = 1; step < steps; step++)
+            {
+                var t = (double)step / steps;
+                var offset = random.Next(-bend, bend);
+                outline.Add((
+                    Round(from.East + ((to.East - from.East) * t) + (acrossEast * offset)),
+                    Round(from.North + ((to.North - from.North) * t) + (acrossNorth * offset))));
+            }
+        }
+
+        return [.. outline];
+
+        static double Round(double value) => Math.Round(value, 2);
+    }
+
+    private static double Distance((double East, double North) a, (double East, double North) b) =>
+        Math.Sqrt(((b.East - a.East) * (b.East - a.East)) + ((b.North - a.North) * (b.North - a.North)));
+
+    private static (double East, double North) Toward((double East, double North) from, (double East, double North) to, double metres)
+    {
+        var t = metres / Distance(from, to);
+        return (from.East + ((to.East - from.East) * t), from.North + ((to.North - from.North) * t));
+    }
+
+    // The area of a boundary without its holes, to the nearest 100 m², as a partfield states it.
+    private static uint StatedArea((double East, double North)[] boundary, params (double East, double North)[][] holes) =>
+        (uint)(Math.Round((RingArea(boundary) - holes.Sum(RingArea)) / 100) * 100);
+
+    // The area of a ring, from its corners (the shoelace formula).
+    private static double RingArea((double East, double North)[] ring)
+    {
+        var sum = 0.0;
+        for (var i = 0; i < ring.Length; i++)
+        {
+            var (a, b) = (ring[i], ring[(i + 1) % ring.Length]);
+            sum += (a.East * b.North) - (b.East * a.North);
+        }
+
+        return Math.Abs(sum) / 2;
+    }
+
+    // Whether a place lies inside a ring: a line from it to the east crosses the ring an odd number of times.
+    private static bool Inside((double East, double North)[] ring, double east, double north)
+    {
+        var inside = false;
+        for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
+        {
+            var (a, b) = (ring[i], ring[j]);
+            if ((a.North > north) != (b.North > north)
+                && east < ((b.East - a.East) * (north - a.North) / (b.North - a.North)) + a.East)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+
+    // The minimal standard random number generator (Park and Miller), so that the bends do not depend on how a
+    // version of .NET implements Random.
+    private sealed class ParkMiller(int seed)
+    {
+        private long _state = seed;
+
+        public double Next(double minimum, double maximum)
+        {
+            _state = _state * 16_807 % int.MaxValue;
+            return minimum + ((maximum - minimum) * _state / int.MaxValue);
+        }
     }
 
     // A grid of each type over the fields' boundaries, in cells of about 33 m: zones for the fertilizing task (type 1),
@@ -286,14 +456,15 @@ public static class ExampleSet
         fertilizing.TreatmentZones.Add(low);
         fertilizing.TreatmentZones.Add(high);
 
-        // Over the north field, which spans 38 to 396 m east and 202 to 589 m north.
-        var zones = set.CreateZoneGridCells(fertilizing, Grid(IsoGridType.Type1, 38, 202, rows: 12, columns: 11));
+        var zones = set.CreateZoneGridCells(fertilizing, GridOver(IsoGridType.Type1, NorthField));
+        var bands = zones.Rows + zones.Columns - 2;
         for (var row = 0; row < zones.Rows; row++)
         {
             for (var column = 0; column < zones.Columns; column++)
             {
                 // Bands across the field, e.g. from a soil map: low in the south-west, high in the north-east.
-                zones.SetZone(row, column, (row + column) switch { < 8 => (byte)2, < 15 => (byte)1, _ => (byte)3 });
+                var band = (double)(row + column) / bands;
+                zones.SetZone(row, column, band switch { < 0.4 => (byte)2, < 0.8 => (byte)1, _ => (byte)3 });
             }
         }
 
@@ -304,8 +475,7 @@ public static class ExampleSet
         template.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 0, Product = tankMix, ValuePresentation = litresPerHectare });
         topDressing.TreatmentZones.Add(template);
 
-        // Over the south field, which spans 6.8 to 388 m east and 61.8 m south to 197 m north.
-        var grid = Grid(IsoGridType.Type2, 6, -62, rows: 8, columns: 12);
+        var grid = GridOver(IsoGridType.Type2, SouthField);
         grid.TreatmentZoneCode = 1;
         var rates = set.CreateValueGridCells(topDressing, grid);
         for (var row = 0; row < rates.Rows; row++)
@@ -313,23 +483,39 @@ public static class ExampleSet
             for (var column = 0; column < rates.Columns; column++)
             {
                 // Rising from west to east, with a dip in the middle rows.
-                rates.SetValues(row, column, 15_000 + (column * 800) - (Math.Abs(row - 3) < 2 ? 2_000 : 0));
+                rates.SetValues(row, column, 15_000 + (column * 10_000 / rates.Columns) - (Math.Abs(row - (rates.Rows / 2)) < 2 ? 2_000 : 0));
             }
         }
 
         set.SetGridCells(rates);
     }
 
-    private static IsoGrid Grid(IsoGridType type, double east, double north, int rows, int columns) => new()
+    // A grid over a boundary: from a little south-west of it, with as many cells as cover it.
+    private static IsoGrid GridOver(IsoGridType type, (double East, double North)[] boundary)
     {
-        Type = type,
-        MinimumNorthPosition = Math.Round(OriginLatitude + (north / MetresPerDegreeLatitude), 9),
-        MinimumEastPosition = Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 9),
-        CellNorthSize = CellNorthSize,
-        CellEastSize = CellEastSize,
-        MaximumRow = (uint)rows,
-        MaximumColumn = (uint)columns,
-    };
+        var south = Math.Round(Math.Floor((OriginLatitude + (boundary.Min(p => p.North) / MetresPerDegreeLatitude)) * 10_000) / 10_000, 9);
+        var west = Math.Round(Math.Floor((OriginLongitude + (boundary.Min(p => p.East) / MetresPerDegreeLongitude)) * 10_000) / 10_000, 9);
+        var north = OriginLatitude + (boundary.Max(p => p.North) / MetresPerDegreeLatitude);
+        var east = OriginLongitude + (boundary.Max(p => p.East) / MetresPerDegreeLongitude);
+        return new IsoGrid
+        {
+            Type = type,
+            MinimumNorthPosition = south,
+            MinimumEastPosition = west,
+            CellNorthSize = CellNorthSize,
+            CellEastSize = CellEastSize,
+            MaximumRow = (uint)Math.Ceiling((north - south) / CellNorthSize),
+            MaximumColumn = (uint)Math.Ceiling((east - west) / CellEastSize),
+        };
+    }
+
+    // An area that is not a field, e.g. water or a road: one closed ring.
+    private static IsoPolygon Area(IsoPolygonType type, string designator, (double East, double North)[] ring)
+    {
+        var polygon = new IsoPolygon { Type = type, Designator = designator };
+        polygon.LineStrings.Add(Ring(IsoLineStringType.PolygonExterior, ring));
+        return polygon;
+    }
 
     private static IsoPolygon Boundary(string designator, params IsoLineString[] rings)
     {
@@ -362,8 +548,8 @@ public static class ExampleSet
         Longitude = Math.Round(OriginLongitude + (east / MetresPerDegreeLongitude), 9),
     };
 
-    // The fertilizing task as the sprayer's task controller logged it: passes 24 m apart along the North field's AB line
-    // at 2.5 m/s, one record a second, a 25 s turn between passes. Each record holds the position, the total area
+    // The fertilizing task as the sprayer's task controller logged it: passes 24 m apart along the North field's AB line,
+    // from its north-west edge to its south-east edge, at 2.5 m/s, one record a second, a 25 s turn between passes. Each record holds the position, the total area
     // worked (DDI 0074, m²) and, when it changes, the rate of the zone of the task's grid under the position (DDI 0001,
     // as the zones state it). The times are those of the task controller's clock (+01:00).
     private const double PassSpacing = 24;
@@ -382,22 +568,27 @@ public static class ExampleSet
         var zones = (ZoneGridCells)await set.ReadGridCellsAsync(task.Grids[0], cancellationToken).ConfigureAwait(false);
         await using (var log = set.CreateTimeLog(task, header))
         {
-            // Along the AB line from A, and across it to the east.
+            // Along the AB line from A, and across it to the right, i.e. to the south-east.
             var ((aEast, aNorth), (bEast, bNorth)) = (GuidanceA, GuidanceB);
             var length = Math.Sqrt(((bEast - aEast) * (bEast - aEast)) + ((bNorth - aNorth) * (bNorth - aNorth)));
             var (alongEast, alongNorth) = ((bEast - aEast) / length, (bNorth - aNorth) / length);
             var (acrossEast, acrossNorth) = (alongNorth, -alongEast);
+            // The passes and the stretch along them that cover the field.
+            var across = NorthField.Select(p => ((p.East - aEast) * acrossEast) + ((p.North - aNorth) * acrossNorth)).ToArray();
+            var along = NorthField.Select(p => ((p.East - aEast) * alongEast) + ((p.North - aNorth) * alongNorth)).ToArray();
+            var (firstPass, lastPass) = ((int)Math.Ceiling(across.Min() / PassSpacing), (int)Math.Floor(across.Max() / PassSpacing));
+            var (firstStep, lastStep) = ((int)Math.Floor(along.Min() / Speed), (int)Math.Ceiling(along.Max() / Speed));
             var area = 0.0;
             int? lastRate = null;
             var entry = new TimeLogEntry { PositionStatus = IsoPositionStatus.RtkFixedInteger };
-            for (var pass = 0; pass < 14; pass++)
+            for (var pass = firstPass; pass <= lastPass; pass++)
             {
-                var steps = Enumerable.Range(-20, 220).Select(i => i * Speed);
-                foreach (var along in pass % 2 == 0 ? steps : steps.Reverse())
+                var steps = Enumerable.Range(firstStep, lastStep - firstStep + 1).Select(i => i * Speed);
+                foreach (var distance in (pass - firstPass) % 2 == 0 ? steps : steps.Reverse())
                 {
-                    var east = aEast + (along * alongEast) + (pass * PassSpacing * acrossEast);
-                    var north = aNorth + (along * alongNorth) + (pass * PassSpacing * acrossNorth);
-                    if (!InNorthField(east, north))
+                    var east = aEast + (distance * alongEast) + (pass * PassSpacing * acrossEast);
+                    var north = aNorth + (distance * alongNorth) + (pass * PassSpacing * acrossNorth);
+                    if (!Inside(NorthField, east, north))
                     {
                         continue;
                     }
@@ -436,22 +627,6 @@ public static class ExampleSet
             Stop = new DateTimeOffset(stop, offset),
             Type = IsoTimeType.Effective,
         });
-    }
-
-    // Whether a place lies in the North field: left of every edge of the counter-clockwise boundary.
-    private static bool InNorthField(double east, double north)
-    {
-        var corners = NorthField;
-        for (var i = 0; i < corners.Length; i++)
-        {
-            var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
-            if (((b.East - a.East) * (north - a.North)) - ((b.North - a.North) * (east - a.East)) < 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // The rate the zone of the grid cell under a position states, or that of the task's default zone outside the grid.

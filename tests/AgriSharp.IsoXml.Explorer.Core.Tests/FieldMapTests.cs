@@ -24,15 +24,15 @@ public class FieldMapTests
 
         var map = await FieldMap.ReadAsync(set, Token);
 
-        Assert.Equal(125_413, Math.Round(map.AreaOf(root.Partfields[0])!.Value));
-        Assert.Equal(82_506, Math.Round(map.AreaOf(root.Partfields[1])!.Value));
-        Assert.Equal(["field", "guidance", "line", "point"], map.Kinds.Order(StringComparer.Ordinal));
+        Assert.Equal(58_296, Math.Round(map.AreaOf(root.Partfields[0])!.Value));
+        Assert.Equal(100_455, Math.Round(map.AreaOf(root.Partfields[1])!.Value));
+        Assert.Equal(["area", "field", "guidance", "line", "point"], map.Kinds.Order(StringComparer.Ordinal));
         Assert.Empty(map.Failures);
 
         using var json = JsonDocument.Parse(map.GeoJson);
         var features = json.RootElement.GetProperty("features").EnumerateArray().ToList();
         var fields = features.Where(f => Kind(f) == "field").ToList();
-        Assert.Equal(["PFD1", "PFD2", "PFD3"], fields.Select(f => f.GetProperty("properties").GetProperty("address").GetString()));
+        Assert.Equal(["PFD1", "PFD2", "PFD3", "PFD4", "PFD5"], fields.Select(f => f.GetProperty("properties").GetProperty("address").GetString()));
         Assert.Equal("South field", fields[1].GetProperty("properties").GetProperty("title").GetString());
         // The south field: one polygon of the outer ring and the hole around the pylon, each closed.
         var south = Assert.Single(fields[1].GetProperty("geometry").GetProperty("coordinates").EnumerateArray());
@@ -166,8 +166,8 @@ public class FieldMapTests
 
         var rows = FieldRows.Of(loaded.TaskDataSet, loaded.Diagnostics, map);
 
-        Assert.Equal("8.2506 ha", rows[1].BoundaryArea);
-        Assert.Equal("12.5413 ha, 16.4 % less than stated", rows[0].BoundaryArea);
+        Assert.Equal("10.0455 ha", rows[1].BoundaryArea);
+        Assert.Equal("5.8296 ha, 16.4 % less than stated", rows[0].BoundaryArea);
     }
 
     [Fact]

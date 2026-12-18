@@ -16,7 +16,7 @@ public class NavigatorTreeTests
         Assert.Equal(
             [
                 "example.zip",
-                "Partfields", "North field", "South field", "Meadow",
+                "Partfields", "North field", "South field", "Meadow", "West field", "Roadside field",
                 "Tasks", "Spring fertilizing", "Mowing", "Spraying", "Top dressing",
                 "Devices", "Products", "Farms", "Customers", "Workers",
             ],

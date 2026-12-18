@@ -19,12 +19,12 @@ public class TimeLogTrackTests
 
         Assert.Equal(ExampleSet.TimeLogRecords, track.Records);
         Assert.Equal(ExampleSet.TimeLogRecords, track.Positions);
-        // The positions lie 2.5 m apart along a pass, so none is left out. The last pass is short, where the field
-        // narrows: after the turn, the next position lies 164 m on, where the track breaks.
+        // The positions lie 2.5 m apart along a pass, so none is left out; from one pass to the next is less than 100 m,
+        // so the track does not break.
         Assert.Equal(ExampleSet.TimeLogRecords, track.Points);
-        Assert.Equal([0, 1977], track.Parts);
+        Assert.Equal([0], track.Parts);
         Assert.Empty(track.Problems);
-        Assert.Equal("2,012 records; 2,012 positions drawn, thinned to one per 0.5 m or more, in 2 parts: it breaks where a record has no usable position or two in a row lie more than 100 m apart", track.Caption);
+        Assert.Equal("973 records; 973 positions drawn, thinned to one per 0.5 m or more", track.Caption);
         var fields = (await FieldMap.ReadAsync(set, Token)).Bounds!;
         Assert.InRange(track.Bounds!.West, fields.West, fields.East);
         Assert.InRange(track.Bounds.North, fields.South, fields.North);
