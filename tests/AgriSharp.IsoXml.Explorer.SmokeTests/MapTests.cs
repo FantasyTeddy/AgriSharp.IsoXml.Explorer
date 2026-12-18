@@ -102,8 +102,11 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await ChooseNorthFieldOnTheMapAsync();
         Assert.Empty(_basemapRequests);
         await Expect(_page.Locator(".map-panel .message-warning")).ToHaveCountAsync(0);
-        // No credit for maps not shown.
+        // No credit for maps not shown: the line at the bottom right holds the scale alone.
         await Expect(_page.Locator(".map-credit")).ToBeHiddenAsync();
+        await Expect(_page.Locator(".map-strip .maplibregl-ctrl-scale")).ToHaveTextAsync(new Regex(@"^\d+\s(m|km)$"));
+        // The credit, when shown, follows the scale on the same line.
+        await Expect(_page.Locator(".map-strip > .maplibregl-ctrl-scale + .map-credit")).ToHaveCountAsync(1);
         await NoErrorsAsync();
     }
 

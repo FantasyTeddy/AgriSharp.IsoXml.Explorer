@@ -385,8 +385,8 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     };
     // The credit the background maps ask for, short and in the page's style (OpenMapTiles and OpenStreetMap ask for a
     // visible credit with a link in a corner of the map): shown while they are on, as MapLibre's own would be.
-    const credit = document.createElement('div');
-    credit.className = 'maplibregl-ctrl map-credit';
+    const credit = document.createElement('span');
+    credit.className = 'map-credit';
     credit.innerHTML = '© <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> '
         + '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
     const applyStyle = () => {
@@ -418,9 +418,21 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
     // The page draws its own buttons to zoom, fit and fill the screen over the map, and the legend at the bottom left.
-    // The credit at the bottom right, below the scale.
-    map.addControl({ onAdd: () => credit, onRemove: () => credit.remove() }, 'bottom-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+    // The scale and the credit as one line at the bottom right, on one backing: MapLibre's scale, which keeps its bar's
+    // length up to date, placed in the line by its own control methods.
+    const scale = new maplibregl.ScaleControl({ unit: 'metric' });
+    const strip = document.createElement('div');
+    strip.className = 'maplibregl-ctrl map-strip';
+    map.addControl({
+        onAdd: (added) => {
+            strip.append(scale.onAdd(added), credit);
+            return strip;
+        },
+        onRemove: () => {
+            scale.onRemove();
+            strip.remove();
+        },
+    }, 'bottom-right');
 
     // The frame around the map, with the page's buttons and legend, fills the screen as one.
     const frame = container.closest('.map-frame') ?? container;

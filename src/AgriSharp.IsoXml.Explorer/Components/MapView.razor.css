@@ -191,8 +191,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    /* The credit of the background maps takes about 12rem. */
-    width: min(22rem, calc(100% - 14rem));
+    /* The line of the scale and the background maps' credit takes up to 20rem from the right edge. */
+    width: min(22rem, calc(100% - 21rem));
     max-height: calc(100% - 7rem);
     pointer-events: none;
 }
@@ -365,19 +365,33 @@
     font-size: var(--text-sm);
 }
 
-/* The background maps' credit and MapLibre's scale, in the page's colours: the credit small and muted, on a backing
-   that keeps it readable (4.5:1 or more in both schemes) over any part of the map. */
-.map ::deep .map-credit,
-.map ::deep .maplibregl-ctrl-scale {
+/* MapLibre's scale and the background maps' credit as one line, small and muted on a backing that keeps them readable
+   (4.5:1 or more in both schemes) over any part of the map. */
+.map ::deep .map-strip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
     background-color: color-mix(in srgb, var(--surface) 85%, transparent);
-    color: var(--text);
-}
-
-.map ::deep .map-credit {
-    padding: 0 var(--space-1);
+    font-family: var(--font);
     font-size: 11px;
     line-height: 1.6;
     color: var(--text-muted);
+}
+
+/* The bar: its width is the distance it names, set by MapLibre. */
+.map ::deep .map-strip .maplibregl-ctrl-scale {
+    flex: none;
+    float: none;
+    margin: 0;
+    padding: 0 var(--space-1);
+    border-color: currentColor;
+    border-width: 0 1px 1px;
+    background: none;
+    font-size: inherit;
+    line-height: 1.3;
+    color: inherit;
 }
 
 .map ::deep .map-credit a {
@@ -389,9 +403,6 @@
     outline-offset: 1px;
 }
 
-.map ::deep .maplibregl-ctrl-scale {
-    border-color: var(--text);
-}
 /* The chosen task's grid and track, each switched on or off; pressed while shown. */
 .map-toggle {
     font: inherit;
