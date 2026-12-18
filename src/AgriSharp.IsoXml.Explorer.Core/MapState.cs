@@ -101,26 +101,6 @@ public sealed class MapState
         ? [.. set.Tracks.Where(t => ReferenceEquals(t.Task, task))]
         : [];
 
-    /// <summary>
-    /// The tasks with a grid or a track, to choose one of them on the map: those of the chosen partfield, or all of
-    /// them.
-    /// </summary>
-    public IReadOnlyList<IsoTask> LayerTasks
-    {
-        get
-        {
-            if (Set is not { } set)
-            {
-                return [];
-            }
-
-            var partfield = Selected as IsoPartfield;
-            return [.. set.Set.TaskData.Tasks.Where(t =>
-                (partfield is null || ReferenceEquals(t.Partfield?.Target, partfield))
-                && (set.Grids.Any(g => ReferenceEquals(g.Task, t)) || set.Tracks.Any(r => ReferenceEquals(r.Task, t))))];
-        }
-    }
-
     /// <summary>Whether the chosen task's grid is shown when it has one; on until the user switches it off.</summary>
     public bool GridOn { get; private set; } = true;
 

@@ -47,22 +47,14 @@ public class MapStateTests
     }
 
     [Fact]
-    public async Task Offers_the_tasks_with_a_grid_or_track_of_the_chosen_partfield_or_all()
+    public async Task Offers_the_tracks_of_the_chosen_task()
     {
         var (_, opened) = await OpenAsync();
         var state = new MapState();
         state.Show(opened, null);
-        Assert.Equal(["Spring fertilizing", "Top dressing"], state.LayerTasks.Select(t => t.Designator));
+        Assert.Empty(state.TaskTracks);
 
-        var partfields = opened.Set.TaskData.Partfields;
-        state.Show(opened, partfields[0]);
-        Assert.Equal(["Spring fertilizing"], state.LayerTasks.Select(t => t.Designator));
-        state.Show(opened, partfields[2]);
-        Assert.Empty(state.LayerTasks);
-
-        // A task chosen: all of them, to pick another.
         state.Show(opened, Task(opened, "Mowing"));
-        Assert.Equal(2, state.LayerTasks.Count);
         Assert.Empty(state.TaskTracks);
         state.Show(opened, Task(opened, "Spring fertilizing"));
         Assert.Single(state.TaskTracks);
