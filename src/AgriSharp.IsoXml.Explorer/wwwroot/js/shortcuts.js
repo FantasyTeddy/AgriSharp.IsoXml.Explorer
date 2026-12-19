@@ -35,11 +35,11 @@ export function stop() {
     page = null;
 }
 
-// The keys, lower case: 1 to 6 for the views, m for the map, / for the search, ? for the list of shortcuts.
-const keys = new Set(['1', '2', '3', '4', '5', '6', 'm', '/', '?']);
+// The keys, lower case: 1 to 5 for the views, m for the map, / for the search, ? for the list of shortcuts.
+const keys = new Set(['1', '2', '3', '4', '5', 'm', '/', '?']);
 
 // The keys a tree leaves to the shortcuts while they are on: it moves to a name typed by its letters only.
-const treeLeaves = new Set(['1', '2', '3', '4', '5', '6', '/', '?']);
+const treeLeaves = new Set(['1', '2', '3', '4', '5', '/', '?']);
 
 // Typing in a field uses the keys itself, and so does a tree, except those it leaves; a checkbox, radio button or
 // button does not.

@@ -138,7 +138,7 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "View: Devices" })).ToBeFocusedAsync();
 
         // No view makes the page scroll sideways; a wide table scrolls in its own box.
-        foreach (var view in new[] { "Map", "Tasks", "Devices", "Problems", "Files", "Changes" })
+        foreach (var view in new[] { "Map", "Tasks", "Devices", "Problems", "Files" })
         {
             await _page.Locator("#view-menu-button").ClickAsync();
             await menu.GetByRole(AriaRole.Menuitemradio, new() { Name = view }).ClickAsync();

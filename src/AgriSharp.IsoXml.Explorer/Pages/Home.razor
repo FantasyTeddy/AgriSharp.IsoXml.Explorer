@@ -91,7 +91,7 @@
                         @if (current.Conversion is not null || current.Changes.Count > 0)
                         {
                             <p class="set-changes">
-                                <a href="#view=changes" @onclick="() => GoTo(WorkspaceView.Changes, current.Changes.Count > 0 ? Changes : Conversion)" @onclick:preventDefault>@ChangeText(current)<span class="visually-hidden"> (go to the changes)</span></a>
+                                <button type="button" id="set-changes-button" class="link-button" aria-haspopup="dialog" @onclick="() => _changes!.OpenAsync()">@ChangeText(current)<span class="visually-hidden"> (show the changes)</span></button>
                                 ·
                                 <button type="button" class="link-button" @onclick="BackAsync" aria-disabled="@(Session.Busy ? "true" : "false")">Back to the original</button>
                             </p>
@@ -128,7 +128,7 @@
                     }
                     </Notes>
                     <Actions>
-                        <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" />
+                        <DownloadMenu Set="current" LeftOutOfXml="current.Summary.LeftOutOfXml" OnShowChanges="() => _changes!.OpenAsync()" />
                         @if (current.Conversion is not null)
                         {
                             <TipButton Label="@($"Converted to version {(int)current.Set.TaskData.VersionMajor}")" Icon="convert" aria-disabled="true" />
@@ -165,20 +165,6 @@
                 <div role="tabpanel" id="view-files" aria-labelledby="tab-files" hidden="@(shownView != WorkspaceView.Files)">
                     <SummaryView Summary="current.Summary" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("files-heading"))" />
                 </div>
-                <div role="tabpanel" id="view-changes" aria-labelledby="tab-changes" hidden="@(shownView != WorkspaceView.Changes)">
-                    <ConversionView Set="current" OnShow="ShowElement" OnBack="BackAsync" />
-                    <ChangesView Set="current" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="FocusSet" />
-                    @if (current.Conversion is null && current.Changes.Count == 0 && Session.Activity != SessionActivity.Editing)
-                    {
-                        <section class="panel" aria-labelledby="no-changes-heading">
-                            <h2 id="no-changes-heading">Changes</h2>
-                            <p class="muted">
-                                Nothing changed yet. Names you change and a conversion are listed here, and a download
-                                contains them; the file or folder you opened stays as it is.
-                            </p>
-                        </section>
-                    }
-                </div>
             </main>
 
             @* Not an aside: in a drawer it is a dialog, which an aside may not be. *@
@@ -212,7 +198,8 @@
     </div>
     <SettingsDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_settings" />
     <HelpDialog OnShowShortcuts="() => _shortcuts!.OpenAsync()" @ref="_help" />
-    <ConvertDialog OnShow="ShowElement" OnConverted="() => GoTo(WorkspaceView.Changes, Conversion)" @ref="_convert" />
+    <ConvertDialog OnShow="ShowElement" OnConvertedClosed="@(() => FocusAsync("set-changes-button"))" @ref="_convert" />
+    <ChangesDialog Set="current" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="FocusSet" @ref="_changes" />
     <ShortcutsDialog @ref="_shortcuts" />
 }
 @* Always on the page, so that screen readers announce the first opened set too. Without a set the static homepage

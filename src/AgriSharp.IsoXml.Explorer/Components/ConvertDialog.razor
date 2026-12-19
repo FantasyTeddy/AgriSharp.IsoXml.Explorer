@@ -1,9 +1,11 @@
+@using AgriSharp.IsoXml.Diagnostics
 @inject TaskDataSession Session
 @implements IDisposable
 
 @* Converting the set to another version: what it would change, or why it cannot be done, then Convert or Cancel. The
-   set changes only with Convert; after it the dialog closes and the page shows what changed. Cancelled or closed, the
-   browser gives the focus back to the Convert icon. The status is announced when the preview or conversion starts and ends. *@
+   set changes only with Convert; after it the dialog shows what changed, until it is closed. Cancelled or closed before
+   converting, the browser gives the focus back to the Convert icon. The status is announced when the preview or
+   conversion starts and ends. *@
 <ModalDialog Id="convert" Title="@Title()" Locked="@(Session.Activity == SessionActivity.Converting)" OnClose="OnClosed" @ref="_dialog">
     <p role="status" class="visually-hidden">
         @if (Session.Activity == SessionActivity.Previewing)
@@ -14,9 +16,13 @@
         {
             @:Converting …
         }
+        else if (_converted is { } converted)
+        {
+            @Outcome(converted)
+        }
         else if (Session.Preview is { } done)
         {
-            @ConversionView.Outcome(done, preview: true)
+            @Outcome(done, preview: true)
         }
     </p>
 
@@ -34,7 +40,16 @@
         <div role="alert" class="message message-error">@failure</div>
     }
 
-    @if (Session.Preview is { } preview && !Working)
+    @if (_converted is { } result && !Working)
+    {
+        <div class="message message-info" id="convert-message">
+            @Outcome(result)
+            It changed the set in this tab only; the file or folder you opened stays as it is. The line under the search
+            and the Download menu lead to the changes again; the line also leads back to the original.
+        </div>
+        @EntryList(result)
+    }
+    else if (Session.Preview is { } preview && !Working)
     {
         @if (preview.Refused)
         {
@@ -58,16 +73,7 @@
             </div>
         }
 
-        @if (preview.Entries.Count > 0)
-        {
-            <ol class="diagnostic-list" role="list">
-                @foreach (var entry in Sorted(preview).Take(_limit))
-                {
-                    <DiagnosticItem Entry="entry" OnShow="ShowAsync" />
-                }
-            </ol>
-            <MoreButton Shown="Math.Min(_limit, preview.Entries.Count)" Total="preview.Entries.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
-        }
+        @EntryList(preview)
     }
 
     @* After the list, so that it is read before the choice; the buttons name the message they answer. *@
@@ -79,8 +85,8 @@
         }
         @if (Session.Activity != SessionActivity.Converting)
         {
-            <button type="button" class="button" aria-describedby="@(Session.Preview is null ? null : "convert-message")"
-                    @onclick="() => _dialog!.CloseAsync()">@(Session.Preview is { Refused: false } ? "Cancel" : "Close")</button>
+            <button type="button" class="button" aria-describedby="@(Session.Preview is null && _converted is null ? null : "convert-message")"
+                    @onclick="() => _dialog!.CloseAsync()">@(Session.Preview is { Refused: false } && _converted is null ? "Cancel" : "Close")</button>
         }
     </div>
 </ModalDialog>
@@ -88,6 +94,7 @@
 @code {
     private ModalDialog? _dialog;
     private bool _open;
+    private ConversionReport? _converted;
     private IsoVersion _to;
     private ConversionReport? _sortedFor;
     private IReadOnlyList<DiagnosticEntry> _sorted = [];
@@ -97,9 +104,12 @@
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
 
-    /// <summary>Called once the set is converted and the dialog closed, to show what changed.</summary>
+    /// <summary>
+    /// Called when the dialog closed after converting, other than to show an element: the Convert icon that opened it
+    /// has left, so the focus needs another place.
+    /// </summary>
     [Parameter]
-    public EventCallback OnConverted { get; set; }
+    public EventCallback OnConvertedClosed { get; set; }
 
     protected override void OnInitialized() => Session.Changed += OnSessionChanged;
 
@@ -122,6 +132,7 @@
 
         _to = version;
         _open = true;
+        _converted = null;
         StateHasChanged();
         await _dialog.OpenAsync();
         await Session.PreviewConversionAsync(version);
@@ -133,7 +144,40 @@
         }
     }
 
-    // Converted: the dialog closes and the page shows what changed; refused, it stays with the reasons.
+    /// <summary>
+    /// A sentence on what a conversion did or would do, e.g. "Converted from version 4.3 to 3.3: 7 warnings."
+    /// </summary>
+    /// <param name="report">What the conversion or its preview reported.</param>
+    /// <param name="preview">Whether the report is a preview, and the set has not changed.</param>
+    public static string Outcome(ConversionReport report, bool preview = false)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var entries = DiagnosticList.Describe(report.Entries);
+        return (report.Refused, preview) switch
+        {
+            (true, _) => $"The set cannot be converted to version {report.ToText}: {entries}",
+            (false, true) => $"Converting from version {report.From} to {report.ToText} would report "
+                + (report.Entries.Count == 0 ? "no changes." : entries),
+            _ => $"Converted from version {report.From} to {report.ToText}: "
+                + (report.Entries.Count == 0 ? "nothing needed to change." : entries),
+        };
+    }
+
+    private RenderFragment EntryList(ConversionReport report) => __builder =>
+    {
+        if (report.Entries.Count > 0)
+        {
+            <ol class="diagnostic-list" role="list">
+                @foreach (var entry in Sorted(report).Take(_limit))
+                {
+                    <DiagnosticItem Entry="entry" OnShow="ShowAsync" />
+                }
+            </ol>
+            <MoreButton Shown="Math.Min(_limit, report.Entries.Count)" Total="report.Entries.Count" What="changes" OnMore="() => _limit += MoreButton.PageSize" />
+        }
+    };
+
+    // Converted: the dialog shows what changed, with the focus on its heading; refused, it stays with the reasons.
     private async Task ConvertAsync(IsoVersion version)
     {
         if (Session.Busy)
@@ -146,8 +190,13 @@
         await Session.ConvertAsync(version);
         if (Session.Preview is null && Session.ConversionFailure is null)
         {
-            await _dialog.CloseAsync();
-            await OnConverted.InvokeAsync();
+            _converted = Session.Current?.Conversion;
+            if (!_open)
+            {
+                // Closed all the same: the focus needs a place.
+                _converted = null;
+                await OnConvertedClosed.InvokeAsync();
+            }
         }
         else if (!_open)
         {
@@ -157,15 +206,23 @@
         }
     }
 
-    // However it closed, a preview not acted on is dropped.
-    private void OnClosed()
+    // However it closed, a preview not acted on is dropped. After converting, the focus goes elsewhere, unless an element
+    // was asked for.
+    private async Task OnClosed()
     {
         _open = false;
         Session.CancelPreview();
+        if (_converted is not null)
+        {
+            _converted = null;
+            await OnConvertedClosed.InvokeAsync();
+        }
     }
 
     private async Task ShowAsync(ElementTarget target)
     {
+        // The element takes the focus: closing after converting needs no other place for it.
+        _converted = null;
         await _dialog!.CloseAsync();
         await OnShow.InvokeAsync(target);
     }

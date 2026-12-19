@@ -34,3 +34,13 @@
 .change-actions .hint {
     margin: 0;
 }
+
+.conversion,
+.names {
+    margin-bottom: var(--space-4);
+}
+
+.conversion h3,
+.names h3 {
+    margin: 0 0 var(--space-2);
+}

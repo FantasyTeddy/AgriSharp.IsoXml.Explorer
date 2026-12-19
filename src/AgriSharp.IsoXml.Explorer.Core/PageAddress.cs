@@ -8,7 +8,6 @@ public enum WorkspaceView
     Devices,
     Problems,
     Files,
-    Changes,
 }
 
 /// <summary>

@@ -14,6 +14,7 @@ public sealed partial class Home : IAsyncDisposable
 
     private Navigator? _navigator;
     private ConvertDialog? _convert;
+    private ChangesDialog? _changes;
     private ModelView? _model;
     private MapView? _mapView;
     private SettingsDialog? _settings;
@@ -43,8 +44,6 @@ public sealed partial class Home : IAsyncDisposable
     private SourceListing? _shownSource;
 
     private const string Diagnostics = "diagnostics-heading";
-    private const string Conversion = "conversion-heading";
-    private const string Changes = "changes-heading";
 
     // Below 1000 px the navigator and the details are drawers, and which of them is open; the button to return the focus
     // to once one closes.
@@ -265,7 +264,7 @@ public sealed partial class Home : IAsyncDisposable
     }
 
     /// <summary>
-    /// A single-key shortcut pressed in the workspace, lower case: 1 to 6 show a view and move the focus to its tab,
+    /// A single-key shortcut pressed in the workspace, lower case: 1 to 5 show a view and move the focus to its tab,
     /// m moves the focus to the map, / to the search, ? lists the shortcuts. js/shortcuts.js sends only these, and only while they are
     /// switched on, the focus is not in a text field and no dialog is open; a drawer is not one of those dialogs: a
     /// view's key closes it, / opens the navigator's at the search.
@@ -326,17 +325,16 @@ public sealed partial class Home : IAsyncDisposable
 
     private static string Label(WorkspaceView view) => view.ToString();
 
-    // The number of problems, in the colour of the worst, and of the changes; none where there are none.
+    // The number of problems, in the colour of the worst; none where there are none.
     private static (string Text, string Class)? Badge(OpenedTaskData set, WorkspaceView view)
     {
-        if (view == WorkspaceView.Problems && set.Diagnostics.Count > 0)
+        if (view != WorkspaceView.Problems || set.Diagnostics.Count == 0)
         {
-            var (errors, warnings, _) = DiagnosticList.Count(set.Diagnostics);
-            return (Number(set.Diagnostics.Count), errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral");
+            return null;
         }
 
-        var changes = set.Changes.Count + (set.Conversion is null ? 0 : 1);
-        return view == WorkspaceView.Changes && changes > 0 ? (Number(changes), "badge-neutral") : null;
+        var (errors, warnings, _) = DiagnosticList.Count(set.Diagnostics);
+        return (Number(set.Diagnostics.Count), errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral");
     }
 
     private static string Number(int count) => count.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -590,7 +588,7 @@ public sealed partial class Home : IAsyncDisposable
         var parts = new List<string>(2);
         if (set.Conversion is { } conversion)
         {
-            parts.Add(ConversionView.Outcome(conversion));
+            parts.Add(ConvertDialog.Outcome(conversion));
         }
 
         if (set.Changes.Count > 0)

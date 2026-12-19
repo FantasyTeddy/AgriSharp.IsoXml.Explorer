@@ -9,6 +9,13 @@
     {
         <p class="menu-note">With the @Counts.Changes(Set.Changes.Count) made in this tab.</p>
     }
+    @if (Set.Changes.Count > 0 || Set.Conversion is not null)
+    {
+        <button type="button" class="menu-choice" aria-haspopup="dialog" @onclick="ShowChangesAsync">
+            Show the changes
+            <span class="menu-hint">what a download contains that the file or folder you opened does not</span>
+        </button>
+    }
     <button type="button" class="menu-choice" @onclick="() => DownloadAsync(DownloadFormat.Zip)"
             aria-disabled="@(Session.Busy ? "true" : "false")">
         As a zip file
@@ -27,6 +34,10 @@
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called when the user asks for the changes; the menu has closed, and the focus is on its button.</summary>
+    [Parameter]
+    public EventCallback OnShowChanges { get; set; }
 
     /// <summary>How many files a download of only TASKDATA.XML leaves out.</summary>
     [Parameter]
@@ -52,6 +63,13 @@
         1 => "leaves out 1 other file",
         var count => string.Create(CultureInfo.InvariantCulture, $"leaves out {count} other files"),
     };
+
+    // The dialog gives the focus back to the menu's button, which has it when the dialog opens.
+    private async Task ShowChangesAsync()
+    {
+        await _menu!.CloseAsync();
+        await OnShowChanges.InvokeAsync();
+    }
 
     private async Task DownloadAsync(DownloadFormat format)
     {

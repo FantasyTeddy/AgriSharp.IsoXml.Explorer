@@ -362,7 +362,7 @@
                 return;
             default:
                 // While the shortcuts are on, they keep the digits, / and ? (see js/shortcuts.js); letters move to a name.
-                if (e.Key.Length == 1 && !(Shortcuts.On && e.Key is "1" or "2" or "3" or "4" or "5" or "6" or "/" or "?"))
+                if (e.Key.Length == 1 && !(Shortcuts.On && e.Key is "1" or "2" or "3" or "4" or "5" or "/" or "?"))
                 {
                     var now = DateTime.UtcNow;
                     _typed = (now - _typedAt).TotalSeconds < 1 ? _typed + e.Key : e.Key;
