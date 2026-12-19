@@ -73,6 +73,9 @@ public sealed partial class Home : IAsyncDisposable
     // conversion or "Back to the original" if the new revision has the element.
     private readonly ElementSelection _scope = new();
 
+    // What relates to the scope, per revision of the set.
+    private readonly ScopeSource _related = new();
+
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
 
@@ -85,6 +88,8 @@ public sealed partial class Home : IAsyncDisposable
         Selection.Changed -= OnSelectionChanged;
         DdiNames.Changed -= OnNamesChanged;
         Navigation.LocationChanged -= OnLocationChanged;
+        _related.Changed -= OnRelatedChanged;
+        _related.Dispose();
         if (_keys is not null)
         {
             try
@@ -118,6 +123,7 @@ public sealed partial class Home : IAsyncDisposable
         Selection.Changed += OnSelectionChanged;
         DdiNames.Changed += OnNamesChanged;
         Navigation.LocationChanged += OnLocationChanged;
+        _related.Changed += OnRelatedChanged;
         _wasOpen = Session.Current is not null;
         _shownSource = Session.Current?.Source;
 
@@ -457,6 +463,22 @@ public sealed partial class Home : IAsyncDisposable
         WriteAddress(replace: false);
     }
 
+    // What the views are narrowed to in a set, e.g. the revision shown now; null for nothing.
+    private ScopeContents? ScopeIn(OpenedTaskData set) =>
+        _scope.In(set)?.Element is { } scope ? _related.Of(set).Of(scope) : null;
+
+    // The devices the TimeLogs log have been read: the views narrowed to a scope relate them now too.
+    private void OnRelatedChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // "Show all" in a view's bar: nothing narrowed, the chosen element stays. The bar and its button go, so the focus
+    // moves to the view's heading.
+    private void ShowAll(string headingId)
+    {
+        _scope.Select(null);
+        WriteAddress(replace: false);
+        _focusHeading = headingId;
+    }
+
     // The set's row in the tree: nothing chosen, nothing narrowed.
     private void ChooseSetFromList()
     {
@@ -677,6 +699,7 @@ public sealed partial class Home : IAsyncDisposable
             _shownSource = current.Source;
         }
 
+        _related.Keep(Session.Current);
         ForgetMissing();
         _ = InvokeAsync(StateHasChanged);
     }

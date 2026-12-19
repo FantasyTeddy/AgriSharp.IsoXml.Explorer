@@ -846,3 +846,34 @@ tr[aria-current="true"] > th {
     color: var(--error);
     font-size: var(--text-sm);
 }
+
+/* A view narrowed to the element chosen in the tree (ScopeBar). */
+.scope-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+}
+
+.scope-bar > .icon {
+    color: var(--accent);
+}
+
+.scope-bar > .button {
+    margin-left: auto;
+}
+
+.scope-empty {
+    margin-top: var(--space-3);
+}
+
+/* A task on another farm than its partfield (TasksView). */
+.farm-differs {
+    color: var(--warning);
+    vertical-align: middle;
+}

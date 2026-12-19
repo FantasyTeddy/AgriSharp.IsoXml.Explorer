@@ -130,6 +130,8 @@ public class TaskOverviewTests
         var card = Card(task);
 
         Assert.Equal("2027-08-01 09:30 to 2027-08-02 16:00, in 2 periods", card.Worked);
+        Assert.Equal("2027-08-01 09:30", card.WorkedFrom);
+        Assert.Equal(new DateTime(2027, 8, 1, 9, 30, 0).Ticks, card.WorkedAt);
         Assert.Null(card.Planned);
         Assert.Null(card.Field);
         Assert.Equal("Completed", card.Status);

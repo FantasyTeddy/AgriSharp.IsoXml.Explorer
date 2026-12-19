@@ -29,7 +29,16 @@
         </div>
     </div>
 
-    @if (_cards.Count > 0)
+    @if (Scope is { } scope && _cards.Count > 0)
+    {
+        <ScopeBar Scope="scope.Scope" Shown="_shown.Count" Total="_cards.Count" Singular="task" Plural="tasks" OnShowAll="OnShowAll" />
+        @if (_shown.Count == 0)
+        {
+            <p class="muted scope-empty">No task relates to @ModelTree.Name(scope.Scope).</p>
+        }
+    }
+
+    @if (_shown.Count > 0)
     {
         <div class="table-wrap">
             <table class="task-table">
@@ -48,7 +57,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in _rows.Take(_limit))
+                    @foreach (var row in _shown.Take(_limit))
                     {
                         var chosen = ReferenceEquals(row.Task, Selected);
                         var entries = Entries(row);
@@ -60,8 +69,8 @@
                             </th>
                             <td><span class="status">@row.Status</span></td>
                             <td>@Or(TaskTable.Partfield(row))</td>
-                            <td>@Or(row.Farm?.Text)</td>
-                            <td>@Or(row.Planned)</td>
+                            <td>@Farm(row)</td>
+                            <td>@Or(TaskTable.When(row))</td>
                             <td>@Or(TaskTable.Data(row))</td>
                             <td class="number">
                                 @if (errors + warnings + infos == 0)
@@ -81,7 +90,7 @@
                 </tbody>
             </table>
         </div>
-        <MoreButton Shown="Math.Min(_limit, _rows.Count)" Total="_rows.Count" What="tasks" OnMore="() => _limit += MoreButton.PageSize" />
+        <MoreButton Shown="Math.Min(_limit, _shown.Count)" Total="_shown.Count" What="tasks" OnMore="() => _limit += MoreButton.PageSize" />
     }
 </section>
 
@@ -90,6 +99,10 @@
     private IReadOnlyList<DiagnosticEntry>? _cardsFrom;
     private List<TaskCard> _cards = [];
     private IReadOnlyList<TaskCard> _rows = [];
+
+    // The rows that relate to the scope, in the order of _rows; all of them without one.
+    private IReadOnlyList<TaskCard> _shown = [];
+    private ScopeContents? _shownFor;
     private int _limit = MoreButton.PageSize;
 
     private static readonly TaskColumn[] Columns = Enum.GetValues<TaskColumn>();
@@ -108,6 +121,14 @@
     /// <summary>The chosen main element, which the table marks.</summary>
     [Parameter]
     public IsoElement? Selected { get; set; }
+
+    /// <summary>What the view is narrowed to, if anything: the tasks related to the element chosen in the tree.</summary>
+    [Parameter]
+    public ScopeContents? Scope { get; set; }
+
+    /// <summary>Called when the user asks for all tasks again.</summary>
+    [Parameter]
+    public EventCallback OnShowAll { get; set; }
 
     /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the file states none.</summary>
     [Parameter]
@@ -128,17 +149,49 @@
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
         // A changed name is shown too, also when the validation after it failed.
+        var narrow = false;
         if (!ReferenceEquals(_cardsFrom, Set.Diagnostics) || !ReferenceEquals(_cardsNamedBy, Names) || _cardsEdits != Set.EditCount)
         {
             (_cardsFrom, _cardsNamedBy, _cardsEdits) = (Set.Diagnostics, Names, Set.EditCount);
             _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Names)];
-            Sort();
+            _rows = TaskTable.Sort(_cards, _sortedBy, _descending, c => DiagnosticList.Count(Entries(c)));
+            narrow = true;
+        }
+
+        // Another scope element starts at the first page; new contents for the same one, e.g. once the TimeLogs are
+        // read, keep it.
+        if (!ReferenceEquals(_shownFor, Scope))
+        {
+            if (_shownFor?.Scope != Scope?.Scope)
+            {
+                _limit = MoreButton.PageSize;
+            }
+
+            _shownFor = Scope;
+            narrow = true;
+        }
+
+        if (narrow)
+        {
+            Narrow();
         }
 
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Set.Fields, Selected, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Set.Fields, Selected, Names, Scope];
+
+    private void Narrow()
+    {
+        if (Scope is not { } scope)
+        {
+            _shown = _rows;
+            return;
+        }
+
+        var related = new HashSet<IsoTask>(scope.Tasks.Select(t => t.Task), ReferenceEqualityComparer.Instance);
+        _shown = [.. _rows.Where(r => related.Contains(r.Task))];
+    }
 
     // A column sorts ascending first, descending when chosen again.
     private void SortBy(TaskColumn column)
@@ -148,7 +201,21 @@
         Sort();
     }
 
-    private void Sort() => _rows = TaskTable.Sort(_cards, _sortedBy, _descending, c => DiagnosticList.Count(Entries(c)));
+    private void Sort()
+    {
+        _rows = TaskTable.Sort(_cards, _sortedBy, _descending, c => DiagnosticList.Count(Entries(c)));
+        Narrow();
+    }
+
+    // The task's own farm; else its partfield's, muted and said to come through it; a partfield on another farm is
+    // marked with a warning.
+    private static RenderFragment Farm(TaskCard card) => TaskTable.Farm(card) switch
+    {
+        null => Or(null),
+        { Via: { } via } farm => @<span class="muted">@farm.Text <small>via @via</small></span>,
+        { PartfieldFarm: { } other } farm => @<span>@farm.Text <span class="farm-differs" title="@($"Its partfield is on {other}")"><Icon Name="warning" /><span class="visually-hidden">, its partfield is on @other</span></span></span>,
+        { } farm => b => b.AddContent(0, farm.Text),
+    };
 
     private string? AriaSort(TaskColumn column) => column != _sortedBy ? null : _descending ? "descending" : "ascending";
 

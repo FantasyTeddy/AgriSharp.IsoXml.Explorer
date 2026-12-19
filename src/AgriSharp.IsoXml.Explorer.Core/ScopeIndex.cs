@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AgriSharp.IsoXml.Model;
 using AgriSharp.IsoXml.TimeLogs;
 
@@ -101,6 +102,7 @@ public sealed class ScopeIndex
     private readonly Dictionary<IsoElement, List<IsoPartfield>> _partfields = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoTask, List<IsoDevice>> _devicesOf = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoElement, int> _order = new(ReferenceEqualityComparer.Instance);
+    private ScopeContents? _last;
 
     private ScopeIndex(TaskDataSet set, IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>> logged)
     {
@@ -222,12 +224,23 @@ public sealed class ScopeIndex
     /// its result.
     /// </remarks>
     /// <param name="set">The set.</param>
+    /// <param name="workSlice">
+    /// How long it reads before it pauses briefly, so that a single-threaded host such as the browser can render; it
+    /// pauses before it starts too. <see cref="TimeSpan.Zero"/> or less for no pauses.
+    /// </param>
     /// <param name="cancellationToken">Stops reading.</param>
     /// <returns>The tasks with at least one logged device, each with its devices in the order they are first logged.</returns>
     public static async Task<IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>>> LoggedDevicesAsync(
-        TaskDataSet set, CancellationToken cancellationToken = default)
+        TaskDataSet set, TimeSpan workSlice = default, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(set);
+        var worked = Stopwatch.StartNew();
+        if (workSlice > TimeSpan.Zero)
+        {
+            // Task.Yield does not reliably let a browser render; a short delay does.
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+        }
+
         var result = new Dictionary<IsoTask, IReadOnlyList<IsoDevice>>(ReferenceEqualityComparer.Instance);
 
         // Each device element's device, found once: a lookup per logged value would search every device each time. The
@@ -276,12 +289,21 @@ public sealed class ScopeIndex
             {
                 result[task] = devices;
             }
+
+            if (workSlice > TimeSpan.Zero && worked.Elapsed >= workSlice)
+            {
+                await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                worked.Restart();
+            }
         }
 
         return result;
     }
 
-    /// <summary>What the views show while they are narrowed to <paramref name="scope"/>.</summary>
+    /// <summary>
+    /// What the views show while they are narrowed to <paramref name="scope"/>. Asked for the same element as the last
+    /// time, it gives the same contents, so that views can tell a new scope by reference.
+    /// </summary>
     /// <param name="scope">
     /// A main element of the set. Any kind is accepted; one that nothing refers to, e.g. a worker without tasks, gives
     /// empty lists.
@@ -289,6 +311,11 @@ public sealed class ScopeIndex
     public ScopeContents Of(IsoElement scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        if (_last is { } last && ReferenceEquals(last.Scope, scope))
+        {
+            return last;
+        }
+
         var tasks = _tasks.TryGetValue(scope, out var found) ? found : [];
 
         var partfields = new HashSet<IsoPartfield>(ReferenceEqualityComparer.Instance);
@@ -333,7 +360,7 @@ public sealed class ScopeIndex
             }
         }
 
-        return new ScopeContents(scope, [.. tasks], InOrder(partfields), InOrder(devices), files);
+        return _last = new ScopeContents(scope, [.. tasks], InOrder(partfields), InOrder(devices), files);
     }
 
     private void Relate(IsoElement? scope, IsoTask task, ScopeLink link, IsoElement? through)

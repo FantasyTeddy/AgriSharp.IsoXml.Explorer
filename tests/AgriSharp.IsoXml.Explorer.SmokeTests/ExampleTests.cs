@@ -320,8 +320,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // the scope as it is.
         await Tab("Tasks").ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD2&scope=PFD2$"));
-        await ChooseTaskAsync("Spring fertilizing");
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK1&scope=PFD2$"));
+        await ChooseTaskAsync("Top dressing");
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK4&scope=PFD2$"));
         await Expect(scope).ToHaveTextAsync("South field");
         await Expect(TreeItem("South field")).ToHaveAttributeAsync("aria-label", "South field, views narrowed to it");
 
@@ -352,6 +352,44 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.Locator(".nav-set").ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=changes$"));
         await Expect(scope).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Narrows_the_tasks_to_the_scope_until_all_are_asked_for()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Tab("Tasks").ClickAsync();
+        var rows = _page.Locator(".task-table tbody tr");
+        var bar = _page.Locator(".scope-bar");
+        await Expect(rows).ToHaveCountAsync(4);
+        await Expect(bar).ToHaveCountAsync(0);
+
+        // A partfield: the task on it, with the farm it names and when it was worked.
+        await TreeItem("Meadow").ClickAsync();
+        await Expect(bar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Showing 1 of 4 tasks related to\s+partfield\s+Meadow\s*$"));
+        await Expect(rows).ToHaveCountAsync(1);
+        await Expect(rows.First).ToContainTextAsync("Mowing");
+        await Expect(rows.First.Locator("td").Nth(2)).ToHaveTextAsync("River Farm");
+        await Expect(rows.First.Locator("td").Nth(3)).ToHaveTextAsync("Worked 2027-06-02 10:00 UTC+02:00");
+
+        // A partfield without tasks says so.
+        await TreeItem("West field").ClickAsync();
+        await Expect(rows).ToHaveCountAsync(0);
+        await Expect(_page.GetByText("No task relates to West field.")).ToBeVisibleAsync();
+
+        // Show all leaves the element chosen and moves the focus to the view's heading.
+        await bar.GetByRole(AriaRole.Button, new() { Name = "Show all tasks" }).ClickAsync();
+        await Expect(rows).ToHaveCountAsync(4);
+        await Expect(bar).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("West field");
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD4$"));
+        await Expect(_page.Locator("#tasks-heading")).ToBeFocusedAsync();
+
+        // Going back narrows again.
+        await _page.GoBackAsync();
+        await Expect(rows).ToHaveCountAsync(0);
+        await Expect(bar).ToBeVisibleAsync();
         await NoErrorsAsync();
     }
 

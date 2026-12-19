@@ -24,6 +24,8 @@ public sealed record Named(string Text, IsoElement? Target = null);
 /// offset most times of the set state.
 /// </param>
 /// <param name="Worked">When it was worked on, as a period.</param>
+/// <param name="WorkedFrom">When the work started, as written.</param>
+/// <param name="WorkedAt">The same as a point in time like <paramref name="PlannedAt"/>, for sorting.</param>
 /// <param name="Rates">The values its treatment zones set, one line each.</param>
 /// <param name="Products">The products allocated to it.</param>
 /// <param name="Workers">The responsible worker and the allocated ones.</param>
@@ -49,6 +51,8 @@ public sealed record TaskCard(
     string? Planned,
     long? PlannedAt,
     string? Worked,
+    string? WorkedFrom,
+    long? WorkedAt,
     IReadOnlyList<string> Rates,
     IReadOnlyList<Named> Products,
     IReadOnlyList<Named> Workers,
@@ -298,6 +302,7 @@ public static class TaskOverview
         }
 
         var planned = Planned(times, assumed);
+        var started = times.Where(t => t.Type == IsoTimeType.Effective).MinBy(t => Instant(t.Start, assumed));
         var zones = Zones(task, names);
         return new TaskCard(
             task,
@@ -310,6 +315,8 @@ public static class TaskOverview
             planned is null ? null : Format(planned.Start),
             planned is null ? null : Instant(planned.Start, assumed),
             Worked(times, assumed),
+            started is null ? null : Format(started.Start),
+            started is null ? null : Instant(started.Start, assumed),
             [.. zones.Select(z => $"{z.Zone}: {z.Value}")],
             products,
             workers,

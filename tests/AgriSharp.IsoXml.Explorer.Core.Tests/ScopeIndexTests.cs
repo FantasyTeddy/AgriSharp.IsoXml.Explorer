@@ -144,7 +144,7 @@ public class ScopeIndexTests
         // Without its allocation, mowing still relates to the tractor through its TimeLog.
         mowing.DeviceAllocations.Clear();
         Assert.DoesNotContain(mowing, ScopeIndex.Build(set).Of(tractor).Tasks.Select(t => t.Task));
-        var logged = await ScopeIndex.LoggedDevicesAsync(set, TestContext.Current.CancellationToken);
+        var logged = await ScopeIndex.LoggedDevicesAsync(set, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal([tractor], logged[mowing]);
         Assert.Contains(new ScopedTask(mowing, ScopeLink.Direct, null), ScopeIndex.Build(set, logged).Of(tractor).Tasks);
         Assert.False(logged.ContainsKey(Task(set, "Spraying")));
@@ -156,7 +156,7 @@ public class ScopeIndexTests
 
         // A TimeLog that cannot be opened adds no devices.
         Assert.True(set.Files.Remove("TLG00002.BIN"));
-        Assert.False((await ScopeIndex.LoggedDevicesAsync(set, TestContext.Current.CancellationToken)).ContainsKey(mowing));
+        Assert.False((await ScopeIndex.LoggedDevicesAsync(set, TimeSpan.FromTicks(1), TestContext.Current.CancellationToken)).ContainsKey(mowing));
     }
 
     [Fact]

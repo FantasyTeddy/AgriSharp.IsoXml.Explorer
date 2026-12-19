@@ -10,10 +10,18 @@ public enum TaskColumn
     Status,
     Partfield,
     Farm,
-    Planned,
+    When,
     Data,
     Problems,
 }
+
+/// <summary>A task's farm as the table shows it.</summary>
+/// <param name="Text">The farm's name.</param>
+/// <param name="Via">
+/// The partfield's name if the task names no farm and this is its partfield's, which the table marks as such.
+/// </param>
+/// <param name="PartfieldFarm">The name of its partfield's farm if that is another than the one the task names.</param>
+public sealed record FarmCell(string Text, string? Via, string? PartfieldFarm);
 
 /// <summary>The table of tasks: one row per task, sorted by a column.</summary>
 public static class TaskTable
@@ -26,6 +34,36 @@ public static class TaskTable
     {
         ArgumentNullException.ThrowIfNull(card);
         return card.Task.Partfield?.Target is { } partfield ? ModelTree.Name(partfield) : card.Field?.Text;
+    }
+
+    /// <summary>
+    /// The farm: the one the task names, else its partfield's, marked as coming through it; <see langword="null"/> if
+    /// neither names one. A partfield on another farm than the task's is noted.
+    /// </summary>
+    public static FarmCell? Farm(TaskCard card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        var partfield = card.Task.Partfield?.Target;
+        var partfieldFarm = partfield?.Farm?.Target;
+        if (card.Farm is { } own)
+        {
+            var other = partfieldFarm is not null && card.Task.Farm?.Target is { } named && !ReferenceEquals(named, partfieldFarm)
+                ? ModelTree.Name(partfieldFarm)
+                : null;
+            return new FarmCell(own.Text, null, other);
+        }
+
+        return partfieldFarm is not null ? new FarmCell(ModelTree.Name(partfieldFarm), ModelTree.Name(partfield!), null) : null;
+    }
+
+    /// <summary>
+    /// When the work on the task started, else when it is planned to, e.g. "Planned 2027-03-15 08:00 UTC+01:00";
+    /// <see langword="null"/> for neither. The details give the whole period.
+    /// </summary>
+    public static string? When(TaskCard card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        return card.WorkedFrom is { } worked ? $"Worked {worked}" : card.Planned is { } planned ? $"Planned {planned}" : null;
     }
 
     /// <summary>What data the task has, e.g. "Grid, TimeLog" or "2 TimeLogs"; <see langword="null"/> for none.</summary>
@@ -68,8 +106,8 @@ public static class TaskTable
             TaskColumn.Name => By(cards, c => c.Title, Text, descending),
             TaskColumn.Status => By(cards, c => (int?)Stage(c.Task.Status), Comparer<int?>.Default, descending),
             TaskColumn.Partfield => By(cards, Partfield, Text, descending),
-            TaskColumn.Farm => By(cards, c => c.Farm?.Text, Text, descending),
-            TaskColumn.Planned => By(cards, c => c.PlannedAt, Comparer<long?>.Default, descending),
+            TaskColumn.Farm => By(cards, c => Farm(c)?.Text, Text, descending),
+            TaskColumn.When => By(cards, c => c.WorkedAt ?? c.PlannedAt, Comparer<long?>.Default, descending),
             TaskColumn.Data => By(cards, Data, Text, descending),
             TaskColumn.Problems => By(cards, c => ((int, int, int)?)problems(c), Problems, descending),
             _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),

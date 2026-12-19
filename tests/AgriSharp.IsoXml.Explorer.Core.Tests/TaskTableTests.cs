@@ -31,8 +31,48 @@ public class TaskTableTests
         var later = Card("later", planned: ("2027-03-15 07:30 UTC", new DateTime(2027, 3, 15, 7, 30, 0).Ticks));
         TaskCard[] cards = [Card("none"), later, early];
 
-        Assert.Equal(["early", "later", "none"], Titles(TaskTable.Sort(cards, TaskColumn.Planned, descending: false, _ => None)));
-        Assert.Equal(["later", "early", "none"], Titles(TaskTable.Sort(cards, TaskColumn.Planned, descending: true, _ => None)));
+        Assert.Equal(["early", "later", "none"], Titles(TaskTable.Sort(cards, TaskColumn.When, descending: false, _ => None)));
+        Assert.Equal(["later", "early", "none"], Titles(TaskTable.Sort(cards, TaskColumn.When, descending: true, _ => None)));
+    }
+
+    [Fact]
+    public void Shows_and_sorts_when_a_task_was_worked_else_when_it_is_planned()
+    {
+        // Worked late, though planned first: the work counts.
+        var worked = Card("worked", planned: ("2027-03-15 06:00 UTC", new DateTime(2027, 3, 15, 6, 0, 0).Ticks)) with
+        {
+            Worked = "2027-03-15 09:00 UTC to 2027-03-15 10:00 UTC",
+            WorkedFrom = "2027-03-15 09:00 UTC",
+            WorkedAt = new DateTime(2027, 3, 15, 9, 0, 0).Ticks,
+        };
+        var planned = Card("planned", planned: ("2027-03-15 08:00 UTC", new DateTime(2027, 3, 15, 8, 0, 0).Ticks));
+
+        Assert.Equal("Worked 2027-03-15 09:00 UTC", TaskTable.When(worked));
+        Assert.Equal("Planned 2027-03-15 08:00 UTC", TaskTable.When(planned));
+        Assert.Null(TaskTable.When(Card("none")));
+        Assert.Equal(["planned", "worked"], Titles(TaskTable.Sort([worked, planned], TaskColumn.When, descending: false, _ => None)));
+    }
+
+    [Fact]
+    public void Shows_the_task_s_farm_else_its_partfield_s_and_notes_a_partfield_on_another_farm()
+    {
+        var hillside = new IsoFarm { Designator = "Hillside" };
+        var river = new IsoFarm { Designator = "River" };
+        var meadow = new IsoPartfield { Designator = "Meadow", Farm = river };
+
+        Assert.Equal(new FarmCell("River", "Meadow", null), TaskTable.Farm(Card("via", task: new IsoTask { Partfield = meadow })));
+        Assert.Equal(
+            new FarmCell("Hillside", null, "River"),
+            TaskTable.Farm(Card("differs", task: new IsoTask { Partfield = meadow, Farm = hillside }) with { Farm = new Named("Hillside", hillside) }));
+        Assert.Equal(
+            new FarmCell("River", null, null),
+            TaskTable.Farm(Card("same", task: new IsoTask { Partfield = meadow, Farm = river }) with { Farm = new Named("River", river) }));
+        Assert.Null(TaskTable.Farm(Card("none")));
+
+        // Sorted by what the cell shows, the partfield's farm included.
+        var via = Card("via", task: new IsoTask { Partfield = meadow });
+        var own = Card("own", task: new IsoTask { Farm = hillside }) with { Farm = new Named("Hillside", hillside) };
+        Assert.Equal(["own", "via", "none"], Titles(TaskTable.Sort([Card("none"), via, own], TaskColumn.Farm, descending: false, _ => None)));
     }
 
     [Fact]
@@ -86,9 +126,10 @@ public class TaskTableTests
 
     private static string[] Titles(IEnumerable<TaskCard> cards) => [.. cards.Select(c => c.Title)];
 
-    private static TaskCard Card(string title, IsoTaskStatus status = IsoTaskStatus.Planned, (string Text, long At)? planned = null) =>
+    private static TaskCard Card(
+        string title, IsoTaskStatus status = IsoTaskStatus.Planned, (string Text, long At)? planned = null, IsoTask? task = null) =>
         new(
-            new IsoTask { Status = status },
+            task ?? new IsoTask { Status = status },
             title,
             null,
             status.ToString(),
@@ -97,6 +138,8 @@ public class TaskTableTests
             null,
             planned?.Text,
             planned?.At,
+            null,
+            null,
             null,
             [],
             [],
