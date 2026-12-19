@@ -71,8 +71,8 @@ public sealed class ScopeContents
     }
 
     /// <summary>
-    /// Whether the views show a diagnostic about <paramref name="element"/>: the scope and the elements related to it,
-    /// each with everything inside it.
+    /// Whether the views show a diagnostic about <paramref name="element"/>: the scope, its tasks, partfields and devices,
+    /// as the other views show them, each with everything inside it.
     /// </summary>
     /// <param name="element">A main element of the set, as <see cref="ElementTarget.Element"/> gives it.</param>
     public bool Covers(IsoElement element)

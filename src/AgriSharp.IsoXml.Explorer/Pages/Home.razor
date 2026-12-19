@@ -156,10 +156,11 @@
                                Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("tasks-heading"))" />
                 </div>
                 <div role="tabpanel" id="view-devices" aria-labelledby="tab-devices" hidden="@(shownView != WorkspaceView.Devices)">
-                    <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element" />
+                    <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element"
+                                 Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll(DevicesHeading))" />
                 </div>
                 <div role="tabpanel" id="view-problems" aria-labelledby="tab-problems" hidden="@(shownView != WorkspaceView.Problems)">
-                    <DiagnosticsView Set="current" OnShow="ShowElement" />
+                    <DiagnosticsView Set="current" OnShow="ShowElement" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll(Diagnostics))" />
                 </div>
                 <div role="tabpanel" id="view-files" aria-labelledby="tab-files" hidden="@(shownView != WorkspaceView.Files)">
                     <SummaryView Summary="current.Summary" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("files-heading"))" />

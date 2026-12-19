@@ -109,6 +109,17 @@ public static class DiagnosticList
         return (diagnostic.Code, location.FilePath, location.ElementPath, location.ElementId?.ToString());
     }
 
+    /// <summary>
+    /// The diagnostics about what <see cref="ScopeContents.Covers"/> (the scope, its tasks, partfields and devices) or
+    /// anything inside it, in their order; not those about the set as a whole, its files or another element.
+    /// </summary>
+    public static IReadOnlyList<DiagnosticEntry> About(IReadOnlyList<DiagnosticEntry> entries, ScopeContents scope)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(scope);
+        return [.. entries.Where(e => ElementTarget.Of(e.Diagnostic)?.Element is { } element && scope.Covers(element))];
+    }
+
     /// <summary>The entries by the main element they lead to (see <see cref="ElementTarget.Of"/>); others are left out.</summary>
     public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(IReadOnlyList<DiagnosticEntry> entries)
     {

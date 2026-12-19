@@ -34,6 +34,30 @@ public class DiagnosticListTests
     }
 
     [Fact]
+    public async Task A_scope_keeps_the_problems_of_its_elements_and_of_what_is_inside_them()
+    {
+        var opened = await OpenProblemsAsync();
+        var fertilizing = opened.Set.TaskData.Tasks[0];
+        var scope = ScopeIndex.Build(opened.Set).Of(fertilizing);
+
+        var about = DiagnosticList.About(opened.Diagnostics, scope);
+
+        // The task's own two, and its rate's, inside it; not the first customer's, which the task names, nor the set's.
+        Assert.Equal(
+            ["ISOX1003", "ISOX1005", "ISOX2006"],
+            about.Select(e => e.Diagnostic.Code).Order(StringComparer.Ordinal));
+        Assert.All(about, e => Assert.Contains(e, opened.Diagnostics));
+
+        // A device: the problems of the tasks that use it; a partfield nothing refers to and that has none: nothing.
+        var tractor = opened.Set.TaskData.Devices.Single(d => d.Designator == "Tractor");
+        Assert.Equal(
+            ["ISOX1003", "ISOX1005", "ISOX2001", "ISOX2006"],
+            DiagnosticList.About(opened.Diagnostics, ScopeIndex.Build(opened.Set).Of(tractor)).Select(e => e.Diagnostic.Code).Order(StringComparer.Ordinal));
+        var west = opened.Set.TaskData.Partfields.Single(p => p.Designator == "West field");
+        Assert.Empty(DiagnosticList.About(opened.Diagnostics, ScopeIndex.Build(opened.Set).Of(west)));
+    }
+
+    [Fact]
     public void Two_problems_of_a_kind_on_one_element_stay_two()
     {
         var load = new[] { Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML"), Diagnostic("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML") };

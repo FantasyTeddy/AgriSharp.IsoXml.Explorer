@@ -30,10 +30,20 @@
         </div>
     </div>
 
-    @if (_cards.Count > 0)
+    @if (Scope is { } scope && _cards.Count > 0)
+    {
+        <ScopeBar Scope="scope.Scope" Shown="_shown.Count" Total="_cards.Count" Singular="device" Plural="devices" OnShowAll="OnShowAll" />
+        @if (_shown.Count == 0)
+        {
+            <p class="muted scope-empty">No device relates to @ModelTree.Name(scope.Scope).</p>
+        }
+    }
+
+    @if (_shown.Count > 0)
     {
         <ul class="device-cards" role="list">
-            @for (var i = 0; i < Math.Min(_limit, _cards.Count); i++)
+            @* A card keeps the ID of its device's place in the set, also while the list is narrowed. *@
+            @foreach (var i in _shown.Take(_limit))
             {
                 var card = _cards[i];
                 var headingId = HeadingId(i);
@@ -86,7 +96,7 @@
                 </li>
             }
         </ul>
-        <MoreButton Shown="Math.Min(_limit, _cards.Count)" Total="_cards.Count" What="devices" OnMore="() => _limit += MoreButton.PageSize" />
+        <MoreButton Shown="Math.Min(_limit, _shown.Count)" Total="_shown.Count" What="devices" OnMore="() => _limit += MoreButton.PageSize" />
     }
 </section>
 
@@ -96,6 +106,10 @@
     private int _cardsEdits;
     private IDdiDictionary? _treesNamedBy;
     private IReadOnlyList<DeviceCard> _cards = [];
+
+    // The places in _cards of the devices that relate to the scope; all of them without one.
+    private IReadOnlyList<int> _shown = [];
+    private ScopeContents? _shownFor;
     private int _limit = MoreButton.PageSize;
 
     // The devices whose elements are shown, their trees, and how many elements of each are shown.
@@ -114,6 +128,14 @@
     [Parameter]
     public IsoElement? Selected { get; set; }
 
+    /// <summary>What the view is narrowed to, if anything: the devices related to the element chosen in the tree.</summary>
+    [Parameter]
+    public ScopeContents? Scope { get; set; }
+
+    /// <summary>Called when the user asks for all devices again.</summary>
+    [Parameter]
+    public EventCallback OnShowAll { get; set; }
+
     /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the device states none.</summary>
     [Parameter]
     public IDdiDictionary? Names { get; set; }
@@ -130,11 +152,32 @@
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
         // The cards name the tasks: a changed name is shown too, also when the validation after it failed.
+        var narrow = false;
         if (!ReferenceEquals(_treesFrom, Set.Diagnostics) || _cardsEdits != Set.EditCount)
         {
             (_treesFrom, _cardsEdits) = (Set.Diagnostics, Set.EditCount);
             _cards = DeviceOverview.Devices(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic));
             _trees.Clear();
+            narrow = true;
+        }
+
+        // Another scope element starts at the first page; new contents for the same one, e.g. once the TimeLogs are
+        // read, keep it.
+        if (!ReferenceEquals(_shownFor, Scope))
+        {
+            if (_shownFor?.Scope != Scope?.Scope)
+            {
+                _limit = MoreButton.PageSize;
+            }
+
+            _shownFor = Scope;
+            narrow = true;
+        }
+
+        if (narrow)
+        {
+            var related = Scope is { } scope ? new HashSet<IsoDevice>(scope.Devices, ReferenceEqualityComparer.Instance) : null;
+            _shown = [.. Enumerable.Range(0, _cards.Count).Where(i => related?.Contains(_cards[i].Device) != false)];
         }
 
         if (!ReferenceEquals(_treesNamedBy, Names))
@@ -146,7 +189,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, Names, Scope];
 
     private Task Show(IsoElement element) => OnShow.InvokeAsync(new ElementTarget(element, null));
 

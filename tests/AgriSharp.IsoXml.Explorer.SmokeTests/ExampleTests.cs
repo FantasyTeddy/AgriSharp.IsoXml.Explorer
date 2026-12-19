@@ -446,6 +446,44 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Narrows_the_devices_and_problems_to_the_scope()
+    {
+        await TryTheExampleWithProblemsAsync();
+
+        // The fertilizing task: its three problems, its rate's among them; its two devices.
+        await TreeItem("Spring fertilizing").ClickAsync();
+        await Tab("Problems").ClickAsync();
+        var problemsBar = _page.Locator("#view-problems .scope-bar");
+        await Expect(problemsBar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new Regex(@"^\s*Showing 3 of 11 problems related to\s+task\s+Spring fertilizing\s*$"));
+        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(3);
+        await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+3\s*$"));
+        await Tab("Devices").ClickAsync();
+        await Expect(_page.Locator("#view-devices .device-card h3")).ToHaveTextAsync(["Sprayer", "Tractor"]);
+
+        // A partfield whose task uses no device.
+        await TreeItem("South field").ClickAsync();
+        await Expect(_page.Locator("#view-devices .device-card")).ToHaveCountAsync(0);
+        await Expect(_page.GetByText("No device relates to South field.")).ToBeVisibleAsync();
+
+        // Show all keeps the partfield chosen and moves the focus to the view's heading.
+        await _page.Locator("#view-devices .scope-bar").GetByRole(AriaRole.Button, new() { Name = "Show all devices" }).ClickAsync();
+        await Expect(_page.Locator("#view-devices .device-card")).ToHaveCountAsync(2);
+        await Expect(_page.Locator("#devices-heading")).ToBeFocusedAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
+        await Tab("Problems").ClickAsync();
+        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(11);
+
+        // A partfield without problems says so; Show all moves the focus to the heading.
+        await TreeItem("West field").ClickAsync();
+        await Expect(_page.Locator("#view-problems .diagnostic-list")).ToHaveCountAsync(0);
+        await Expect(_page.GetByText("No problem relates to West field.")).ToBeVisibleAsync();
+        await problemsBar.GetByRole(AriaRole.Button, new() { Name = "Show all problems" }).ClickAsync();
+        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(11);
+        await Expect(_page.Locator("#diagnostics-heading")).ToBeFocusedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Opens_the_example_with_problems_and_validates_it()
     {
         await TryTheExampleWithProblemsAsync();
