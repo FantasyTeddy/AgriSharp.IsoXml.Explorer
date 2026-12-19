@@ -366,14 +366,18 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // A partfield: the task on it, with the farm it names and when it was worked.
         await TreeItem("Meadow").ClickAsync();
-        await Expect(bar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Showing 1 of 4 tasks related to\s+partfield\s+Meadow\s*$"));
+        await Expect(bar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Showing 1 of 4 tasks related to\s+partfield\s+Meadow\s*$"));
         await Expect(rows).ToHaveCountAsync(1);
         await Expect(rows.First).ToContainTextAsync("Mowing");
         await Expect(rows.First.Locator("td").Nth(2)).ToHaveTextAsync("River Farm");
         await Expect(rows.First.Locator("td").Nth(3)).ToHaveTextAsync("Worked 2027-06-02 10:00 UTC+02:00");
+        var said = _page.GetByRole(AriaRole.Status).Filter(new() { HasText = "The views" });
+        await Expect(said).ToHaveTextAsync("The views are narrowed to what relates to partfield Meadow.");
+        await Expect(bar.GetByRole(AriaRole.Button, new() { Name = "About narrowing" })).ToBeVisibleAsync();
 
         // A partfield without tasks says so.
         await TreeItem("West field").ClickAsync();
+        await Expect(said).ToHaveTextAsync("The views are narrowed to what relates to partfield West field.");
         await Expect(rows).ToHaveCountAsync(0);
         await Expect(_page.GetByText("No task relates to West field.")).ToBeVisibleAsync();
 
@@ -384,17 +388,19 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("West field");
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD4$"));
         await Expect(_page.Locator("#tasks-heading")).ToBeFocusedAsync();
+        await Expect(said).ToHaveTextAsync("The views show everything again.");
 
         // Going back narrows again.
         await _page.GoBackAsync();
         await Expect(rows).ToHaveCountAsync(0);
         await Expect(bar).ToBeVisibleAsync();
+        await Expect(said).ToHaveTextAsync("The views are narrowed to what relates to partfield West field.");
 
         // The files are all listed, those of the scope highlighted: a partfield in an external file, with tasks' TimeLogs.
         await TreeItem("Meadow").ClickAsync();
         await Tab("Files").ClickAsync();
         var filesBar = _page.Locator("#view-files .scope-bar");
-        await Expect(filesBar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Highlighting 4 of 9 files related to\s+partfield\s+Meadow\s*$"));
+        await Expect(filesBar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Highlighting 4 of 9 files related to\s+partfield\s+Meadow\s*$"));
         await Expect(_page.Locator("#view-files tbody tr")).ToHaveCountAsync(9);
         await Expect(_page.Locator("#view-files tr.scope-in code")).ToHaveTextAsync(["TASKDATA.XML", "PFD00001.XML", "TLG00002.XML", "TLG00002.BIN"]);
         await filesBar.GetByRole(AriaRole.Button, new() { Name = "Clear the highlight" }).ClickAsync();
@@ -453,7 +459,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await TreeItem("Spring fertilizing").ClickAsync();
         await Tab("Problems").ClickAsync();
         var problemsBar = _page.Locator("#view-problems .scope-bar");
-        await Expect(problemsBar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new Regex(@"^\s*Showing 3 of 11 problems related to\s+task\s+Spring fertilizing\s*$"));
+        await Expect(problemsBar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Showing 3 of 11 problems related to\s+task\s+Spring fertilizing\s*$"));
         await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(3);
         await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+3\s*$"));
         await Tab("Devices").ClickAsync();

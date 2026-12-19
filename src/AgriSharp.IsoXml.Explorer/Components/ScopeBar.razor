@@ -2,13 +2,30 @@
 @using AgriSharp.IsoXml.Model
 
 @* Says that a view is narrowed to the element chosen in the tree, and how much of it is shown or highlighted, with the
-   way back to all of it. The count is a polite live region, so that a screen reader hears it when the scope changes. *@
+   way back to all of it. The page announces a new scope (Home); the bar is read with the view. *@
 <div class="scope-bar">
     <Icon Name="filter" />
-    <span role="status">
+    <span class="scope-bar-text">
         @(Highlights ? "Highlighting" : "Showing") <strong>@string.Create(CultureInfo.InvariantCulture, $"{Shown:N0}") of @Counts.Of(Total, Singular, Plural)</strong> related to
         <span class="visually-hidden">@ModelTree.Kind(Scope).ToLowerInvariant()</span> <strong>@ModelTree.Name(Scope)</strong>
     </span>
+    <HelpButton Id="@($"scope-help-{Plural}")" Title="About narrowing">
+        <p>
+            Choosing an element in the list of elements narrows the views to what relates to it. Choosing one anywhere
+            else, e.g. in a view or on the map, only shows its details. The button here ends it, and so does the set's
+            row in the list; the element stays chosen.
+        </p>
+        <p>
+            What relates is this app's reading of the references in the file, not something the standard defines. A task
+            relates to itself, its partfield, its devices and its files. Any other element relates to the tasks that name
+            it, directly, through their partfield or farm, or through a mix that contains it; to those tasks' partfields,
+            devices and files; and to the partfields that name it as their farm or customer, also without a task.
+        </p>
+        <p>
+            A device counts for a task that allocates it, connects it or logged data with it. A device chosen itself is
+            the only device shown.
+        </p>
+    </HelpButton>
     <button type="button" class="button" @onclick="OnShowAll">
         <Icon Name="close" />
         @if (Highlights)

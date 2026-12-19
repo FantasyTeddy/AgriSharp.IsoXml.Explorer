@@ -864,8 +864,18 @@ tr[aria-current="true"] > th {
     color: var(--accent);
 }
 
+/* The help follows the text, also where the button wraps below it. */
+.scope-bar-text {
+    flex: 0 1 auto;
+}
+
 .scope-bar > .button {
     margin-left: auto;
+}
+
+/* Under the text where it wraps, the help stays on the text's row. */
+.scope-bar > .help {
+    margin-right: auto;
 }
 
 .scope-empty {
@@ -874,6 +884,11 @@ tr[aria-current="true"] > th {
 
 /* A task on another farm than its partfield (TasksView). */
 .farm-differs {
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.farm-differs > .icon {
     color: var(--warning);
     vertical-align: middle;
 }

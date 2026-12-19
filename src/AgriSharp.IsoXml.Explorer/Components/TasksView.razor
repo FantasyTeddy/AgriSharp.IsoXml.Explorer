@@ -213,7 +213,7 @@
     {
         null => Or(null),
         { Via: { } via } farm => @<span class="muted">@farm.Text <small>via @via</small></span>,
-        { PartfieldFarm: { } other } farm => @<span>@farm.Text <span class="farm-differs" title="@($"Its partfield is on {other}")"><Icon Name="warning" /><span class="visually-hidden">, its partfield is on @other</span></span></span>,
+        { PartfieldFarm: { } other } farm => @<span>@farm.Text <small class="farm-differs"><Icon Name="warning" /><span class="visually-hidden">,</span> partfield on @other</small></span>,
         { } farm => b => b.AddContent(0, farm.Text),
     };
 

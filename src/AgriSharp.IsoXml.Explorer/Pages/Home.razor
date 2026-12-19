@@ -203,6 +203,9 @@
     <ChangesDialog Set="current" OnShow="ShowElement" OnBack="BackAsync" OnEmpty="FocusSet" @ref="_changes" />
     <ShortcutsDialog @ref="_shortcuts" />
 }
+@* Always on the page, so that a new scope is announced: the bars that say it appear with it, and many screen readers do
+   not announce a live region that appears with its content. *@
+<p role="status" class="visually-hidden">@(Session.Current is { } shown ? ScopeStatus(shown) : null)</p>
 @* Always on the page, so that screen readers announce the first opened set too. Without a set the static homepage
    shows what is read (StartBridge), and this is only read out. *@
 <div class="reading-status @(Session.Current is null ? "visually-hidden" : null)">

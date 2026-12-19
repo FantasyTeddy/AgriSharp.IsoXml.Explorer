@@ -461,6 +461,32 @@ public sealed partial class Home : IAsyncDisposable
         WriteAddress(replace: false);
     }
 
+    // What the page last said about the scope, and for which set and element: said when the element changes in a set, not
+    // when another file opens.
+    private SourceListing? _statusSource;
+    private ElementAddress? _statusScope;
+    private string? _statusText;
+
+    private string? ScopeStatus(OpenedTaskData set)
+    {
+        // By its address: a conversion's revision has other element objects for the same scope.
+        var scope = _scope.In(set)?.Element;
+        var address = scope is null ? null : _scope.Address;
+        if (!ReferenceEquals(set.Source, _statusSource))
+        {
+            _statusText = null;
+        }
+        else if (address != _statusScope)
+        {
+            _statusText = scope is null
+                ? "The views show everything again."
+                : $"The views are narrowed to what relates to {ModelTree.Kind(scope).ToLowerInvariant()} {ModelTree.Name(scope)}.";
+        }
+
+        (_statusSource, _statusScope) = (set.Source, address);
+        return _statusText;
+    }
+
     // What the views are narrowed to in a set, e.g. the revision shown now; null for nothing.
     private ScopeContents? ScopeIn(OpenedTaskData set) =>
         _scope.In(set)?.Element is { } scope ? _related.Of(set).Of(scope) : null;

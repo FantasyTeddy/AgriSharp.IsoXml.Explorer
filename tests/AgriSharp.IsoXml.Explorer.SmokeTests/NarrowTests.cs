@@ -137,12 +137,20 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
         await _page.Keyboard.PressAsync("3");
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "View: Devices" })).ToBeFocusedAsync();
 
+        // Narrowed to a partfield chosen in the navigator's drawer, the views say so in their bars.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Navigator", Exact = true }).ClickAsync();
+        await _page.GetByRole(AriaRole.Dialog, new() { Name = "Navigator" }).GetByRole(AriaRole.Treeitem, new() { Name = "North field", Exact = true }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Close the details" }).ClickAsync();
+        await Expect(_page.GetByRole(AriaRole.Status).Filter(new() { HasText = "The views" })).ToHaveTextAsync("The views are narrowed to what relates to partfield North field.");
+
         // No view makes the page scroll sideways; a wide table scrolls in its own box.
         foreach (var view in new[] { "Map", "Tasks", "Devices", "Problems", "Files" })
         {
             await _page.Locator("#view-menu-button").ClickAsync();
             await menu.GetByRole(AriaRole.Menuitemradio, new() { Name = view }).ClickAsync();
             await Expect(_page.GetByRole(AriaRole.Tabpanel, new() { Name = view })).ToBeVisibleAsync();
+            // The example has no problems, so their view has no bar.
+            await Expect(_page.GetByRole(AriaRole.Tabpanel, new() { Name = view }).Locator(".scope-bar")).ToHaveCountAsync(view == "Problems" ? 0 : 1);
             await Assertions.Expect(_page.Locator("html")).ToHaveJSPropertyAsync("scrollWidth", 390);
         }
 

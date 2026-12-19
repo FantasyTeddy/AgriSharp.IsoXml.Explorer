@@ -273,7 +273,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" }).FillAsync("River");
         await TreeItem("River Farm").ClickAsync();
         var bar = _page.Locator(".map-panel .scope-bar");
-        await Expect(bar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new Regex(@"^\s*Highlighting 1 of 5 partfields related to\s+farm\s+River Farm\s*$"));
+        await Expect(bar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Highlighting 1 of 5 partfields related to\s+farm\s+River Farm\s*$"));
         await Expect(map).ToHaveAttributeAsync("data-related", "PFD3");
         await Expect(map).ToHaveAttributeAsync("data-selected", "");
 
