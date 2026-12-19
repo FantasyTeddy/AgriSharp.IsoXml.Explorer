@@ -134,6 +134,45 @@ public class MapStateTests
     }
 
     [Fact]
+    public async Task Tells_the_map_the_partfields_related_to_the_scope_and_fits_to_them_once_per_element()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        var index = ScopeIndex.Build(opened.Set);
+        var farm = opened.Set.TaskData.Farms.Single(f => f.Designator == "River Farm");
+        state.Show(opened, null);
+        var none = state.Changes();
+        Assert.False(none.Scope);
+        state.FieldsSent(none);
+
+        state.Show(opened, farm, index.Of(farm));
+        var scoped = state.Changes();
+        Assert.Equal((true, true), (scoped.Scope, scoped.FitScope));
+        Assert.Equal(["PFD3"], scoped.Related!);
+        state.FieldsSent(scoped);
+        Assert.False(state.Changes().Scope);
+
+        // New contents of the same element, e.g. once the TimeLogs are read: told again, without moving the map.
+        var again = ScopeIndex.Build(opened.Set).Of(farm);
+        state.Show(opened, farm, again);
+        Assert.Equal((true, false), (state.Changes().Scope, state.Changes().FitScope));
+        state.FieldsSent(state.Changes());
+
+        // Cleared: the map is told, and does not move.
+        state.Show(opened, farm);
+        var cleared = state.Changes();
+        Assert.Equal((true, false, null), (cleared.Scope, cleared.FitScope, cleared.Related));
+        state.FieldsSent(cleared);
+
+        // A new map starts without one.
+        state.Show(opened, farm, again);
+        state.FieldsSent(state.Changes());
+        Assert.False(state.Changes().Scope);
+        state.MapRemoved();
+        Assert.Equal((true, true, true), (state.Changes().Fields, state.Changes().Scope, state.Changes().FitScope));
+    }
+
+    [Fact]
     public async Task Brings_a_partfield_into_view_only_when_chosen_elsewhere()
     {
         var (_, opened) = await OpenAsync();

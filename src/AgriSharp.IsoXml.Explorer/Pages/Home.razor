@@ -145,7 +145,8 @@
 
             <main class="pane pane-centre" inert="@(drawer != Drawer.None)">
                 <div role="tabpanel" id="view-map" class="view-map" aria-labelledby="tab-map" hidden="@(shownView != WorkspaceView.Map)">
-                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" Narrow="_narrow" OnSelect="SelectElement" OnDetails="ShowDetails" OnLoadNames="() => _settings!.OpenAsync()" OnTrack="t => _track = t" @ref="_mapView" />
+                    <MapView Set="current" Names="DdiNames.Dictionary" Selected="Selection.In(current)?.Element" Narrow="_narrow"
+                             Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("map-heading"))" OnSelect="SelectElement" OnDetails="ShowDetails" OnLoadNames="() => _settings!.OpenAsync()" OnTrack="t => _track = t" @ref="_mapView" />
                     @if (current.Tracks.Count > 0)
                     {
                         <TimeLogView Names="DdiNames.Dictionary" EditCount="current.EditCount" Track="@(_track is { } track && ReferenceEquals(track.Set, current) ? track : null)" />

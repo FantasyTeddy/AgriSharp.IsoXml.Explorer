@@ -163,6 +163,7 @@ export function focusIfLost(element) {
 // elsewhere on the page or for its field pointed at here ('' for none), `container.dataset.grid` the rows and columns
 // of the grid shown ('' for none), `container.dataset.pointedCell` and `container.dataset.pinnedCell` the cells
 // outlined as pointed at and clicked, as 'row,column' ('' for none),
+// `container.dataset.related` the partfields related to the scope, separated by spaces (absent without a scope),
 // `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.moment` the
 // position of the track marked for a moment pointed at ('' for none), `container.dataset.kept` whether what the map
 // keeps in view while its size changes is in view, `container.dataset.zoom` the zoom level.
@@ -190,6 +191,14 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const otherFill = () => fillOpacity(selected ? 0.12 : 0.35);
     const otherOutline = () => (selected ? 0.45 : 1);
     const nameOrder = () => ['case', ['==', ['get', 'address'], selected ?? ''], 0, 1];
+    // The addresses of the partfields related to the element the page is narrowed to, or null without one: what any
+    // partfield has, its boundary, lines and points, is dimmed further outside them.
+    let related = null;
+    const scoped = (inside, outside) =>
+        (related ? ['case', ['in', ['coalesce', ['get', 'address'], ''], ['literal', related]], inside, outside] : inside);
+    const fieldFill = () => scoped(otherFill(), fillOpacity(0.05));
+    const fieldOutline = () => scoped(otherOutline(), 0.2);
+    const featureOpacity = () => scoped(1, 0.3);
     // The partfield of a row or link pointed at or focused elsewhere on the page, outlined here; null for none.
     let linked = null;
     const linkedFilter = () => ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], linked ?? '']];
@@ -360,20 +369,20 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const overlay = () => ({
         sources: { fields: { type: 'geojson', data } },
         layers: [
-            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': otherFill() } },
+            { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': fieldFill() } },
             { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': fillOpacity(0.55) } },
-            { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5, 'line-opacity': otherOutline() } },
+            { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5, 'line-opacity': fieldOutline() } },
             { id: 'field-linked', type: 'line', source: 'fields', filter: linkedFilter(), paint: { 'line-color': palette.outline, 'line-width': 3, 'line-dasharray': [2, 1] } },
             { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
-            { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5] } },
+            { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5], 'line-opacity': featureOpacity() } },
             // A border in the background's colour keeps lines readable on cells of a similar colour.
             { id: 'line-casing', type: 'line', source: 'fields', filter: ['in', ['get', 'kind'], ['literal', ['line', 'guidance']]], paint: { 'line-color': palette.background, 'line-width': 4 } },
-            { id: 'line', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': palette.line, 'line-width': 2 } },
-            { id: 'guidance', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'guidance'], paint: { 'line-color': palette.guidance, 'line-width': 2, 'line-dasharray': [4, 2] } },
-            { id: 'point', type: 'circle', source: 'fields', filter: ['==', ['get', 'kind'], 'point'], paint: { 'circle-color': palette.point, 'circle-radius': 4, 'circle-stroke-color': palette.outline, 'circle-stroke-width': 1 } },
+            { id: 'line', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': palette.line, 'line-width': 2, 'line-opacity': featureOpacity() } },
+            { id: 'guidance', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'guidance'], paint: { 'line-color': palette.guidance, 'line-width': 2, 'line-dasharray': [4, 2], 'line-opacity': featureOpacity() } },
+            { id: 'point', type: 'circle', source: 'fields', filter: ['==', ['get', 'kind'], 'point'], paint: { 'circle-color': palette.point, 'circle-radius': 4, 'circle-stroke-color': palette.outline, 'circle-stroke-width': 1, 'circle-opacity': featureOpacity(), 'circle-stroke-opacity': featureOpacity() } },
             // Where names would overlap, MapLibre leaves some out: the marked partfield's goes first, at least within
             // its tile of the map.
-            { id: 'field-name', type: 'symbol', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], layout: { 'text-field': ['get', 'title'], 'text-font': ['Inter'], 'text-size': 12, 'text-max-width': 8, 'symbol-sort-key': nameOrder() }, paint: { 'text-color': palette.outline, 'text-halo-color': palette.background, 'text-halo-width': 1.5 } },
+            { id: 'field-name', type: 'symbol', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], layout: { 'text-field': ['get', 'title'], 'text-font': ['Inter'], 'text-size': 12, 'text-max-width': 8, 'symbol-sort-key': nameOrder() }, paint: { 'text-color': palette.outline, 'text-halo-color': palette.background, 'text-halo-width': 1.5, 'text-opacity': featureOpacity() } },
         ],
     });
 
@@ -873,9 +882,16 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     const highlight = () => {
         container.dataset.selected = selected ?? '';
         if (map.getLayer('field-fill')) {
-            map.setPaintProperty('field-fill', 'fill-opacity', otherFill());
-            map.setPaintProperty('field-outline', 'line-opacity', otherOutline());
+            map.setPaintProperty('field-fill', 'fill-opacity', fieldFill());
+            map.setPaintProperty('field-outline', 'line-opacity', fieldOutline());
             map.setLayoutProperty('field-name', 'symbol-sort-key', nameOrder());
+            for (const id of ['area', 'line', 'guidance']) {
+                map.setPaintProperty(id, 'line-opacity', featureOpacity());
+            }
+
+            map.setPaintProperty('point', 'circle-opacity', featureOpacity());
+            map.setPaintProperty('point', 'circle-stroke-opacity', featureOpacity());
+            map.setPaintProperty('field-name', 'text-opacity', featureOpacity());
         }
 
         for (const id of ['field-selected', 'field-selected-outline']) {
@@ -919,6 +935,27 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
                 showBounds(bboxOf(feature.geometry), reducedMotion() ? 0 : 400, 48);
             }
         },
+        // Dims what lies outside the partfields at `addresses`, those related to the element the page is narrowed to, or
+        // nothing for null. If `fit`, also shows all of them, if they have anything to show.
+        scope(addresses, fit) {
+            related = addresses;
+            if (related) {
+                container.dataset.related = related.join(' ');
+            } else {
+                delete container.dataset.related;
+            }
+
+            highlight();
+            if (fit && related) {
+                const inside = new Set(related);
+                const boxes = data.features.filter((f) => inside.has(f.properties.address)).map((f) => bboxOf(f.geometry));
+                if (boxes.length > 0) {
+                    const box = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+                    target = { bounds: box, padding: 32 };
+                    map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: 32, maxZoom: 18, duration: reducedMotion() ? 0 : 400 }, { revealing: true });
+                }
+            }
+        },
         // Shows a grid, or none for null: `colours` has one byte per cell, row by row from the south, the index of the
         // cell's colour in the legend's grid keys; `bounds` is [west, south, east, north]. If `reveal`, also moves the
         // map to the grid when it is not fully in view.
@@ -955,7 +992,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             updateMask();
             container.dataset.drawn = 'false';
             map.once('idle', () => { container.dataset.drawn = 'true'; });
-            map.setPaintProperty('field-fill', 'fill-opacity', otherFill());
+            map.setPaintProperty('field-fill', 'fill-opacity', fieldFill());
             map.setPaintProperty('field-selected', 'fill-opacity', fillOpacity(0.55));
             if (grid && reveal) {
                 showGrid(reducedMotion() ? 0 : 400);

@@ -26,6 +26,12 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// Whether the map keeps its view when it is told the partfields: they were read again for the set it shows, e.g.
 /// after a partfield was renamed.
 /// </param>
+/// <param name="Scope">Whether the partfields related to the scope changed.</param>
+/// <param name="Related">
+/// The addresses of the partfields related to the scope, or <see langword="null"/> without a scope.
+/// </param>
+/// <param name="FitScope">Whether to show all of them: the scope is another element, or the partfields were shown in full.</param>
+/// <param name="ScopeShown">The scope the related partfields are of.</param>
 public sealed record MapChanges(
     OpenedTaskData? Set,
     bool Fields,
@@ -39,7 +45,11 @@ public sealed record MapChanges(
     bool Track,
     TimeLogTrack? TimeLogTrack,
     bool RevealTrack,
-    bool KeepView = false);
+    bool KeepView = false,
+    bool Scope = false,
+    IReadOnlyList<string>? Related = null,
+    bool FitScope = false,
+    ScopeContents? ScopeShown = null);
 
 /// <summary>
 /// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, or the chosen
@@ -75,12 +85,20 @@ public sealed class MapState
     private string? _clicked;
     private GridMap? _gridDrawn;
     private TimeLogTrack? _trackDrawn;
+    private ScopeContents? _scopeDrawn;
+    private IsoElement? _scopeFitted;
+    private IReadOnlyList<string>? _related;
+    private ScopeContents? _relatedFor;
+    private FieldMap? _relatedIn;
 
     /// <summary>The set or revision shown, or <see langword="null"/> before <see cref="Show"/>.</summary>
     public OpenedTaskData? Set { get; private set; }
 
     /// <summary>The main element chosen on the page.</summary>
     public IsoElement? Selected { get; private set; }
+
+    /// <summary>What the page is narrowed to, or <see langword="null"/>: the map dims the partfields not related to it.</summary>
+    public ScopeContents? Scope { get; private set; }
 
     /// <summary>The partfield the map marks: the chosen one, or the chosen task's.</summary>
     public IsoPartfield? Chosen => Selected switch
@@ -156,15 +174,16 @@ public sealed class MapState
     public string? Failure { get; private set; }
 
     /// <summary>
-    /// The set and the page's chosen element, each time the page renders. Another set or revision keeps the grid and
-    /// the track of the same task, read again, if it still has them; a newly chosen element is followed (see
-    /// <see cref="Follow"/>).
+    /// The set, the page's chosen element and what the page is narrowed to, each time the page renders. Another set or
+    /// revision keeps the grid and the track of the same task, read again, if it still has them; a newly chosen element
+    /// is followed (see <see cref="Follow"/>).
     /// </summary>
-    public void Show(OpenedTaskData set, IsoElement? selected)
+    public void Show(OpenedTaskData set, IsoElement? selected, ScopeContents? scope = null)
     {
         ArgumentNullException.ThrowIfNull(set);
         Set = set;
         Selected = selected;
+        Scope = scope;
         if (Failure is not null && !ReferenceEquals(_failedFor, set))
         {
             Failure = null;
@@ -389,9 +408,10 @@ public sealed class MapState
     public MapChanges Changes()
     {
         var address = Chosen is { } chosen && Set is not null ? ElementAddress.Of(Set.Set, new ElementTarget(chosen, null))?.ToString() : null;
+        var fields = !ReferenceEquals(_drawn, Set) || !ReferenceEquals(_drawnFields, Set?.Fields);
         return new MapChanges(
             Set,
-            Fields: !ReferenceEquals(_drawn, Set) || !ReferenceEquals(_drawnFields, Set?.Fields),
+            Fields: fields,
             Partfields: Set?.Fields,
             Mark: address != _marked,
             Address: address,
@@ -402,7 +422,26 @@ public sealed class MapState
             Track: !ReferenceEquals(Track, _trackDrawn),
             TimeLogTrack: Track,
             RevealTrack: _revealTrack && Track is not null,
-            KeepView: ReferenceEquals(_drawn, Set));
+            KeepView: ReferenceEquals(_drawn, Set),
+            // A new map starts without a scope; new partfields may have other addresses.
+            Scope: !ReferenceEquals(_scopeDrawn, Scope) || (fields && Scope is not null),
+            Related: Related(),
+            FitScope: Scope is not null && (!ReferenceEquals(_scopeFitted, Scope.Scope) || (fields && !ReferenceEquals(_drawn, Set))),
+            ScopeShown: Scope);
+    }
+
+    // The addresses the map knows the related partfields by; those with nothing to draw have none.
+    private IReadOnlyList<string>? Related()
+    {
+        if (!ReferenceEquals(_relatedFor, Scope) || !ReferenceEquals(_relatedIn, Set?.Fields))
+        {
+            (_relatedFor, _relatedIn) = (Scope, Set?.Fields);
+            _related = Scope is { } scope && Set is { } set
+                ? [.. scope.Partfields.Select(set.Fields.FeaturesOf).OfType<string>().Distinct(StringComparer.Ordinal)]
+                : null;
+        }
+
+        return _related;
     }
 
     /// <summary>The map was told the partfields and the chosen one, as <paramref name="changes"/> said.</summary>
@@ -418,6 +457,12 @@ public sealed class MapState
         {
             _marked = changes.Address;
             _clicked = null;
+        }
+
+        if (changes.Scope)
+        {
+            _scopeDrawn = changes.ScopeShown;
+            _scopeFitted = changes.ScopeShown?.Scope;
         }
     }
 
@@ -482,6 +527,8 @@ public sealed class MapState
         _marked = null;
         _gridDrawn = null;
         _trackDrawn = null;
+        _scopeDrawn = null;
+        _scopeFitted = null;
     }
 
     /// <summary>Stops the track being read, e.g. as the map is gone.</summary>

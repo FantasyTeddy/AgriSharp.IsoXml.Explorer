@@ -18,7 +18,8 @@
                             <p>
                                 The partfields' boundaries, lines and points. Click a partfield to choose it; the list of
                                 elements offers the same. The chosen partfield, or the chosen task's, is marked, and the
-                                others are dimmed.
+                                others are dimmed. An element chosen in the list of elements also narrows the map to the
+                                partfields related to it: the map shows them, and dims the others further.
                             </p>
                         }
                         @if (_state.Extent is not null && Set.Grids.Count > 0 && Set.Tracks.Count > 0)
@@ -67,6 +68,13 @@
             <div class="map-chips map-chips-outside">@Layers</div>
         }
     </div>
+
+    @* Above the map: the partfields related to the scope stand out, the others are dimmed further. *@
+    @if (Scope is { } scope && Set.Fields.Bounds is not null && _state.Failure is null)
+    {
+        <ScopeBar Scope="scope.Scope" Shown="scope.Partfields.Count" Total="Set.Set.TaskData.Partfields.Count" Singular="partfield" Plural="partfields"
+                  Highlights="true" OnShowAll="OnShowAll" />
+    }
 
     @if (_state.Extent is not null)
     {
@@ -346,6 +354,17 @@
     [Parameter]
     public IDdiDictionary? Names { get; set; }
 
+    /// <summary>
+    /// What the page is narrowed to, if anything: the map fits to the partfields related to the element chosen in the
+    /// tree when it changes, and dims the others.
+    /// </summary>
+    [Parameter]
+    public ScopeContents? Scope { get; set; }
+
+    /// <summary>Called when the user asks for all partfields again.</summary>
+    [Parameter]
+    public EventCallback OnShowAll { get; set; }
+
     /// <summary>Called with the partfield the user clicked on the map, or the task picked on the map.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
@@ -372,7 +391,7 @@
     private TimeLogTrack? _announced;
 
     // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track, _state.GridOn, _state.TrackOn];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, Scope, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track, _state.GridOn, _state.TrackOn];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
@@ -410,7 +429,7 @@
             _popupFor = null;
         }
 
-        _state.Show(Set, Selected);
+        _state.Show(Set, Selected, Scope);
         base.OnParametersSet();
     }
 
@@ -570,6 +589,13 @@
             {
                 // A partfield chosen elsewhere, e.g. in the list, is brought into view; one clicked on the map is there.
                 await _map.InvokeVoidAsync("select", changes.Address, changes.BringIntoView);
+            }
+
+            if (changes.Scope)
+            {
+                // Another scope element: the map shows its partfields, after the chosen one, which is among them when
+                // the tree chose both.
+                await _map.InvokeVoidAsync("scope", changes.Related, changes.FitScope);
             }
         }
         catch (JSException ex)

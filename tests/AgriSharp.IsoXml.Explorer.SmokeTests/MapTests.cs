@@ -261,6 +261,32 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Highlights_the_partfields_related_to_the_scope_until_cleared()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        var map = _page.Locator(".map");
+        await Expect(_page.Locator(".map canvas")).ToBeVisibleAsync();
+        await Expect(map).Not.ToHaveAttributeAsync("data-related", new Regex("."));
+
+        // A farm: its partfield stands out, and the map moves to it.
+        await _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search elements" }).FillAsync("River");
+        await TreeItem("River Farm").ClickAsync();
+        var bar = _page.Locator(".map-panel .scope-bar");
+        await Expect(bar.GetByRole(AriaRole.Status)).ToHaveTextAsync(new Regex(@"^\s*Highlighting 1 of 5 partfields related to\s+farm\s+River Farm\s*$"));
+        await Expect(map).ToHaveAttributeAsync("data-related", "PFD3");
+        await Expect(map).ToHaveAttributeAsync("data-selected", "");
+
+        // Clearing it keeps the farm chosen and moves the focus to the map's heading.
+        await bar.GetByRole(AriaRole.Button, new() { Name = "Clear the highlight" }).ClickAsync();
+        await Expect(bar).ToHaveCountAsync(0);
+        await Expect(map).Not.ToHaveAttributeAsync("data-related", new Regex("."));
+        await Expect(_page.Locator("#map-heading")).ToBeFocusedAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("River Farm");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Links_the_navigator_and_the_map_by_pointing()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();

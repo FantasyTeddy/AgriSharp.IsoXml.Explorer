@@ -148,6 +148,19 @@ public class FieldMapTests
         Assert.Null(FieldRows.Of(set, null, map)[1].BoundaryArea);
     }
 
+    [Fact]
+    public async Task Knows_a_partfield_with_only_a_line_by_its_features_but_outlines_none()
+    {
+        // A fence (line string type 7), and no boundary.
+        var set = await LoadAsync("""<PFD A="PFD1" C="Field" D="1"><LSG A="7"><PNT A="2" C="47" D="8"/><PNT A="2" C="47.01" D="8.01"/></LSG></PFD>""");
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        Assert.Equal(["line"], map.Kinds);
+        Assert.Equal("PFD1", map.FeaturesOf(set.TaskData.Partfields[0]));
+        Assert.Null(map.AddressFor(set.TaskData.Partfields[0]));
+    }
+
     [Theory]
     [InlineData(125_413.4, 125_000u, "12.5413 ha, 0.3 % more than stated")]
     [InlineData(82_506.0, 82_500u, "8.2506 ha, less than 0.1 % more than stated")]

@@ -26,6 +26,7 @@ public sealed class FieldMap
     private readonly Dictionary<IsoPartfield, FieldOutline> _outlines;
     private readonly HashSet<IsoPartfield> _failed;
     private readonly Dictionary<IsoPartfield, string> _addresses;
+    private readonly Dictionary<IsoPartfield, string> _anyAddresses;
 
     private FieldMap(
         string geoJson,
@@ -34,11 +35,13 @@ public sealed class FieldMap
         Dictionary<IsoPartfield, FieldOutline> outlines,
         HashSet<IsoPartfield> failed,
         Dictionary<IsoPartfield, string> addresses,
+        Dictionary<IsoPartfield, string> anyAddresses,
         MapBounds? bounds,
         IReadOnlyList<string> failures)
     {
         GeoJson = geoJson;
         _addresses = addresses;
+        _anyAddresses = anyAddresses;
         Kinds = kinds;
         _areas = areas;
         _outlines = outlines;
@@ -48,7 +51,7 @@ public sealed class FieldMap
     }
 
     /// <summary>A map of a set without partfields.</summary>
-    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], null, []);
+    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], [], null, []);
 
     /// <summary>The features, as a GeoJSON feature collection.</summary>
     public string GeoJson { get; }
@@ -86,6 +89,12 @@ public sealed class FieldMap
             ? address
             : null;
 
+    /// <summary>
+    /// The address the map knows a partfield's features by, whatever it draws of it: a boundary, lines or points;
+    /// <see langword="null"/> for a partfield it draws nothing of.
+    /// </summary>
+    public string? FeaturesOf(IsoPartfield partfield) => _anyAddresses.TryGetValue(partfield, out var address) ? address : null;
+
     /// <summary>Whether reading a partfield failed (see <see cref="Failures"/>); what was read before is shown.</summary>
     public bool CouldNotRead(IsoPartfield partfield) => _failed.Contains(partfield);
 
@@ -103,6 +112,7 @@ public sealed class FieldMap
         var outlines = new Dictionary<IsoPartfield, FieldOutline>(ReferenceEqualityComparer.Instance);
         var failed = new HashSet<IsoPartfield>(ReferenceEqualityComparer.Instance);
         var addresses = new Dictionary<IsoPartfield, string>(ReferenceEqualityComparer.Instance);
+        var anyAddresses = new Dictionary<IsoPartfield, string>(ReferenceEqualityComparer.Instance);
         var failures = new List<string>();
         var buffer = new ArrayBufferWriter<byte>();
         var bounds = new BoundsBuilder();
@@ -138,9 +148,13 @@ public sealed class FieldMap
                     failures.Add($"{ModelTree.Name(partfield)}: {ErrorText.For(ex)}");
                 }
 
-                if (feature.HasBoundary && feature.Address is { } address)
+                if (feature.Address is { } address)
                 {
-                    addresses[partfield] = address;
+                    anyAddresses[partfield] = address;
+                    if (feature.HasBoundary)
+                    {
+                        addresses[partfield] = address;
+                    }
                 }
             }
 
@@ -148,7 +162,7 @@ public sealed class FieldMap
             json.WriteEndObject();
         }
 
-        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, failed, addresses, bounds.Result, failures);
+        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, failed, addresses, anyAddresses, bounds.Result, failures);
     }
 
     private static async Task WritePartfieldAsync(
