@@ -68,6 +68,11 @@ public sealed partial class Home : IAsyncDisposable
     [Inject]
     private ElementSelection Selection { get; set; } = null!;
 
+    // The element the views are narrowed to: chosen in the tree, together with the selection. Choosing elsewhere, e.g. in
+    // a list or on the map, changes only the selection. Kept by address like the selection, so that it stays after a
+    // conversion or "Back to the original" if the new revision has the element.
+    private readonly ElementSelection _scope = new();
+
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
 
@@ -372,7 +377,7 @@ public sealed partial class Home : IAsyncDisposable
     // replaces the step, so that going through the tabs with the arrow keys does not fill the history.
     private void WriteAddress(bool replace)
     {
-        var address = new PageAddress(_view, Selection.Address);
+        var address = new PageAddress(_view, Selection.Address, _scope.Address);
         if (address != _inAddressBar)
         {
             _inAddressBar = address;
@@ -439,9 +444,25 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
+    // Chosen in the tree: the element also narrows the views. A new scope adds a step to go back to, also if the element
+    // was chosen already.
+    private void ChooseFromTree(ElementTarget target)
+    {
+        if (Session.Current is { } current)
+        {
+            _scope.Select(current, new ElementTarget(target.Element, null));
+        }
+
+        ChooseFromList(target);
+        WriteAddress(replace: false);
+    }
+
+    // The set's row in the tree: nothing chosen, nothing narrowed.
     private void ChooseSetFromList()
     {
+        _scope.Select(null);
         ChooseSet();
+        WriteAddress(replace: false);
         if (_narrow)
         {
             ShowDetails();
@@ -484,18 +505,36 @@ public sealed partial class Home : IAsyncDisposable
         }
 
         _view = _inAddressBar.View;
+        // The scope first: choosing the element writes the address, which must already name the scope, or it would be
+        // written as a new step. (Likewise in ChooseFromTree and ChooseSetFromList.)
+        _scope.Select(_inAddressBar.Scope);
         Selection.Select(_inAddressBar.Select);
         ForgetMissing();
         _ = InvokeAsync(StateHasChanged);
     }
 
-    // A set without the chosen element, e.g. after a conversion removed it or another file was opened: choose none,
-    // replacing the address rather than adding a step to go back to.
+    // A set without the chosen element or the scope, e.g. after a conversion removed it: choose none, or narrow to
+    // nothing, replacing the address rather than adding a step to go back to.
     private void ForgetMissing()
     {
-        if (Session.Current is { } current && Selection.Address is not null && Selection.In(current) is null)
+        if (Session.Current is not { } current)
+        {
+            return;
+        }
+
+        var scopeMissing = _scope.Address is not null && _scope.In(current) is null;
+        if (scopeMissing)
+        {
+            _scope.Select(null);
+        }
+
+        if (Selection.Address is not null && Selection.In(current) is null)
         {
             Forget();
+        }
+        else if (scopeMissing)
+        {
+            WriteAddress(replace: true);
         }
     }
 
@@ -630,6 +669,7 @@ public sealed partial class Home : IAsyncDisposable
                 _drawer = Drawer.None;
                 // It opens on the view that suits it best.
                 _view = null;
+                _scope.Select(null);
                 Forget();
                 WriteAddress(replace: true);
             }

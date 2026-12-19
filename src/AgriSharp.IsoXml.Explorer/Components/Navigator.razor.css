@@ -112,8 +112,15 @@
     font-weight: 600;
 }
 
+/* The element the views are narrowed to: the chosen row's bar, without its fill, so that it stays marked while another
+   element is chosen. */
+.nav-row.nav-scope {
+    border-left-color: var(--accent);
+}
+
 @media (forced-colors: active) {
-    [role="treeitem"][aria-selected="true"] > .nav-row {
+    [role="treeitem"][aria-selected="true"] > .nav-row,
+    .nav-row.nav-scope {
         border-left-color: Highlight;
     }
 }

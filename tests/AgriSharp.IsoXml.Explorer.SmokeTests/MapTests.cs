@@ -339,7 +339,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(tip).ToHaveClassAsync(new Regex("map-tip-pinned"));
         await Expect(map).ToHaveAttributeAsync("data-pinned-cell", cellAttribute);
         await Expect(_page.Locator(".map-cell")).ToHaveTextAsync(cellText);
-        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1&scope=TSK1$"));
         // Escape on the map closes it.
         await map.Locator("canvas").FocusAsync();
         await _page.Keyboard.PressAsync("Escape");
@@ -539,7 +539,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
     // An element's row in the navigator tree.
     private ILocator TreeItem(string name) =>
-        _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).GetByRole(AriaRole.Treeitem, new() { Name = name, Exact = true });
+        _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" })
+            .GetByRole(AriaRole.Treeitem, new() { NameRegex = new System.Text.RegularExpressions.Regex($"^{System.Text.RegularExpressions.Regex.Escape(name)}(,|$)") });
 
     private static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
 

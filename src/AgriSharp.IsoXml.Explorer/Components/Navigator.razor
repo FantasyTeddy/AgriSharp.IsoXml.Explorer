@@ -63,13 +63,14 @@
                                     {
                                         var worst = Worst(item.Element!);
                                         var chosen = ReferenceEquals(item.Element, Target?.Element);
+                                        var scoped = ReferenceEquals(item.Element, Scope);
                                         @* Pointed at or focused, a partfield or task outlines its field on the map; a partfield's row
                                            is marked while its field is pointed at on the map (map.js). *@
                                         var onMap = Set.Fields.AddressFor(item.Element);
                                         <li role="treeitem" id="@Id(item)" aria-level="3" aria-selected="@(chosen ? "true" : "false")"
-                                            aria-label="@(worst is { } found ? $"{item.Label}, {found.Text}" : null)" tabindex="@TabIndex(item)"
+                                            aria-label="@RowLabel(item, scoped, worst)" tabindex="@TabIndex(item)"
                                             data-map-field="@onMap" data-map-row="@(item.Element is IsoPartfield ? onMap : null)">
-                                            <div class="nav-row nav-element" @onclick="() => ActivateAsync(item)">
+                                            <div class="nav-row nav-element @(scoped ? "nav-scope" : null)" @onclick="() => ActivateAsync(item)">
                                                 <span class="nav-label">@item.Label</span>
                                                 @if (worst is { } marker)
                                                 {
@@ -93,6 +94,7 @@
     private OpenedTaskData? _shownSet;
     private int _shownEdits;
     private IsoElement? _shownElement;
+    private IsoElement? _shownScope;
     private NavigatorTree _tree = null!;
     private List<NavigatorItem> _items = [];
     private List<(NavigatorItem Group, List<NavigatorItem> Children)> _shown = [];
@@ -125,6 +127,12 @@
     /// <summary>The chosen element in <see cref="Set"/>, if any; none means the set is chosen.</summary>
     [Parameter]
     public ElementTarget? Target { get; set; }
+
+    /// <summary>
+    /// The element the views are narrowed to, if any: its row is marked, and shown when it becomes the scope.
+    /// </summary>
+    [Parameter]
+    public IsoElement? Scope { get; set; }
 
     /// <summary>Called when the user chooses an element here.</summary>
     [Parameter]
@@ -172,10 +180,21 @@
                 _query = "";
                 _active = NavigatorTree.SetKey;
                 _shownElement = null;
+                _shownScope = null;
             }
 
             (_shownSet, _shownEdits) = (Set, Set.EditCount);
             Rebuild();
+        }
+
+        // A new scope, e.g. from an address, is shown in the tree. The chosen element, revealed after it, keeps the tab stop.
+        if (!ReferenceEquals(Scope, _shownScope))
+        {
+            _shownScope = Scope;
+            if (Scope is not null && _tree.Reveal(Scope) is not null)
+            {
+                Rebuild();
+            }
         }
 
         // An element chosen elsewhere, e.g. on the map, is shown in the tree and has its tab stop.
@@ -192,7 +211,17 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Set.Fields, Target, Version, SlotState];
+    protected override object?[] Shows() => [Set, Set.EditCount, Set.Diagnostics, Set.Fields, Target, Scope, Version, SlotState];
+
+    // What a screen reader hears beyond the name: that the views are narrowed to it, and its worst problem.
+    private static string? RowLabel(NavigatorItem item, bool scoped, (string Icon, string Text)? worst) =>
+        (scoped, worst) switch
+        {
+            (false, null) => null,
+            (true, null) => $"{item.Label}, views narrowed to it",
+            (false, { } found) => $"{item.Label}, {found.Text}",
+            (true, { } found) => $"{item.Label}, views narrowed to it, {found.Text}",
+        };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -232,10 +261,15 @@
         }
     }
 
-    // A search starts at the first page of each group: the chosen element is shown again, if it matches.
+    // A search starts at the first page of each group: the scope and the chosen element are shown again, if they match.
     private void Search()
     {
         _tree.Query = _query;
+        if (Scope is not null)
+        {
+            _tree.Reveal(Scope);
+        }
+
         if (Target is { } target)
         {
             _tree.Reveal(target.Element);

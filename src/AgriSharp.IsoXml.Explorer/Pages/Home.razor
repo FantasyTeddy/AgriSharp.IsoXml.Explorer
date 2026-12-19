@@ -85,7 +85,7 @@
                         <Icon Name="close" />
                     </button>
                 </div>
-                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" OnSelect="ChooseFromList"
+                <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" Scope="_scope.In(current)?.Element" OnSelect="ChooseFromTree"
                            OnSelectSet="ChooseSetFromList" SlotState="SlotState(current)" @ref="_navigator">
                     <Notes>
                         @if (current.Conversion is not null || current.Changes.Count > 0)

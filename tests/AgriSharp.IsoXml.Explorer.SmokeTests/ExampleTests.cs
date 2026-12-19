@@ -303,35 +303,55 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
-    public async Task Names_the_chosen_element_in_the_address_and_keeps_it_through_a_conversion()
+    public async Task Names_the_chosen_element_and_the_scope_in_the_address_and_keeps_them_through_a_conversion()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         var details = _page.Locator(".model-details h2");
+        var scope = _page.Locator(".nav-scope");
 
+        // Chosen in the tree, the element is also the scope.
         await TreeItem("South field").ClickAsync();
         await Expect(details).ToHaveTextAsync("South field");
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD2$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=PFD2&scope=PFD2$"));
         await Expect(TreeItem("South field")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(scope).ToHaveTextAsync("South field");
 
-        // Another view takes the place of the step in the history; another element adds one.
+        // Another view takes the place of the step in the history; another element adds one. Chosen in a list, it leaves
+        // the scope as it is.
         await Tab("Tasks").ClickAsync();
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD2$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD2&scope=PFD2$"));
         await ChooseTaskAsync("Spring fertilizing");
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK1$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK1&scope=PFD2$"));
+        await Expect(scope).ToHaveTextAsync("South field");
+        await Expect(TreeItem("South field")).ToHaveAttributeAsync("aria-label", "South field, views narrowed to it");
 
         // Going back chooses the partfield again, in the same view.
         await _page.GoBackAsync();
         await Expect(details).ToHaveTextAsync("South field");
         await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
 
-        // A conversion keeps the element; so does reading the original again.
+        // A conversion keeps the element and the scope; so does reading the original again.
         await ConvertButton(3).ClickAsync();
         await ConvertDialog(3).GetByRole(AriaRole.Button, new() { Name = "Convert", Exact = true }).ClickAsync();
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Converted to version 3" })).ToBeVisibleAsync();
         await Expect(details).ToHaveTextAsync("South field");
+        await Expect(scope).ToHaveTextAsync("South field");
         await _page.Locator(".set-changes").GetByRole(AriaRole.Button, new() { Name = "Back to the original" }).ClickAsync();
         await Expect(ConvertButton(3)).ToBeVisibleAsync();
         await Expect(details).ToHaveTextAsync("South field");
+        await Expect(scope).ToHaveTextAsync("South field");
+
+        // Another element in the tree is one step: going back restores both the element and the scope.
+        await TreeItem("Meadow").ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("&select=PFD3&scope=PFD3$"));
+        await _page.GoBackAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("&select=PFD2&scope=PFD2$"));
+        await Expect(scope).ToHaveTextAsync("South field");
+
+        // The set's row chooses nothing and narrows to nothing.
+        await _page.Locator(".nav-set").ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=changes$"));
+        await Expect(scope).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }
 
@@ -346,14 +366,30 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // Choosing another element and then the first again names each in the address.
         await TreeItem("South field").ClickAsync();
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=devices&select=PFD2$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=devices&select=PFD2&scope=PFD2$"));
         await TreeItem("Meadow").ClickAsync();
-        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=devices&select=PFD3$"));
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=devices&select=PFD3&scope=PFD3$"));
 
-        // An element the set does not have is not chosen, and the address no longer names it. (A new page: changing
-        // only the fragment would keep the open set.)
+        // A scope the address names is marked in the tree.
         await _page.GotoAsync("about:blank");
-        await _page.GotoAsync(site.Address + "#select=PFD99");
+        await _page.GotoAsync(site.Address + "#view=tasks&select=TSK2&scope=FRM2");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Mowing");
+        await Expect(_page.Locator(".nav-scope")).ToHaveTextAsync("River Farm");
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=TSK2&scope=FRM2$"));
+
+        // A scope the set does not have is dropped; the element stays chosen.
+        await _page.GotoAsync("about:blank");
+        await _page.GotoAsync(site.Address + "#select=TSK2&scope=PFD99");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Mowing");
+        await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#select=TSK2$"));
+        await Expect(_page.Locator(".nav-scope")).ToHaveCountAsync(0);
+
+        // An element the set does not have is not chosen, nor narrowed to, and the address no longer names it. (A new
+        // page: changing only the fragment would keep the open set.)
+        await _page.GotoAsync("about:blank");
+        await _page.GotoAsync(site.Address + "#select=PFD99&scope=PFD99");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("example.zip");
         await Assertions.Expect(_page).ToHaveURLAsync(site.Address);
@@ -729,8 +765,10 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         _page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
 
     // An element's row in the navigator tree.
+    // A row by its name: what its label adds after a comma, e.g. that the views are narrowed to it, does not count.
     private ILocator TreeItem(string name) =>
-        _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).GetByRole(AriaRole.Treeitem, new() { Name = name, Exact = true });
+        _page.GetByRole(AriaRole.Tree, new() { Name = "Elements" })
+            .GetByRole(AriaRole.Treeitem, new() { NameRegex = new System.Text.RegularExpressions.Regex($"^{System.Text.RegularExpressions.Regex.Escape(name)}(,|$)") });
 
     // The icon button that opens the dialog, and the dialog.
     private ILocator ConvertButton(int version) => _page.GetByRole(AriaRole.Button, new() { Name = $"Convert to version {version}…", Exact = true });

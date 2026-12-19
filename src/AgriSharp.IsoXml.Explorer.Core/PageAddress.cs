@@ -12,15 +12,20 @@ public enum WorkspaceView
 }
 
 /// <summary>
-/// What the fragment of a page address (the part after <c>#</c>) names: the view chosen and the element chosen, e.g.
-/// <c>#view=tasks&amp;select=PFD3</c>. The fragment is never sent to the server.
+/// What the fragment of a page address (the part after <c>#</c>) names: the view chosen, the element chosen and the
+/// element the views are narrowed to, e.g. <c>#view=tasks&amp;select=TSK2&amp;scope=PFD3</c>. The fragment is never sent
+/// to the server.
 /// </summary>
 /// <param name="View">The view the user chose, or <see langword="null"/> for the one the set opens on.</param>
 /// <param name="Select">The element chosen, or <see langword="null"/> for none.</param>
-public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select)
+/// <param name="Scope">
+/// The main element the views are narrowed to, or <see langword="null"/> for none; read without a path below it.
+/// </param>
+public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select, ElementAddress? Scope = null)
 {
     private const string ViewKey = "view=";
     private const string SelectKey = "select=";
+    private const string ScopeKey = "scope=";
 
     /// <summary>A view's name in a page address, e.g. <c>tasks</c>.</summary>
     public static string Name(WorkspaceView view) => view.ToString().ToLowerInvariant();
@@ -51,6 +56,7 @@ public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select)
         var hash = uri.IndexOf('#', StringComparison.Ordinal);
         WorkspaceView? view = null;
         ElementAddress? select = null;
+        ElementAddress? scope = null;
         if (hash >= 0)
         {
             foreach (var part in uri[(hash + 1)..].Split('&'))
@@ -64,10 +70,16 @@ public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select)
                 {
                     select = ElementAddress.Parse(Uri.UnescapeDataString(part[SelectKey.Length..]));
                 }
+                else if (part.StartsWith(ScopeKey, StringComparison.Ordinal))
+                {
+                    scope = ElementAddress.Parse(Uri.UnescapeDataString(part[ScopeKey.Length..])) is { } found
+                        ? found with { Within = null }
+                        : null;
+                }
             }
         }
 
-        return new PageAddress(view, select);
+        return new PageAddress(view, select, scope);
     }
 
     /// <summary>A page address with this fragment, or without a fragment if it names nothing.</summary>
@@ -76,7 +88,7 @@ public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select)
         ArgumentNullException.ThrowIfNull(uri);
         var hash = uri.IndexOf('#', StringComparison.Ordinal);
         var bare = hash < 0 ? uri : uri[..hash];
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
         if (View is { } view)
         {
             parts.Add(ViewKey + Name(view));
@@ -85,6 +97,11 @@ public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select)
         if (Select is { } select)
         {
             parts.Add(SelectKey + select);
+        }
+
+        if (Scope is { } scope)
+        {
+            parts.Add(ScopeKey + scope);
         }
 
         return parts.Count == 0 ? bare : $"{bare}#{string.Join('&', parts)}";

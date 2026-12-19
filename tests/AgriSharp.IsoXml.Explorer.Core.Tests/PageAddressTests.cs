@@ -18,6 +18,23 @@ public class PageAddressTests
     }
 
     [Fact]
+    public void Names_the_scope_after_the_element()
+    {
+        var address = new PageAddress(WorkspaceView.Tasks, new ElementAddress("TSK2", null), new ElementAddress("PFD3", null));
+
+        var uri = address.ApplyTo("https://example.org/app/");
+
+        Assert.Equal("https://example.org/app/#view=tasks&select=TSK2&scope=PFD3", uri);
+        Assert.Equal(address, PageAddress.FromUri(uri));
+        Assert.Equal(
+            new PageAddress(null, null, new ElementAddress("FRM1", null)),
+            PageAddress.FromUri("https://example.org/app/#scope=FRM1&scope=not%20an%20address&scope=FRM1"));
+
+        // A scope is a main element: a path below it is dropped.
+        Assert.Equal(new ElementAddress("PFD3", null), PageAddress.FromUri("https://example.org/app/#scope=PFD3/PLN[0]").Scope);
+    }
+
+    [Fact]
     public void Leaves_out_what_is_not_chosen()
     {
         Assert.Equal("https://example.org/app/#select=PFD3", new PageAddress(null, new ElementAddress("PFD3", null)).ApplyTo("https://example.org/app/"));
