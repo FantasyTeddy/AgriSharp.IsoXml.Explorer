@@ -47,6 +47,14 @@ public class DownloadTests
         var log = summary.Files.Single(f => f.Name == "Export/TLG00099.BIN");
         Assert.Equal((SetFileKind.Other, 3L, "Yes"), (log.Kind, log.Size, log.ZipDownload));
         Assert.Equal(8, summary.LeftOutOfXml);
+
+        // A scope knows the set's files by their names in the folder; a file outside it holds nothing of the set.
+        var meadow = opened.Set.TaskData.Partfields.Single(p => p.Designator == "Meadow");
+        var scope = ScopeIndex.Build(opened.Set).Of(meadow);
+        Assert.Equal(
+            ["Export/TASKDATA.XML", "Export/PFD00001.XML", "Export/TLG00002.XML", "Export/TLG00002.BIN"],
+            summary.Files.Where(scope.Holds).Select(f => f.Name));
+        Assert.Null(summary.Files.Single(f => f.Name == "Export/Backup/notes.txt").NameInSet);
     }
 
     [Fact]

@@ -89,14 +89,14 @@ public sealed record TaskDataSummary(
 
     private static List<SetFileInfo> ListFiles(TaskDataSet set)
     {
-        var files = new List<SetFileInfo> { new("TASKDATA.XML", SetFileKind.TaskData, null, null) };
-        files.AddRange(set.ExternalFiles.Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason)));
+        var files = new List<SetFileInfo> { new("TASKDATA.XML", SetFileKind.TaskData, null, null, "TASKDATA.XML") };
+        files.AddRange(set.ExternalFiles.Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, f.Name + ".XML")));
         if (set.LinkList is not null)
         {
-            files.Add(new SetFileInfo("LINKLIST.XML", SetFileKind.LinkList, null, null));
+            files.Add(new SetFileInfo("LINKLIST.XML", SetFileKind.LinkList, null, null, "LINKLIST.XML"));
         }
 
-        files.AddRange(set.Files.Select(f => new SetFileInfo(f.Name, SetFileKind.Other, f.Length, f.UnavailableReason)));
+        files.AddRange(set.Files.Select(f => new SetFileInfo(f.Name, SetFileKind.Other, f.Length, f.UnavailableReason, f.Name)));
         return files;
     }
 
@@ -128,13 +128,13 @@ public sealed record TaskDataSummary(
                     converted && source.InSetWhenRead.Contains(file.Path) ? "No: removed by the conversion" : "No: not part of the set")
                 : reason is not null ? (false, "No: not read")
                 : (true, "Yes");
-            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, written, download));
+            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, source.InSet(file.Path, set) ? name : null, written, download));
         }
 
         // An external file the set refers to but the source does not hold: there is nothing to write.
         files.AddRange(set.ExternalFiles
             .Where(f => !source.Files.Any(s => Same(source.NameInFolder(s.Path), f.Name + ".XML")))
-            .Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, false, "No: missing")));
+            .Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, f.Name + ".XML", false, "No: missing")));
         return files;
     }
 
@@ -157,9 +157,14 @@ public sealed record ElementCount(string Code, string Name, int Count);
 /// <param name="Kind">What the file holds.</param>
 /// <param name="Size">The size in bytes, if known.</param>
 /// <param name="UnavailableReason">Why the file could not be read, or <see langword="null"/> if it could.</param>
+/// <param name="NameInSet">
+/// The name the set knows the file by, e.g. <c>TLG00001.BIN</c> for <c>Export/TASKDATA/TLG00001.BIN</c> in a zip file;
+/// <see langword="null"/> for a file that is not part of the set.
+/// </param>
 /// <param name="InZip">Whether a zip download writes the file.</param>
 /// <param name="ZipDownload">What a zip download makes of the file, for the user, e.g. "No: removed by the conversion".</param>
-public sealed record SetFileInfo(string Name, SetFileKind Kind, long? Size, string? UnavailableReason, bool InZip = true, string ZipDownload = "Yes");
+public sealed record SetFileInfo(
+    string Name, SetFileKind Kind, long? Size, string? UnavailableReason, string? NameInSet, bool InZip = true, string ZipDownload = "Yes");
 
 /// <summary>What a file of a set holds.</summary>
 public enum SetFileKind

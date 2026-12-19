@@ -63,6 +63,13 @@ public sealed class ScopeContents
     /// </summary>
     public IReadOnlySet<string> Files { get; }
 
+    /// <summary>Whether a file of the set's summary holds the scope, an element related to it, or data of its tasks.</summary>
+    public bool Holds(SetFileInfo file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return file.NameInSet is { } name && Files.Contains(name);
+    }
+
     /// <summary>
     /// Whether the views show a diagnostic about <paramref name="element"/>: the scope and the elements related to it,
     /// each with everything inside it.

@@ -1,16 +1,24 @@
 @using System.Globalization
 @using AgriSharp.IsoXml.Model
 
-@* Says that a view is narrowed to the element chosen in the tree, and how much of it is shown, with the way back to all
-   of it. The count is a polite live region, so that a screen reader hears it when the scope changes. *@
+@* Says that a view is narrowed to the element chosen in the tree, and how much of it is shown or highlighted, with the
+   way back to all of it. The count is a polite live region, so that a screen reader hears it when the scope changes. *@
 <div class="scope-bar">
     <Icon Name="filter" />
     <span role="status">
-        Showing <strong>@string.Create(CultureInfo.InvariantCulture, $"{Shown:N0}") of @Counts.Of(Total, Singular, Plural)</strong> related to
+        @(Highlights ? "Highlighting" : "Showing") <strong>@string.Create(CultureInfo.InvariantCulture, $"{Shown:N0}") of @Counts.Of(Total, Singular, Plural)</strong> related to
         <span class="visually-hidden">@ModelTree.Kind(Scope).ToLowerInvariant()</span> <strong>@ModelTree.Name(Scope)</strong>
     </span>
     <button type="button" class="button" @onclick="OnShowAll">
-        <Icon Name="close" /> Show all @Plural
+        <Icon Name="close" />
+        @if (Highlights)
+        {
+            <span>Clear<span class="visually-hidden"> the highlight</span></span>
+        }
+        else
+        {
+            <span>Show all @Plural</span>
+        }
     </button>
 </div>
 
@@ -19,7 +27,7 @@
     [Parameter, EditorRequired]
     public IsoElement Scope { get; set; } = null!;
 
-    /// <summary>How many of the view's items relate to it.</summary>
+    /// <summary>How many of the view's items relate to it: those shown, or highlighted with <see cref="Highlights"/>.</summary>
     [Parameter, EditorRequired]
     public int Shown { get; set; }
 
@@ -34,6 +42,13 @@
     /// <summary>What several items are, e.g. "tasks".</summary>
     [Parameter, EditorRequired]
     public string Plural { get; set; } = "";
+
+    /// <summary>
+    /// Whether the view shows all its items and highlights the related ones, e.g. the files, rather than showing only
+    /// those.
+    /// </summary>
+    [Parameter]
+    public bool Highlights { get; set; }
 
     /// <summary>Called when the user asks for all items: the scope is cleared, the chosen element stays.</summary>
     [Parameter]

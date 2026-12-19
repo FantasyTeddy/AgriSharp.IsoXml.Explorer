@@ -877,3 +877,24 @@ tr[aria-current="true"] > th {
     color: var(--warning);
     vertical-align: middle;
 }
+
+/* A row the scope relates to, in a view that highlights rather than narrows (SummaryView); the others are muted. The cells
+   take the colour, as for the chosen row, so that the stripes of even rows do not cover it. */
+tr.scope-in > * {
+    background: var(--accent-soft);
+}
+
+tr.scope-in > :first-child {
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+tr.scope-out > * {
+    color: var(--text-muted);
+}
+
+@media (forced-colors: active) {
+    tr.scope-in > :first-child {
+        box-shadow: none;
+        border-left: 3px solid Highlight;
+    }
+}

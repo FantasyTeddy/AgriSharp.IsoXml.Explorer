@@ -414,7 +414,7 @@ public sealed partial class Home : IAsyncDisposable
         WorkspaceView.Devices => Session.Current is { } current && Selection.In(current)?.Element is IsoDevice device
             ? DevicesView.HeadingId(current.Set.TaskData.Devices.IndexOf(device))
             : DevicesHeading,
-        WorkspaceView.Files => "summary-heading",
+        WorkspaceView.Files => "files-heading",
         _ => null,
     };
 
