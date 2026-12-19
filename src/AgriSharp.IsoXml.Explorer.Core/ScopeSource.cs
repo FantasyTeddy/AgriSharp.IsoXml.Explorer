@@ -3,8 +3,9 @@ using AgriSharp.IsoXml.Model;
 namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>
-/// The page's <see cref="ScopeIndex"/>: built once per revision of the open set, and again once the devices its TimeLogs
-/// log are read, which happens in the background the first time a set's index is asked for.
+/// The page's <see cref="ScopeIndex"/>: built once per revision of the open set, not again after a rename, which changes
+/// no link; and again once the devices its TimeLogs log are read, which happens in the background the first time a
+/// set's index is asked for.
 /// </summary>
 public sealed class ScopeSource : IDisposable
 {
@@ -12,7 +13,6 @@ public sealed class ScopeSource : IDisposable
     private static readonly TimeSpan WorkSlice = TimeSpan.FromMilliseconds(50);
 
     private OpenedTaskData? _set;
-    private int _edits;
     private ScopeIndex? _index;
     private IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>>? _logged;
     private CancellationTokenSource? _reading;
@@ -26,19 +26,13 @@ public sealed class ScopeSource : IDisposable
         ArgumentNullException.ThrowIfNull(set);
         if (!ReferenceEquals(_set, set))
         {
-            _reading?.Cancel();
-            _reading?.Dispose();
+            StopReading();
             _reading = new CancellationTokenSource();
             (_set, _index, _logged) = (set, null, null);
             _ = ReadLoggedAsync(set, _reading.Token);
         }
 
-        if (_index is null || _edits != set.EditCount)
-        {
-            (_index, _edits) = (ScopeIndex.Build(set.Set, _logged), set.EditCount);
-        }
-
-        return _index;
+        return _index ??= ScopeIndex.Build(set.Set, _logged);
     }
 
     /// <summary>
@@ -49,12 +43,14 @@ public sealed class ScopeSource : IDisposable
     {
         if (_set is not null && !ReferenceEquals(_set, current))
         {
-            Dispose();
+            StopReading();
             (_set, _index, _logged) = (null, null, null);
         }
     }
 
-    public void Dispose()
+    public void Dispose() => StopReading();
+
+    private void StopReading()
     {
         _reading?.Cancel();
         _reading?.Dispose();
@@ -76,10 +72,9 @@ public sealed class ScopeSource : IDisposable
         {
             // Another set was asked for meanwhile, or this one was forgotten.
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // E.g. the set changed while it was read: the index keeps to what the set names, and the TimeLogs' own views
-            // report what cannot be read.
+            // Not expected, as each TimeLog's failure is caught: the index keeps to what the set names.
         }
     }
 }

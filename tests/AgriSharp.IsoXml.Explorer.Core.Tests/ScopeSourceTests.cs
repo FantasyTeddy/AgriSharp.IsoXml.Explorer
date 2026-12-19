@@ -25,6 +25,13 @@ public class ScopeSourceTests
         await read.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Contains(mowing, source.Of(set).Of(tractor).Tasks.Select(t => t.Task));
 
+        // A rename changes no link: the index and the contents stay.
+        var named = source.Of(set);
+        var contents = named.Of(tractor);
+        Assert.Null(await session.RenameAsync(NameEdits.Of(mowing).Single(), "Hay cut"));
+        Assert.Same(named, source.Of(set));
+        Assert.Same(contents, source.Of(set).Of(tractor));
+
         // The set shown keeps its index; once another is, it is forgotten.
         var kept = source.Of(set);
         source.Keep(set);

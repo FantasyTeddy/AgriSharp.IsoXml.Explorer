@@ -194,8 +194,15 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     // The addresses of the partfields related to the element the page is narrowed to, or null without one: what any
     // partfield has, its boundary, lines and points, is dimmed further outside them.
     let related = null;
-    const scoped = (inside, outside) =>
-        (related ? ['case', ['in', ['coalesce', ['get', 'address'], ''], ['literal', related]], inside, outside] : inside);
+    // A match looks the address up, where a search of the list would take long with thousands of partfields; it needs
+    // at least one label.
+    const scoped = (inside, outside) => {
+        if (!related) {
+            return inside;
+        }
+
+        return related.length > 0 ? ['match', ['coalesce', ['get', 'address'], ''], related, inside, outside] : outside;
+    };
     const fieldFill = () => scoped(otherFill(), fillOpacity(0.05));
     const fieldOutline = () => scoped(otherOutline(), 0.2);
     const featureOpacity = () => scoped(1, 0.3);

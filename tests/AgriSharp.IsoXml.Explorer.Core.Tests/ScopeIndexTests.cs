@@ -149,6 +149,11 @@ public class ScopeIndexTests
         Assert.Contains(new ScopedTask(mowing, ScopeLink.Direct, null), ScopeIndex.Build(set, logged).Of(tractor).Tasks);
         Assert.False(logged.ContainsKey(Task(set, "Spraying")));
 
+        // The tasks whose TimeLogs log a device, whether they allocate it or not; none before the TimeLogs are read.
+        Assert.Equal([mowing], ScopeIndex.Build(set, logged).LoggedBy(tractor));
+        Assert.Equal([Task(set, "Spring fertilizing")], ScopeIndex.Build(set, logged).LoggedBy(sprayer));
+        Assert.Empty(ScopeIndex.Build(set).LoggedBy(tractor));
+
         // A device takes the files of its tasks and its own.
         Assert.Equal(
             ["GRD00001.BIN", "PFD00001.XML", "TASKDATA.XML", "TLG00001.BIN", "TLG00001.XML", "TLG00002.BIN", "TLG00002.XML"],

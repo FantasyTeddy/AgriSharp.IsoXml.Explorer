@@ -1,13 +1,15 @@
 using System.Diagnostics;
 using AgriSharp.IsoXml.Model;
-using AgriSharp.IsoXml.TimeLogs;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>How a task relates to the scope.</summary>
 public enum ScopeLink
 {
-    /// <summary>The task is the scope, or names it itself: its partfield, farm, customer, worker, device or product.</summary>
+    /// <summary>
+    /// The task is the scope, or names it itself: its partfield, farm, customer, worker, device or product; or its
+    /// TimeLogs log the device that is the scope.
+    /// </summary>
     Direct,
 
     /// <summary>The task's partfield names the scope, e.g. the farm or customer of the field the task is on.</summary>
@@ -110,6 +112,7 @@ public sealed class ScopeIndex
     private readonly Dictionary<IsoTask, List<IsoDevice>> _devicesOf = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoElement, int> _order = new(ReferenceEqualityComparer.Instance);
     private ScopeContents? _last;
+    private Dictionary<IsoDevice, List<IsoTask>>? _loggedBy;
 
     private ScopeIndex(TaskDataSet set, IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>> logged)
     {
@@ -207,8 +210,8 @@ public sealed class ScopeIndex
     }
 
     /// <summary>
-    /// Finds the links of a set's current revision. Edits to the set's elements afterwards are not followed: build the
-    /// index again for each revision.
+    /// Finds the links of a set's current revision. Renaming changes no link, so the index serves the set after names
+    /// changed; build it again for another revision, e.g. a conversion.
     /// </summary>
     /// <param name="set">The set.</param>
     /// <param name="logged">
@@ -269,26 +272,24 @@ public sealed class ScopeIndex
             var devices = new List<IsoDevice>();
             foreach (var timeLog in task.TimeLogs)
             {
-                TimeLogReader reader;
                 try
                 {
-                    reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception e) when (e is IsoXmlException or IOException or UnauthorizedAccessException or InvalidOperationException)
-                {
-                    // The TimeLog's own view reports why it cannot be read.
-                    continue;
-                }
-
-                await using (((IAsyncDisposable)reader).ConfigureAwait(false))
-                {
-                    foreach (var definition in reader.Header.ValueDefinitions)
+                    var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
+                    await using (((IAsyncDisposable)reader).ConfigureAwait(false))
                     {
-                        if (definition.DeviceElementId is { } id && deviceOf.TryGetValue(id, out var device) && !devices.Contains(device))
+                        foreach (var definition in reader.Header.ValueDefinitions)
                         {
-                            devices.Add(device);
+                            if (definition.DeviceElementId is { } id && deviceOf.TryGetValue(id, out var device) && !devices.Contains(device))
+                            {
+                                devices.Add(device);
+                            }
                         }
                     }
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // A TimeLog that cannot be read logs nothing here, and the others still count; its own view reports
+                    // why. A cancelled read ends.
                 }
             }
 
@@ -308,8 +309,36 @@ public sealed class ScopeIndex
     }
 
     /// <summary>
+    /// The tasks whose TimeLogs log <paramref name="device"/>, in the order of the set; none before the TimeLogs are read
+    /// (see <see cref="Build"/>). A task may also allocate or connect the device, or not.
+    /// </summary>
+    public IReadOnlyList<IsoTask> LoggedBy(IsoDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (_loggedBy is null)
+        {
+            _loggedBy = new Dictionary<IsoDevice, List<IsoTask>>(ReferenceEqualityComparer.Instance);
+            foreach (var task in _set.TaskData.Tasks)
+            {
+                foreach (var logged in _logged.GetValueOrDefault(task) ?? [])
+                {
+                    if (!_loggedBy.TryGetValue(logged, out var tasks))
+                    {
+                        _loggedBy[logged] = tasks = [];
+                    }
+
+                    tasks.Add(task);
+                }
+            }
+        }
+
+        return _loggedBy.TryGetValue(device, out var found) ? found : [];
+    }
+
+    /// <summary>
     /// What the views show while they are narrowed to <paramref name="scope"/>. Asked for the same element as the last
-    /// time, it gives the same contents, so that views can tell a new scope by reference.
+    /// time, it gives the same contents, so that the page renders and the views narrow again only for a new scope or a
+    /// new index.
     /// </summary>
     /// <param name="scope">
     /// A main element of the set. Any kind is accepted; one that nothing refers to, e.g. a worker without tasks, gives

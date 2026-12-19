@@ -75,6 +75,18 @@
                                     </dd>
                                 }
                             </div>
+                            @if (Index?.LoggedBy(card.Device) is { Count: > 0 } logging)
+                            {
+                                <div class="task-fact">
+                                    <dt>Logged by</dt>
+                                    <dd>
+                                        @foreach (var task in logging)
+                                        {
+                                            <span class="field-task"><button type="button" class="link-button" @onclick="() => Show(task)">@ModelTree.Name(task)</button></span>
+                                        }
+                                    </dd>
+                                </div>
+                            }
                         </dl>
                         <footer class="task-card-footer">
                             @* The name stays; aria-expanded says whether the elements are shown. *@
@@ -131,6 +143,14 @@
     /// <summary>What the view is narrowed to, if anything: the devices related to the element chosen in the tree.</summary>
     [Parameter]
     public ScopeContents? Scope { get; set; }
+
+    /// <summary>
+    /// What the set's TimeLogs log, once read: each card lists the tasks whose TimeLogs log its device, also those that
+    /// neither allocate nor connect it. Given while the view is shown, so that the TimeLogs are read only for a set
+    /// whose devices or scope are looked at.
+    /// </summary>
+    [Parameter]
+    public ScopeIndex? Index { get; set; }
 
     /// <summary>Called when the user asks for all devices again.</summary>
     [Parameter]
@@ -189,7 +209,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, Names, Scope];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, Names, Scope, Index];
 
     private Task Show(IsoElement element) => OnShow.InvokeAsync(new ElementTarget(element, null));
 

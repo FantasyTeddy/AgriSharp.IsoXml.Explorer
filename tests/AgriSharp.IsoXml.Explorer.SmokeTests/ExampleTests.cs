@@ -464,6 +464,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+3\s*$"));
         await Tab("Devices").ClickAsync();
         await Expect(_page.Locator("#view-devices .device-card h3")).ToHaveTextAsync(["Sprayer", "Tractor"]);
+        // Each card lists the tasks whose TimeLogs log the device, once they are read.
+        await Expect(_page.Locator("#view-devices .device-card").Filter(new() { HasText = "Tractor" }).Locator(".task-fact").Last)
+            .ToHaveTextAsync(new Regex(@"^\s*Logged by\s*Mowing\s*$"));
 
         // A partfield whose task uses no device.
         await TreeItem("South field").ClickAsync();
