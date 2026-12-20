@@ -46,7 +46,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private IReadOnlyList<NameField> _names = [];
     private bool _renaming;
     private bool _focusRename;
-    private ElementReference _renameButton;
+    private TipButton? _renameButton;
     private int _detailsEdits;
     private IDdiDictionary? _detailsNamedBy;
 
@@ -274,7 +274,11 @@ public sealed partial class ModelView : IAsyncDisposable
         else if (_focusRename)
         {
             _focusRename = false;
-            await _renameButton.FocusAsync();
+            // The reference outlives the pencil: focused only while it is shown.
+            if (_renameButton is not null && _names.Count > 0 && !_renaming)
+            {
+                await _renameButton.FocusAsync();
+            }
         }
     }
 

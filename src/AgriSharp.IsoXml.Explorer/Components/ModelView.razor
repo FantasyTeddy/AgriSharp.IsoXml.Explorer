@@ -10,8 +10,13 @@
     <div class="details-scroll">
         @if (_details is not { } details)
         {
-            <p class="details-kind"><Icon Name="files" /> Set</p>
-            <h2 tabindex="-1" @ref="_detailsHeading">@Set.Name</h2>
+            <div class="details-header">
+                <span class="details-icon"><Icon Name="files" /></span>
+                <div class="details-title">
+                    <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@Set.Name</h2>
+                </div>
+                <p class="details-kind" id="details-kind">Set</p>
+            </div>
             <ul class="details-stats" role="list">
                 @foreach (var (count, label) in Stats())
                 {
@@ -44,17 +49,32 @@
         else
         {
             var element = Shown(Target!);
-            <p class="details-kind" id="details-kind">
-                <Icon Name="@KindIcons.Of(details.Code)" />
-                @ModelTree.Kind(element)
-                @if (IdOf(element) is { } id)
-                {
-                    <span class="model-code">@id</span>
-                }
-                <span class="details-file">in @(details.File is { } file ? $"the external file {file}" : "TASKDATA.XML")</span>
-            </p>
-            @* Named by the line above it too, so that a jump to the heading also says what and where the element is. *@
-            <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@ModelTree.Name(element)</h2>
+            @* The element as an object: its kind's icon, its name with the way to rename it, and below what it is and,
+               for one saved in an external file, that file. The heading is described by that line, so that a jump
+               to it also says what and where the element is. Saved in TASKDATA.XML, as most are, no file is named. *@
+            <div class="details-header">
+                <span class="details-icon"><Icon Name="@KindIcons.Of(details.Code)" /></span>
+                @* The pencil follows the name's last word, so that it reads as belonging to the name. *@
+                <div class="details-title">
+                    <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@ModelTree.Name(element)</h2>
+                    @if (_names.Count > 0 && !_renaming)
+                    {
+                        <TipButton Label="Rename" Icon="rename" OnClick="() => _renaming = true" @ref="_renameButton" />
+                    }
+                </div>
+                <p class="details-kind" id="details-kind">
+                    @(ModelTree.Kind(element) + " ")
+                    @if (IdOf(element) is { } id)
+                    {
+                        <span class="model-code">@id</span>
+                    }
+                    @if (details.File is { } file)
+                    {
+                        @(" ")
+                        <span class="details-file"><Icon Name="external-file" /><span class="visually-hidden">in the external file </span>@file</span>
+                    }
+                </p>
+            </div>
 
             @* The element's problems follow its facts, so that these stay in view; this line says how many there are. *@
             <p class="details-report">
@@ -68,20 +88,9 @@
                 </span>
             </p>
 
-            @if (_names.Count > 0)
+            @if (_names.Count > 0 && _renaming)
             {
-                @if (_renaming)
-                {
-                    <RenameForm Element="element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
-                }
-                else
-                {
-                    <div class="button-row">
-                        <button type="button" class="button" @ref="_renameButton" @onclick="() => _renaming = true"
-                                aria-describedby="rename-hint">Rename</button>
-                    </div>
-                    <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
-                }
+                <RenameForm Element="element" Diagnostics="Set.Diagnostics" OnDone="RenameDone" />
             }
             @if (_notesWithin && Target is { Within: { } within, WithinText: { } withinText })
             {

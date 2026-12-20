@@ -255,6 +255,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Problems").ClickAsync();
         await _page.Locator(".diagnostics").GetByRole(AriaRole.Button, new() { Name = "Show element PFD2 · South field" }).First.ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
+        // Saved in an external file, which the line below the name names.
+        await Expect(_page.Locator(".model-details .details-kind")).ToHaveTextAsync(new Regex(@"^\s*Partfield\s+PFD2\s+in the external file\s+PFD00001\s*$"));
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
         await Expect(_page.Locator("#properties-body .value-problem")).ToBeInViewportAsync();
         await NoErrorsAsync();
@@ -729,6 +731,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
         var name = details.GetByRole(AriaRole.Textbox, new() { Name = "Name (optional)" });
         await Expect(name).ToBeFocusedAsync();
+        await Expect(details.Locator(".rename .hint")).ToHaveTextAsync("Changes the set in this tab only; a download contains the new name.");
         await name.FillAsync("Spring spraying");
         await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
 

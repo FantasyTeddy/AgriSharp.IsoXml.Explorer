@@ -5,8 +5,9 @@
 @* The names of the chosen element, as text fields. Saving changes every name that differs, or none if one is refused;
    the change is checked by validating the set. Escape cancels. *@
 <form class="rename" @onsubmit="SaveAsync" @onkeydown="OnKeyDownAsync">
-    <fieldset>
+    <fieldset aria-describedby="@_id-hint">
         <legend>Rename @ModelTree.Name(Element)</legend>
+        <p id="@_id-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
         @for (var i = 0; i < _fields.Count; i++)
         {
             var index = i;

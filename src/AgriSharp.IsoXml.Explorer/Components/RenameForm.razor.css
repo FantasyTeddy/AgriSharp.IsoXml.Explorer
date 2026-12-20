@@ -16,6 +16,11 @@
     border: 0;
 }
 
+/* The fieldset's gap spaces it. */
+.rename .hint {
+    margin: 0;
+}
+
 .rename legend {
     padding: 0;
     margin-bottom: var(--space-1);
