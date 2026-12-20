@@ -225,13 +225,12 @@ public sealed class ScopeIndex
     }
 
     /// <summary>
-    /// The devices each task's TimeLogs log values of, read from the TimeLogs' headers. A TimeLog that cannot be opened
-    /// (also when only its binary file is missing), and a value whose device element is not in the set, add none.
+    /// The devices each task's TimeLogs log values of, read from the TimeLogs' headers. A TimeLog whose header cannot be
+    /// read, and a value whose device element is not in the set, add none; a missing binary file does not matter.
     /// </summary>
     /// <remarks>
-    /// It opens every TimeLog of the set. A zip loaded without <see cref="LoadOptions.Detach"/> reads its directory again
-    /// for each, so with thousands of TimeLogs this takes long: run it in the background, and build the index again with
-    /// its result.
+    /// It reads every TimeLog header of the set in one pass over the source, which takes a while with thousands of
+    /// TimeLogs: run it in the background, and build the index again with its result.
     /// </remarks>
     /// <param name="set">The set.</param>
     /// <param name="workSlice">
@@ -267,41 +266,54 @@ public sealed class ScopeIndex
             }
         }
 
+        // Each TimeLog's task, so that the headers are read in one pass over the set's source.
+        var taskOf = new Dictionary<IsoTimeLog, IsoTask>(ReferenceEqualityComparer.Instance);
         foreach (var task in set.TaskData.Tasks)
         {
-            var devices = new List<IsoDevice>();
             foreach (var timeLog in task.TimeLogs)
             {
-                try
+                taskOf[timeLog] = task;
+            }
+        }
+
+        var logged = new Dictionary<IsoTask, List<IsoDevice>>(ReferenceEqualityComparer.Instance);
+        await foreach (var read in set.ReadTimeLogHeadersAsync(taskOf.Keys, cancellationToken).ConfigureAwait(false))
+        {
+            // A header that cannot be read logs nothing here, and the others still count; the TimeLog's own view
+            // reports why.
+            if (read.Header is { } header)
+            {
+                var task = taskOf[read.TimeLog];
+                foreach (var definition in header.ValueDefinitions)
                 {
-                    var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
-                    await using (((IAsyncDisposable)reader).ConfigureAwait(false))
+                    if (definition.DeviceElementId is { } id && deviceOf.TryGetValue(id, out var device))
                     {
-                        foreach (var definition in reader.Header.ValueDefinitions)
+                        if (!logged.TryGetValue(task, out var devices))
                         {
-                            if (definition.DeviceElementId is { } id && deviceOf.TryGetValue(id, out var device) && !devices.Contains(device))
-                            {
-                                devices.Add(device);
-                            }
+                            logged[task] = devices = [];
+                        }
+
+                        if (!devices.Contains(device))
+                        {
+                            devices.Add(device);
                         }
                     }
                 }
-                catch (Exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    // A TimeLog that cannot be read logs nothing here, and the others still count; its own view reports
-                    // why. A cancelled read ends.
-                }
-            }
-
-            if (devices.Count > 0)
-            {
-                result[task] = devices;
             }
 
             if (workSlice > TimeSpan.Zero && worked.Elapsed >= workSlice)
             {
                 await Task.Delay(1, cancellationToken).ConfigureAwait(false);
                 worked.Restart();
+            }
+        }
+
+        // In the order of the set's tasks.
+        foreach (var task in set.TaskData.Tasks)
+        {
+            if (logged.TryGetValue(task, out var devices))
+            {
+                result[task] = devices;
             }
         }
 

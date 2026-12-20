@@ -251,8 +251,8 @@ public sealed class OpenedTaskData
         new(
             this,
             conversion,
-            [.. LoadDiagnostics.Where(d => d.Descriptor.IsLoadOnly && (d.Element is null || InSet(d.Element)))],
-            [.. _changes.Where(c => InSet(c.Field.Element))]);
+            [.. LoadDiagnostics.Where(d => d.Descriptor.IsLoadOnly && (d.Element is null || Set.Contains(d.Element)))],
+            [.. _changes.Where(c => Set.Contains(c.Field.Element))]);
 
     /// <summary>
     /// Changes a name in place and lists the change. Returns whether anything changed. The diagnostics are those of
@@ -315,20 +315,5 @@ public sealed class OpenedTaskData
         {
             _downloadedAt = _downloadedBefore;
         }
-    }
-
-    /// <summary>Whether an element is part of this set, e.g. not of a set opened before.</summary>
-    internal bool Contains(IsoElement element) => InSet(element);
-
-    // Whether an element is still part of the set: the conversion detaches what it removes.
-    private bool InSet(IsoElement element)
-    {
-        var top = element;
-        while (top.Parent is { } parent)
-        {
-            top = parent;
-        }
-
-        return ReferenceEquals(top, Set.TaskData) || ReferenceEquals(top, Set.LinkList);
     }
 }

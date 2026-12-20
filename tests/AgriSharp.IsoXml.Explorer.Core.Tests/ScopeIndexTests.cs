@@ -159,8 +159,10 @@ public class ScopeIndexTests
             ["GRD00001.BIN", "PFD00001.XML", "TASKDATA.XML", "TLG00001.BIN", "TLG00001.XML", "TLG00002.BIN", "TLG00002.XML"],
             ScopeIndex.Build(set, logged).Of(tractor).Files.Order(StringComparer.Ordinal));
 
-        // A TimeLog that cannot be opened adds no devices.
+        // Without its binary file a TimeLog's header still counts; without its header the TimeLog adds no devices.
         Assert.True(set.Files.Remove("TLG00002.BIN"));
+        Assert.Equal([tractor], (await ScopeIndex.LoggedDevicesAsync(set, TimeSpan.FromTicks(1), TestContext.Current.CancellationToken))[mowing]);
+        Assert.True(set.Files.Remove("TLG00002.XML"));
         Assert.False((await ScopeIndex.LoggedDevicesAsync(set, TimeSpan.FromTicks(1), TestContext.Current.CancellationToken)).ContainsKey(mowing));
     }
 

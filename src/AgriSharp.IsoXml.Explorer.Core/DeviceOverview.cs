@@ -166,10 +166,12 @@ public static class DeviceOverview
             }
         }
 
-        // Loading and validation report the links the tree cannot follow, located in the device's file.
+        // Loading and validation report the links the tree cannot follow with the descriptor and element the tree
+        // gives, located in the device's file.
+        var broken = tree.Diagnostics.Select(d => (d.Descriptor, d.Element)).ToHashSet();
         return new DeviceTreeView(
             lines,
-            [.. diagnostics.Where(d => BrokenLinks.Contains(d.Diagnostic.Descriptor) && Within(d.Diagnostic.Element, device))],
+            [.. diagnostics.Where(d => broken.Contains((d.Diagnostic.Descriptor, d.Diagnostic.Element)))],
             tree.Diagnostics.Count);
     }
 
@@ -207,27 +209,6 @@ public static class DeviceOverview
 
             return boxes;
         }
-    }
-
-    private static readonly HashSet<DiagnosticDescriptor> BrokenLinks =
-    [
-        IsoXmlDiagnostics.UnresolvedObjectId,
-        IsoXmlDiagnostics.ObjectTypeMismatch,
-        IsoXmlDiagnostics.DuplicateObjectId,
-        IsoXmlDiagnostics.DeviceElementCycle,
-    ];
-
-    private static bool Within(IsoElement? element, IsoDevice device)
-    {
-        for (var current = element; current is not null; current = current.Parent)
-        {
-            if (ReferenceEquals(current, device))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // What every line of a tree is described with.

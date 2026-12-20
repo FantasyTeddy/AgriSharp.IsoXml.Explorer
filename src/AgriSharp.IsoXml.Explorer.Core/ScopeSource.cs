@@ -74,7 +74,8 @@ public sealed class ScopeSource : IDisposable
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // Not expected, as each TimeLog's failure is caught: the index keeps to what the set names.
+            // Not expected, as a header that cannot be read is reported for its TimeLog alone: the index keeps to what
+            // the set names.
         }
     }
 }

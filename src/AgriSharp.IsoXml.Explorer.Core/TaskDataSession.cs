@@ -179,7 +179,7 @@ public sealed class TaskDataSession
             return problems;
         }
 
-        if (Current is not { } current || !names.All(n => current.Contains(n.Field.Element)))
+        if (Current is not { } current || !names.All(n => current.Set.Contains(n.Field.Element)))
         {
             problems[0] = "The element is no longer part of the open set; choose it again.";
             return problems;
