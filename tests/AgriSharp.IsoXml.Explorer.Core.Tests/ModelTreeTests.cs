@@ -109,8 +109,8 @@ public class ModelTreeTests
         Assert.Equal(["Id", "Designator", "Area", "Customer", "Farm"], south.Fields.Select(f => f.Name));
         Assert.DoesNotContain(north.Fields, f => f.Problem != ValueProblem.None);
 
-        // After validation the page shows the merged list: the missing value from validation, the unreadable one from
-        // loading only.
+        // After validation the page shows the merged list: validation reports the missing value and the unreadable
+        // one again.
         var validation = await loaded.TaskDataSet.ValidateAsync(cancellationToken: TestContext.Current.CancellationToken);
         var shown = DiagnosticList.Create(loaded.Diagnostics, validation.Diagnostics).Select(e => e.Diagnostic).ToList();
         Assert.Contains(new ModelField("LastName", "missing", null, ValueProblem.Missing), ModelTree.Details(loaded.TaskDataSet, root.Customers[1], shown).Fields);

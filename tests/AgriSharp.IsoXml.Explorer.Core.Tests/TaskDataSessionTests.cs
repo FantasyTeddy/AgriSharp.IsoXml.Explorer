@@ -56,11 +56,11 @@ public class TaskDataSessionTests
         await session.ValidateAsync(clock);
 
         var current = session.Current!;
-        Assert.Equal(9, current.ValidationDiagnostics?.Count);
+        Assert.Equal(10, current.ValidationDiagnostics?.Count);
         Assert.Equal(clock.GetUtcNow(), current.ValidatedAt);
         Assert.Equal(12, current.Diagnostics.Count);
-        Assert.All(current.Diagnostics.Take(9), e => Assert.Equal(DiagnosticOrigin.Validation, e.Origin));
-        Assert.All(current.Diagnostics.Skip(9), e => Assert.Equal(DiagnosticOrigin.Loading, e.Origin));
+        Assert.All(current.Diagnostics.Take(10), e => Assert.Equal(DiagnosticOrigin.Validation, e.Origin));
+        Assert.All(current.Diagnostics.Skip(10), e => Assert.Equal(DiagnosticOrigin.Loading, e.Origin));
         Assert.Equal(SessionActivity.None, session.Activity);
         Assert.Null(session.ValidationFailure);
     }
@@ -219,10 +219,10 @@ public class TaskDataSessionTests
 
         await session.ConvertAsync(IsoVersion.V3);
 
-        // Of the 11 found when read, the unknown element and attribute and the unreadable area remain; validation
-        // reports the rest again where it still applies.
+        // Of the 11 found when read, the unknown element and attribute remain; validation reports the rest again
+        // where it still applies.
         Assert.NotNull(session.Current!.Conversion);
-        Assert.Equal(["ISOX1001", "ISOX1003", "ISOX1004"], session.Current.LoadDiagnostics.Select(d => d.Code).Order(StringComparer.Ordinal));
+        Assert.Equal(["ISOX1003", "ISOX1004"], session.Current.LoadDiagnostics.Select(d => d.Code).Order(StringComparer.Ordinal));
     }
 
     [Theory]
