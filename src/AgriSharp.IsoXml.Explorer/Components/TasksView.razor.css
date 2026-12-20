@@ -42,7 +42,7 @@
 
 /* Unlike the stripes, so that every row shows it answers a click. */
 .task-table tbody tr:not([aria-current="true"]):hover > * {
-    background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+    background: var(--fill-hover);
 }
 
 .task-table tbody tr[aria-current="true"] th .link-button {

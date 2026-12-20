@@ -49,7 +49,8 @@ function colours(container, legend) {
     const of = (kind) => getComputedStyle(legend.querySelector(`[data-key="${kind}"]`)).backgroundColor;
     return {
         field: of('field'),
-        selected: of('selected'),
+        // The chosen partfield's swatch is the partfield's colour inside the outline that marks it.
+        selected: getComputedStyle(legend.querySelector('[data-key="selected"]')).borderTopColor,
         line: of('line'),
         guidance: of('guidance'),
         area: of('area'),
@@ -377,9 +378,12 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         sources: { fields: { type: 'geojson', data } },
         layers: [
             { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': fieldFill() } },
-            { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.selected, 'fill-opacity': fillOpacity(0.55) } },
+            { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.field, 'fill-opacity': fillOpacity(0.55) } },
             { id: 'field-outline', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'line-color': palette.field, 'line-width': 1.5, 'line-opacity': fieldOutline() } },
             { id: 'field-linked', type: 'line', source: 'fields', filter: linkedFilter(), paint: { 'line-color': palette.outline, 'line-width': 3, 'line-dasharray': [2, 1] } },
+            // The marked partfield's outline, with a border in the background's colour that keeps it apart from the
+            // cells and fields of any colour below it.
+            { id: 'field-selected-casing', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.background, 'line-width': 7 } },
             { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
             { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5], 'line-opacity': featureOpacity() } },
             // A border in the background's colour keeps lines readable on cells of a similar colour.
@@ -901,7 +905,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             map.setPaintProperty('field-name', 'text-opacity', featureOpacity());
         }
 
-        for (const id of ['field-selected', 'field-selected-outline']) {
+        for (const id of ['field-selected', 'field-selected-casing', 'field-selected-outline']) {
             if (map.getLayer(id)) {
                 map.setFilter(id, ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']]);
             }

@@ -72,7 +72,7 @@
 }
 
 .view-menu-button:hover {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
 }
 
 .view-menu-button:focus-visible {
@@ -111,7 +111,7 @@
 
 .view-menu-item:hover,
 .view-menu-item:focus-visible {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
 }
 
 .view-menu-item:focus-visible {
@@ -286,7 +286,7 @@
 }
 
 .status-problems:hover {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
     text-decoration: underline;
 }
 

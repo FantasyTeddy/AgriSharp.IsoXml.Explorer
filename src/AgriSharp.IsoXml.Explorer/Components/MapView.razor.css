@@ -120,7 +120,7 @@
 }
 
 .map-tools ::deep .map-tool:hover {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
 }
 
 .map-tools ::deep .map-tool:focus-visible {
@@ -279,7 +279,8 @@
 
 .map-key[data-key="field"] { background-color: var(--map-field); }
 
-.map-key[data-key="selected"] { background-color: var(--map-selected); }
+/* The chosen partfield keeps its own colour, filled more strongly, inside the outline that marks it. */
+.map-key[data-key="selected"] { background-color: var(--map-field); border: 2px solid var(--map-selected); }
 
 .map-key[data-key="line"] { background-color: var(--map-line); }
 
@@ -349,6 +350,10 @@
 @media (forced-colors: active) {
     .map-key-point {
         outline-color: CanvasText;
+    }
+
+    .map-key[data-key="selected"] {
+        border-color: CanvasText;
     }
 }
 

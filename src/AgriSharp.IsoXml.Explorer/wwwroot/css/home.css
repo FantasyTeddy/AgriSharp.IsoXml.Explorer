@@ -100,7 +100,7 @@ body:has(#app .workspace, #app .not-found) .home {
 
 .home-menu [role^="menuitem"]:hover,
 .home-menu [role^="menuitem"]:focus-visible {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
 }
 
 .home-menu [role^="menuitem"]:focus-visible {

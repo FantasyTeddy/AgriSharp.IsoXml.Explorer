@@ -93,7 +93,7 @@
 .nav-row:hover,
 /* Its field pointed at on the map. */
 .map-pointed > .nav-row {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
 }
 
 /* The focus is on the item; its row shows it, inside, so that the pane does not clip it. */
@@ -107,15 +107,15 @@
 }
 
 [role="treeitem"][aria-selected="true"] > .nav-row {
-    border-left-color: var(--accent);
-    background: var(--accent-soft);
+    border-left-color: var(--selected);
+    background: var(--selected-soft);
     font-weight: 600;
 }
 
 /* The element the views are narrowed to: the chosen row's bar, without its fill, so that it stays marked while another
    element is chosen. */
 .nav-row.nav-scope {
-    border-left-color: var(--accent);
+    border-left-color: var(--selected);
 }
 
 @media (forced-colors: active) {

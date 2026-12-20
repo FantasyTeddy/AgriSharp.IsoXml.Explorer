@@ -14,7 +14,7 @@
 }
 
 .help:has(.help-popover:popover-open) .help-button {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
     color: var(--accent);
 }
 

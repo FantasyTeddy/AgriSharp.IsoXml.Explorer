@@ -36,7 +36,7 @@
 }
 
 ::deep .menu-choice:hover {
-    background: var(--surface-sunken);
+    background: var(--fill-hover);
     color: var(--accent);
 }
 

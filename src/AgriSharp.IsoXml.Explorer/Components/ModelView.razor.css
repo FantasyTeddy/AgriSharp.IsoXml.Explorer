@@ -1,8 +1,13 @@
+/* An ISOXML code or ID: a small chip, so that it stands apart from the grey text around it. Not petrol: it is not a
+   link. */
 .model-code {
+    padding: 0 0.3em;
+    border-radius: var(--radius-sm);
+    background: var(--fill);
+    color: var(--text);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--accent);
 }
 
 .model-details {
@@ -46,7 +51,7 @@
     width: 100%;
     padding: var(--space-2) var(--space-4);
     border: 0;
-    background: var(--surface-sunken);
+    background: var(--fill);
     color: var(--text);
     font: inherit;
     font-weight: 600;
@@ -55,6 +60,7 @@
 }
 
 .properties-toggle:hover {
+    background: var(--fill-hover);
     color: var(--accent);
 }
 
@@ -198,8 +204,9 @@
     border-top: 2px solid var(--border);
 }
 
+/* A step that is done is fine, so green; the current one is marked in ink, as the chosen element is. */
 .task-step.step-done + .task-step::before {
-    border-top-color: var(--accent);
+    border-top-color: var(--ok);
 }
 
 .step-mark {
@@ -220,14 +227,14 @@
 }
 
 .step-done .step-mark {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-text);
+    border-color: var(--ok);
+    background: var(--ok);
+    color: var(--surface);
 }
 
 .step-current .step-mark {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 0.25rem var(--surface), inset 0 0 0 1rem var(--accent);
+    border-color: var(--text);
+    box-shadow: inset 0 0 0 0.25rem var(--surface), inset 0 0 0 1rem var(--text);
 }
 
 .step-paused .step-mark {

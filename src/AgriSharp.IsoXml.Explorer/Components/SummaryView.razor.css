@@ -53,8 +53,9 @@
     align-self: start;
     padding: 0 var(--space-1);
     border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
+    /* On the count's tile, which is a well: raised out of it. */
+    background: var(--surface);
+    color: var(--text);
     font-size: var(--text-xs);
     font-weight: 600;
 }
