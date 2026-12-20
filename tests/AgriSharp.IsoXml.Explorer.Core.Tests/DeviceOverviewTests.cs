@@ -97,7 +97,7 @@ public class DeviceOverviewTests
         var tree = DeviceOverview.Tree(device);
 
         // The boom's six sections are alike; the tank and the drawbar differ in type, and the boom has children.
-        var group = Assert.Single(tree.Groups.Values);
+        var group = Assert.Single(tree.Groups);
         Assert.Equal((2, 6, "Section 1 – Section 6"), (group.First, group.Count, group.Title));
         Assert.Equal([("Section state", "DDI 161", (string?)null, ValueSource.Raw)], Rows(group.ProcessData));
         // The width differs from section to section; the state's raw values do not.
@@ -115,11 +115,34 @@ public class DeviceOverviewTests
             section.Designator = "Section";
         }
 
-        Assert.Equal("Section", Assert.Single(DeviceOverview.Tree(same).Groups.Values).Title);
+        Assert.Equal("Section", Assert.Single(DeviceOverview.Tree(same).Groups).Title);
 
         // A property of another name keeps an element apart: three alike remain.
         same.Properties[^1].Designator = "Made-up length";
-        Assert.Equal(3, Assert.Single(DeviceOverview.Tree(same).Groups.Values).Count);
+        Assert.Equal(3, Assert.Single(DeviceOverview.Tree(same).Groups).Count);
+    }
+
+    [Fact]
+    public async Task Draws_the_rows_with_runs_closed_until_opened_or_chosen_inside()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var tree = DeviceOverview.Tree(WithSections(set.TaskData.Devices[0], 4));
+        static IEnumerable<string> Drawn(IEnumerable<DeviceTreeRow> rows) => rows.Select(r =>
+            $"{new string(' ', r.Depth)}{r.Group?.Title ?? r.Line.Title}{(r.Last ? " (last)" : "")}{(r.Open ? " (open)" : "")}{(r.Chosen ? " (chosen)" : "")}");
+
+        // The sprayer element stands for the device: the tree starts below it.
+        Assert.Equal(["Boom", " Section 1 – Section 4 (last)", "Tank", "Drawbar (last)"], Drawn(tree.Rows(_ => null, null)));
+
+        // Opened, the run holds its elements a level deeper; the rails go on beside them to the tank and the drawbar.
+        var open = tree.Rows(path => path == "DET[2]" ? true : null, null);
+        Assert.Equal(
+            ["Boom", " Section 1 – Section 4 (last) (open)", "  Section 1", "  Section 2", "  Section 3", "  Section 4 (last)", "Tank", "Drawbar (last)"],
+            Drawn(open));
+        Assert.Equal([true, false], open[3].Rails);
+
+        // A choice inside opens the run, unless the user closed it: then the run is marked.
+        Assert.Contains("  Section 2 (chosen)", Drawn(tree.Rows(_ => null, "DET[3]/DOR[0]")));
+        Assert.Contains(" Section 1 – Section 4 (last) (chosen)", Drawn(tree.Rows(_ => false, "DET[3]")));
     }
 
     // The example's sprayer with this many sections on its boom, each with a made-up width property of its own value.
@@ -207,7 +230,7 @@ public class DeviceOverviewTests
                 (1, "Tank", "Bin, number 4", "Sprayer"),
                 (1, "Drawbar", "Connector, number 5", "Sprayer"),
             ],
-            tree.Lines.Select(l => (l.Depth, l.Title, l.Kind, l.Parent)));
+            tree.Lines.Select(l => (l.Depth, l.Title, l.Kind, l.Parent?.Title)));
         Assert.Equal([("Total area", "DDI 116", "ha", ValueSource.Device)], Rows(tree.Lines[0].ProcessData));
         Assert.Equal([("Rate", "DDI 1", "l/ha", ValueSource.Device)], Rows(tree.Lines[1].ProcessData));
         // No value presentation and no dictionary: the values are raw.

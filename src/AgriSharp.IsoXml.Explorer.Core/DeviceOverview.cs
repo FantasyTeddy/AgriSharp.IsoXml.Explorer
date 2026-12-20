@@ -36,8 +36,7 @@ public sealed record DeviceCard(
 /// <param name="Element">The element.</param>
 /// <param name="Depth">How deep it lies: 0 for a top-level element.</param>
 /// <param name="Title">Its name, or a stand-in if it has none.</param>
-/// <param name="Kind">Its type and number, e.g. "Section, number 3".</param>
-/// <param name="Parent">The title of its parent element, or <see langword="null"/> for a top-level element.</param>
+/// <param name="Parent">Its parent element, or <see langword="null"/> for a top-level element.</param>
 /// <param name="ProcessData">Its process data, one row each: name, DDI and the unit the device shows them in.</param>
 /// <param name="Properties">Its properties, one row each: name, DDI and value in the device's unit.</param>
 /// <param name="Type">Its type as text, e.g. "Section", or what the diagnostics say about it.</param>
@@ -49,15 +48,18 @@ public sealed record DeviceElementLine(
     IsoDeviceElement Element,
     int Depth,
     string Title,
-    string Kind,
-    string? Parent,
+    DeviceElementLink? Parent,
     IReadOnlyList<DeviceValueLine> ProcessData,
     IReadOnlyList<DeviceValueLine> Properties,
     string Type,
     bool Last,
     bool HasChildren,
     string Within,
-    string Number);
+    string Number)
+{
+    /// <summary>Its type and number, e.g. "Section, number 3".</summary>
+    public string Kind => $"{Type}, number {Number}";
+}
 
 /// <summary>A process data or property of a device element as one row of its tree.</summary>
 /// <param name="Name">Its designator, or a stand-in if it has none.</param>
@@ -110,13 +112,88 @@ public sealed record DeviceElementGroup(
 /// Whether the tree has one top-level element and it is of type device: the element that stands for the device itself,
 /// which the page can show as the device rather than as a line of its own.
 /// </param>
-/// <param name="Groups">The runs of alike elements, by the place of their first line, which the page can show as one.</param>
+/// <param name="Groups">The runs of alike elements, in the order of their lines, which <see cref="Rows"/> shows as one.</param>
 public sealed record DeviceTreeView(
     IReadOnlyList<DeviceElementLine> Lines,
     IReadOnlyList<DiagnosticEntry> BrokenLinks,
     int Unfollowed,
     bool RootIsDevice,
-    IReadOnlyDictionary<int, DeviceElementGroup> Groups);
+    IReadOnlyList<DeviceElementGroup> Groups)
+{
+    /// <summary>
+    /// The rows the tree is drawn as: each element below the one that stands for the device, if one; a run of alike
+    /// elements as one row, followed a level deeper by its elements while it is open.
+    /// </summary>
+    /// <param name="opened">
+    /// Whether the user opened (<see langword="true"/>) or closed (<see langword="false"/>) the run that starts at the
+    /// element of this path, or <see langword="null"/> if neither: a run is then open if it holds the chosen element.
+    /// </param>
+    /// <param name="chosen">The path below the device of the chosen element, or of something in it, if one.</param>
+    public IReadOnlyList<DeviceTreeRow> Rows(Func<string, bool?> opened, string? chosen)
+    {
+        ArgumentNullException.ThrowIfNull(opened);
+        var chosenWithin = DeviceOverview.ElementPath(chosen);
+        var first = RootIsDevice ? 1 : 0;
+        var groups = Groups.ToDictionary(g => g.First);
+        var rows = new List<DeviceTreeRow>();
+        // Whether a line goes on below each level of a row's ancestors.
+        var rails = new List<bool>();
+        void Add(DeviceElementLine line, DeviceElementGroup? group, int depth, bool last, bool open, bool chosenHere)
+        {
+            if (rails.Count > depth)
+            {
+                rails.RemoveRange(depth, rails.Count - depth);
+            }
+
+            rows.Add(new DeviceTreeRow(line, group, depth, last, open, chosenHere, [.. rails]));
+            rails.Add(!last);
+        }
+
+        for (var place = first; place < Lines.Count; place++)
+        {
+            var line = Lines[place];
+            var depth = line.Depth - first;
+            if (!groups.TryGetValue(place, out var group))
+            {
+                Add(line, null, depth, line.Last, false, line.Within == chosenWithin);
+                continue;
+            }
+
+            var members = Lines.Skip(place).Take(group.Count).ToList();
+            var holdsChosen = chosenWithin is not null && members.Any(l => l.Within == chosenWithin);
+            var open = opened(line.Within) ?? holdsChosen;
+            Add(line, group, depth, members[^1].Last, open, !open && holdsChosen);
+            if (open)
+            {
+                for (var member = 0; member < members.Count; member++)
+                {
+                    Add(members[member], null, depth + 1, member == members.Count - 1, false, members[member].Within == chosenWithin);
+                }
+            }
+
+            place += group.Count - 1;
+        }
+
+        return rows;
+    }
+}
+
+/// <summary>One row of a device's tree as drawn.</summary>
+/// <param name="Line">The element, or the first of the run the row stands for.</param>
+/// <param name="Group">The run of alike elements the row stands for, if one.</param>
+/// <param name="Depth">How deep the row lies: 0 at the top of the drawn tree.</param>
+/// <param name="Last">Whether it is the last row of its level below its parent: its branch ends there.</param>
+/// <param name="Open">Whether the run it stands for is open, its elements following.</param>
+/// <param name="Chosen">Whether it is the chosen element, or a closed run holding it.</param>
+/// <param name="Rails">For each level above it, whether a line goes on beside it to a later row of that level.</param>
+public sealed record DeviceTreeRow(
+    DeviceElementLine Line,
+    DeviceElementGroup? Group,
+    int Depth,
+    bool Last,
+    bool Open,
+    bool Chosen,
+    IReadOnlyList<bool> Rails);
 
 /// <summary>A device element as a box of its device's structure, with the elements below it inside.</summary>
 /// <param name="Title">Its name, or a stand-in if it has none.</param>
@@ -146,7 +223,26 @@ public sealed record DeviceElementView(
     DeviceElementLink? Parent,
     IReadOnlyList<DeviceElementLink> Children,
     IReadOnlyList<IsoElement> Objects,
-    bool StandsForDevice);
+    bool StandsForDevice)
+{
+    /// <summary>
+    /// Whether a diagnostic is about the element: about it or something inside it, or about a process data or property it
+    /// refers to.
+    /// </summary>
+    public bool Holds(Diagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        for (var at = diagnostic.Element; at is not null; at = at.Parent)
+        {
+            if (ReferenceEquals(at, Line.Element))
+            {
+                return true;
+            }
+        }
+
+        return diagnostic.Element is { } about && Objects.Contains(about, ReferenceEqualityComparer.Instance);
+    }
+}
 
 /// <summary>Another element of the same device, to go to.</summary>
 /// <param name="Title">Its name, as in the tree.</param>
@@ -282,9 +378,9 @@ public static class DeviceOverview
 
     // The runs of alike elements. Elements without children that follow each other at the same depth are siblings: the
     // tree goes depth first, so that an element's next line is its first child, its next sibling or further up.
-    private static Dictionary<int, DeviceElementGroup> Groups(List<DeviceElementLine> lines)
+    private static List<DeviceElementGroup> Groups(List<DeviceElementLine> lines)
     {
-        var groups = new Dictionary<int, DeviceElementGroup>();
+        var groups = new List<DeviceElementGroup>();
         var start = 0;
         while (start < lines.Count)
         {
@@ -297,12 +393,12 @@ public static class DeviceOverview
             if (end - start >= FewestGrouped)
             {
                 var run = lines.GetRange(start, end - start);
-                groups[start] = new DeviceElementGroup(
+                groups.Add(new DeviceElementGroup(
                     start,
                     run.Count,
                     run[0].Title == run[^1].Title ? run[0].Title : $"{run[0].Title} – {run[^1].Title}",
                     Common(run, l => l.ProcessData),
-                    Common(run, l => l.Properties));
+                    Common(run, l => l.Properties)));
             }
 
             start = end;
@@ -350,9 +446,7 @@ public static class DeviceOverview
         IsoDevice device, string? within, IReadOnlyList<DiagnosticEntry>? diagnostics = null, IDdiDictionary? names = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        if (ElementPath(within) is not { } path
-            || !int.TryParse(path.AsSpan(4, path.Length - 5), NumberStyles.None, CultureInfo.InvariantCulture, out var place)
-            || place >= device.Elements.Count)
+        if (PlaceOf(within) is not { } place || place >= device.Elements.Count)
         {
             return null;
         }
@@ -365,7 +459,6 @@ public static class DeviceOverview
 
         var places = Places(device);
         var marks = new Context(ValueMarks.From((diagnostics ?? []).Select(d => d.Diagnostic)), names, device);
-        DeviceElementLink Link(DeviceElementNode other) => new(ElementTitle(other.Element), TypeText(other.Element, marks), WithinOf(other.Element, places));
 
         var depth = 0;
         for (var up = node.Parent; up is not null && depth <= tree.Elements.Count; up = up.Parent)
@@ -377,23 +470,27 @@ public static class DeviceOverview
         var last = node.Parent is { } parent ? ReferenceEquals(parent.Children[^1], node) : ReferenceEquals(tree.Roots[^1], node);
         return new DeviceElementView(
             Line(node, depth, last, marks, places),
-            node.Parent is { } above && !ReferenceEquals(above, standsForDevice) ? Link(above) : null,
-            [.. node.Children.Select(Link)],
+            node.Parent is { } above && !ReferenceEquals(above, standsForDevice) ? LinkOf(above, marks, places) : null,
+            [.. node.Children.Select(child => LinkOf(child, marks, places))],
             [.. node.ProcessData.Select(d => (IsoElement)d.ProcessData), .. node.Properties.Select(p => p.Property)],
             ReferenceEquals(node, standsForDevice));
     }
 
     /// <summary>
-    /// The element of a device a path below it starts at, e.g. <c>DET[2]</c> for <c>DET[2]/DOR[0]</c>, or
-    /// <see langword="null"/> if it starts elsewhere.
+    /// The element of a device a path below it starts at, e.g. <c>DET[2]</c> for <c>DET[2]/DOR[0]</c> or <c>DET[02]</c>,
+    /// or <see langword="null"/> if it starts elsewhere.
     /// </summary>
     /// <param name="within">The path below the device, counted from 0, as <see cref="ElementTarget.Within"/> gives it.</param>
-    public static string? ElementPath(string? within)
+    public static string? ElementPath(string? within) =>
+        PlaceOf(within) is { } place ? string.Create(CultureInfo.InvariantCulture, $"DET[{place}]") : null;
+
+    // The place in the device's list of the element a path starts at, e.g. 2 for DET[2]/DOR[0].
+    private static int? PlaceOf(string? within)
     {
         var first = within?.Split('/')[0];
         return first is { Length: > 5 } && first.StartsWith("DET[", StringComparison.Ordinal) && first[^1] == ']'
-            && int.TryParse(first.AsSpan(4, first.Length - 5), NumberStyles.None, CultureInfo.InvariantCulture, out _)
-                ? first
+            && int.TryParse(first.AsSpan(4, first.Length - 5), NumberStyles.None, CultureInfo.InvariantCulture, out var place)
+                ? place
                 : null;
     }
 
@@ -475,8 +572,7 @@ public static class DeviceOverview
             element,
             depth,
             ElementTitle(element),
-            $"{type}, number {number}",
-            node.Parent is { } parent ? ElementTitle(parent.Element) : null,
+            node.Parent is { } parent ? LinkOf(parent, marks, places) : null,
             [.. node.ProcessData.Select(d => ProcessData(d, marks))],
             [.. node.Properties.Select(p => Property(p, marks))],
             type,
@@ -485,6 +581,9 @@ public static class DeviceOverview
             WithinOf(element, places),
             number);
     }
+
+    private static DeviceElementLink LinkOf(DeviceElementNode node, Context marks, Dictionary<IsoDeviceElement, int> places) =>
+        new(ElementTitle(node.Element), TypeText(node.Element, marks), WithinOf(node.Element, places));
 
     private static string ElementTitle(IsoDeviceElement element) =>
         Stated(element.Designator) ?? element.Id?.ToString() ?? ModelTree.Unnamed("Device element");

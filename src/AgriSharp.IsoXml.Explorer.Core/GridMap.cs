@@ -58,17 +58,21 @@ public sealed record GridRead(GridMap? Map, string? Failure);
 public sealed record GridKey(string Key, string Label);
 
 /// <summary>What the colours of a grid show, and its legend.</summary>
-/// <param name="Caption">What the colours show, e.g. "DDI 1, from the least to the most".</param>
+/// <param name="Before">What the caption says before the DDI, or all of it without one, e.g. "zones by ".</param>
+/// <param name="Ddi">
+/// The DDI the colours show, if one, named in the caption by <see cref="DdiLabel.Text"/>, so that the page can offer what
+/// is known about it there.
+/// </param>
+/// <param name="After">What the caption says after the DDI, e.g. ", from the least to the most".</param>
 /// <param name="Keys">The legend, in order: each zone or value the cells have, or the five ranges of values.</param>
 /// <param name="NoUnit">
 /// Which of the values are shown without a unit, as neither the file nor the data dictionary the user loaded states one.
 /// </param>
-/// <param name="Ddi">
-/// The DDI the colours show, if one: the caption names it by <see cref="DdiLabel.Text"/> at <paramref name="DdiAt"/>, so
-/// that the page can offer what is known about it there.
-/// </param>
-/// <param name="DdiAt">Where in <paramref name="Caption"/> the DDI's name starts.</param>
-public sealed record GridLegend(string Caption, IReadOnlyList<GridKey> Keys, UnitGap NoUnit = UnitGap.None, DdiLabel? Ddi = null, int DdiAt = 0);
+public sealed record GridLegend(string Before, DdiLabel? Ddi, string After, IReadOnlyList<GridKey> Keys, UnitGap NoUnit = UnitGap.None)
+{
+    /// <summary>What the colours show, e.g. "DDI 1, from the least to the most".</summary>
+    public string Caption => $"{Before}{Ddi?.Text}{After}";
+}
 
 /// <summary>Which values of a grid have no unit known.</summary>
 public enum UnitGap
@@ -254,6 +258,8 @@ public sealed class GridMap
         var keys = new List<string>();
         var labels = new List<Func<IDdiDictionary?, bool, string>>();
         var colourOf = new Dictionary<byte, byte>();
+        // The caption: what it says before the DDI, if one, and after.
+        string before;
         Func<IDdiDictionary?, bool, string> caption;
         Func<IDdiDictionary?, bool> allByDictionary = _ => false;
         Func<IDdiDictionary?, UnitGap> noUnit = _ => UnitGap.None;
@@ -271,7 +277,8 @@ public sealed class GridMap
                 ordered.All(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary);
             allByDictionary = AllByDictionary;
             noUnit = names => GapOf(ordered.Select(z => NoUnitKnown(z.ProcessDataVariables[0], names)));
-            caption = (names, all) => $"{ZonesBy}{ValueText.Ddi(variable.Ddi, names)}, from the least to the most"
+            before = "zones by ";
+            caption = (names, all) => ", from the least to the most"
                 + (all ? ValueScale.Of(variable, names).Note
                     : ordered.Any(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary)
                         ? "; values marked (data dictionary) are scaled by it" : "");
@@ -287,7 +294,8 @@ public sealed class GridMap
         }
         else
         {
-            caption = (_, _) => "zones, each in a colour of its own";
+            before = "zones, each in a colour of its own";
+            caption = (_, _) => "";
             var ordered = found.OrderBy(z => z.Code).ToList();
             for (var i = 0; i < ordered.Count; i++)
             {
@@ -331,7 +339,7 @@ public sealed class GridMap
             }
         }
 
-        return new GridMap(cells, bounds, LegendOf(caption, keys, labels, allByDictionary, noUnit, variable?.Ddi, ZonesBy.Length), colours, problems)
+        return new GridMap(cells, bounds, LegendOf(before, variable?.Ddi, caption, keys, labels, allByDictionary, noUnit), colours, problems)
         {
             ZoneKeys = found.ToDictionary(z => z.Code, z => keys[colourOf[z.Code]]),
         };
@@ -339,26 +347,23 @@ public sealed class GridMap
 
     // The legend for a dictionary; whether the dictionary scales every value is found once, for the caption and labels.
     private static Func<IDdiDictionary?, GridLegend> LegendOf(
-        Func<IDdiDictionary?, bool, string> caption,
+        string before,
+        IsoDdi? ddi,
+        Func<IDdiDictionary?, bool, string> after,
         List<string> keys,
         List<Func<IDdiDictionary?, bool, string>> labels,
         Func<IDdiDictionary?, bool> allByDictionary,
-        Func<IDdiDictionary?, UnitGap> noUnit,
-        IsoDdi? ddi,
-        int ddiAt) =>
+        Func<IDdiDictionary?, UnitGap> noUnit) =>
         names =>
         {
             var all = allByDictionary(names);
             return new GridLegend(
-                caption(names, all),
-                [.. keys.Select((key, i) => new GridKey(key, labels[i](names, all)))],
-                noUnit(names),
+                before,
                 ddi is { } shown ? ValueText.Label(shown, names) : null,
-                ddiAt);
+                after(names, all),
+                [.. keys.Select((key, i) => new GridKey(key, labels[i](names, all)))],
+                noUnit(names));
         };
-
-    // How the caption of zones that differ by one DDI starts; the DDI's name follows.
-    private const string ZonesBy = "zones by ";
 
     private static GridMap ByValue(ValueGridCells cells, MapBounds bounds, List<string> problems)
     {
@@ -402,12 +407,12 @@ public sealed class GridMap
         var more = cells.Variables.Count > 1
             ? string.Create(CultureInfo.InvariantCulture, $"; the first of the {cells.Variables.Count} values of each cell (click a cell for all)")
             : "";
-        string Caption(IDdiDictionary? names, bool all) =>
-            $"{ValueText.Ddi(variable.Ddi, names)}, from the least to the most{(hasZero ? ", 0 apart" : "")}{ValueScale.Of(variable, names).Note}{more}";
+        string After(IDdiDictionary? names, bool all) =>
+            $", from the least to the most{(hasZero ? ", 0 apart" : "")}{ValueScale.Of(variable, names).Note}{more}";
 
         // One variable: the caption notes where its unit comes from, the labels need no mark.
         return new GridMap(
-            cells, bounds, LegendOf(Caption, keys, labels, _ => true, names => GapOf([NoUnitKnown(variable, names)]), variable.Ddi, 0), colours, problems);
+            cells, bounds, LegendOf("", variable.Ddi, After, keys, labels, _ => true, names => GapOf([NoUnitKnown(variable, names)])), colours, problems);
     }
 
     private const string Zero = "zero";

@@ -107,10 +107,9 @@
     private readonly HashSet<IsoDevice> _closed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoDevice, DeviceTreeView> _trees = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoDevice, int> _lineLimits = new(ReferenceEqualityComparer.Instance);
-    // The runs of alike elements the user opened, or closed while a choice inside opens them otherwise: by their device,
-    // the paths of their first elements, which stay when an edit or validation rebuilds the tree.
-    private readonly Dictionary<IsoDevice, HashSet<string>> _openGroups = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<IsoDevice, HashSet<string>> _closedGroups = new(ReferenceEqualityComparer.Instance);
+    // The runs of alike elements the user opened (true) or closed: by their device, the paths of their first elements,
+    // which stay when an edit or validation rebuilds the tree.
+    private readonly Dictionary<IsoDevice, Dictionary<string, bool>> _runs = new(ReferenceEqualityComparer.Instance);
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -160,8 +159,7 @@
             _open.Clear();
             _closed.Clear();
             _lineLimits.Clear();
-            _openGroups.Clear();
-            _closedGroups.Clear();
+            _runs.Clear();
         }
 
         // The diagnostics say which values are missing or cannot be read; validation replaces them.
@@ -234,7 +232,7 @@
         var tree = TreeOf(card.Device);
         var limit = _lineLimits.GetValueOrDefault(card.Device, MoreButton.PageSize);
         // Each element is chosen by its path below the device, e.g. DET[1]; a path inside one, e.g. to a problem, marks it.
-        var chosenWithin = ReferenceEquals(card.Device, Selected) ? DeviceOverview.ElementPath(SelectedWithin) : null;
+        var chosen = ReferenceEquals(card.Device, Selected) ? SelectedWithin : null;
 
         if (tree.BrokenLinks.Count > 0)
         {
@@ -256,7 +254,6 @@
         }
 
         // The element that stands for the device itself is no line of its own: its values are the device's.
-        var first = tree.RootIsDevice ? 1 : 0;
         if (tree.RootIsDevice)
         {
             var root = tree.Lines[0];
@@ -267,125 +264,78 @@
         }
 
         // A run of alike elements, e.g. a boom's sections, is one row until it is opened, then holds them a level
-        // deeper; a choice inside opens it. Each row: its line, its run if it stands for one, whether that is open, and
-        // for an element of an open run whether it is the run's last.
-        var items = new List<(int Place, DeviceElementGroup? Group, bool Open, bool? LastInRun)>();
-        for (var place = first; place < tree.Lines.Count; place++)
+        // deeper; a choice inside opens it.
+        var device = card.Device;
+        var runs = _runs.GetValueOrDefault(device);
+        var rows = tree.Rows(path => runs?.TryGetValue(path, out var open) == true ? open : null, chosen);
+        @if (rows.Count > 0)
         {
-            if (tree.Groups.TryGetValue(place, out var group))
-            {
-                var key = tree.Lines[place].Within;
-                var chosenInside = chosenWithin is not null && tree.Lines.Skip(place).Take(group.Count).Any(l => l.Within == chosenWithin);
-                var open = Has(_openGroups, card.Device, key) || (chosenInside && !Has(_closedGroups, card.Device, key));
-                items.Add((place, group, open, null));
-                if (open)
-                {
-                    for (var member = 0; member < group.Count; member++)
-                    {
-                        items.Add((place + member, null, false, member == group.Count - 1));
-                    }
-                }
-
-                place += group.Count - 1;
-            }
-            else
-            {
-                items.Add((place, null, false, null));
-            }
-        }
-
-        var total = items.Count;
-        @if (total > 0)
-        {
-            // Whether a line goes on below each level of the element's ancestors: drawn as rails beside it.
-            var rails = new List<bool>();
             <ul class="device-tree" role="list" aria-label="@($"Elements of {card.Title}")">
-                @foreach (var (place, group, open, lastInRun) in items.Take(limit))
+                @foreach (var row in rows.Take(limit))
                 {
-                    var line = tree.Lines[place];
-                    var depth = line.Depth - first + (lastInRun is null ? 0 : 1);
-                    if (rails.Count > depth)
-                    {
-                        rails.RemoveRange(depth, rails.Count - depth);
-                    }
-
-                    var last = lastInRun ?? (group is null ? line.Last : tree.Lines[place + group.Count - 1].Last);
+                    var line = row.Line;
                     var within = line.Within;
-                    var id = place;
-                    <li class="device-element" @key="(place, group is not null)">
+                    var inParent = line.Parent is { } parent ? $", in {parent.Title}" : "";
+                    // For the IDs of the DDI popovers, e.g. DET3.
+                    var key = within.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
+                    <li class="device-element" @key="(within, row.Group is not null)">
                         @* Deeper elements keep the rails of this many levels, so that a long chain stays readable on a narrow screen. *@
-                        @foreach (var on in rails.Skip(Math.Max(0, rails.Count - MaximumIndent)))
+                        @foreach (var on in row.Rails.Skip(Math.Max(0, row.Rails.Count - MaximumIndent)))
                         {
                             <span class="device-rail @(on ? "device-rail-on" : null)" aria-hidden="true"></span>
                         }
-                        <span class="device-branch @(last ? "device-branch-last" : null)" aria-hidden="true"></span>
-                        @if (group is not null)
+                        <span class="device-branch @(row.Last ? "device-branch-last" : null)" aria-hidden="true"></span>
+                        @if (row.Group is { } group)
                         {
-                            var device = card.Device;
-                            // A closed run holding the chosen element is marked in its place.
-                            var holdsChosen = !open && chosenWithin is not null
-                                && tree.Lines.Skip(place).Take(group.Count).Any(l => l.Within == chosenWithin);
+                            var open = row.Open;
                             <div class="device-element-body @(open ? "device-has-children" : null)">
-                                <p class="device-element-title device-group-title" aria-current="@(holdsChosen ? "true" : null)">
+                                <p class="device-element-title device-group-title" aria-current="@(row.Chosen ? "true" : null)">
                                     <button type="button" class="device-group-toggle" aria-expanded="@(open ? "true" : "false")"
-                                            @onclick="() => ToggleGroup(device, within, open)">
+                                            @onclick="() => ToggleRun(device, within, !open)">
                                         <Icon Name="collapsed" Class="device-chevron" />
                                         @group.Title
-                                        <span class="visually-hidden">@($", {group.Count} alike elements of type {line.Type}{(line.Parent is { } runParent ? $", in {runParent}" : "")}")</span>
+                                        <span class="visually-hidden">@($", {group.Count} alike elements of type {line.Type}{inParent}")</span>
                                     </button>
                                     <span class="device-type" aria-hidden="true">@line.Type</span>
                                     <span class="device-count" aria-hidden="true">@Plural(group.Count, "element", "elements")</span>
                                 </p>
                                 @if (!open)
                                 {
-                                    <DeviceValues Caption="Process data, each" Values="group.ProcessData" Device="card.Device" IdPrefix="@($"device-{index}-g{id}-d")" Names="Names" OnLoadNames="OnLoadNames" />
-                                    <DeviceValues Caption="Properties, each" Values="group.Properties" Device="card.Device" IdPrefix="@($"device-{index}-g{id}-p")" Names="Names" OnLoadNames="OnLoadNames" />
+                                    <DeviceValues Caption="Process data, each" Values="group.ProcessData" Device="device" IdPrefix="@($"device-{index}-{key}-gd")" Names="Names" OnLoadNames="OnLoadNames" />
+                                    <DeviceValues Caption="Properties, each" Values="group.Properties" Device="device" IdPrefix="@($"device-{index}-{key}-gp")" Names="Names" OnLoadNames="OnLoadNames" />
                                 }
                             </div>
                         }
                         else
                         {
                             <div class="device-element-body @(line.HasChildren ? "device-has-children" : null)">
-                                <p class="device-element-title" aria-current="@(within == chosenWithin ? "true" : null)">
-                                    <button type="button" class="device-element-name" @onclick="() => OnShow.InvokeAsync(new ElementTarget(card.Device, within))">@line.Title</button>
+                                <p class="device-element-title" aria-current="@(row.Chosen ? "true" : null)">
+                                    <button type="button" class="device-element-name" @onclick="() => OnShow.InvokeAsync(new ElementTarget(device, within))">@line.Title</button>
                                     <span class="device-type" title="@line.Kind" aria-hidden="true">@line.Type</span>
-                                    <span class="visually-hidden">@($", {line.Kind}{(line.Parent is { } parent ? $", in {parent}" : "")}")</span>
+                                    <span class="visually-hidden">@($", {line.Kind}{inParent}")</span>
                                 </p>
-                                <DeviceValues Caption="Process data" Values="line.ProcessData" Device="card.Device" IdPrefix="@($"device-{index}-{id}-d")" Names="Names" OnLoadNames="OnLoadNames" />
-                                <DeviceValues Caption="Properties" Values="line.Properties" Device="card.Device" IdPrefix="@($"device-{index}-{id}-p")" Names="Names" OnLoadNames="OnLoadNames" />
+                                <DeviceValues Caption="Process data" Values="line.ProcessData" Device="device" IdPrefix="@($"device-{index}-{key}-d")" Names="Names" OnLoadNames="OnLoadNames" />
+                                <DeviceValues Caption="Properties" Values="line.Properties" Device="device" IdPrefix="@($"device-{index}-{key}-p")" Names="Names" OnLoadNames="OnLoadNames" />
                             </div>
                         }
                     </li>
-                    rails.Add(!last);
                 }
             </ul>
-            <MoreButton Shown="Math.Min(limit, total)" Total="total" What="rows"
-                        OnMore="() => _lineLimits[card.Device] = limit + MoreButton.PageSize" />
+            <MoreButton Shown="Math.Min(limit, rows.Count)" Total="rows.Count" What="rows"
+                        OnMore="() => _lineLimits[device] = limit + MoreButton.PageSize" />
         }
     };
 
     // Opens or closes a run of alike elements, also one that a choice inside opened.
-    private void ToggleGroup(IsoDevice device, string within, bool open)
+    private void ToggleRun(IsoDevice device, string within, bool open)
     {
-        var key = within;
-        Set(open ? _openGroups : _closedGroups, false);
-        Set(open ? _closedGroups : _openGroups, true);
-
-        void Set(Dictionary<IsoDevice, HashSet<string>> groups, bool on)
+        if (!_runs.TryGetValue(device, out var runs))
         {
-            if (on)
-            {
-                (groups.TryGetValue(device, out var keys) ? keys : groups[device] = []).Add(key);
-            }
-            else if (groups.TryGetValue(device, out var keys))
-            {
-                keys.Remove(key);
-            }
+            _runs[device] = runs = [];
         }
-    }
 
-    private static bool Has(Dictionary<IsoDevice, HashSet<string>> groups, IsoDevice device, string key) =>
-        groups.TryGetValue(device, out var keys) && keys.Contains(key);
+        runs[within] = open;
+    }
 
     private const int MaximumIndent = 6;
 

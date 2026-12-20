@@ -312,7 +312,7 @@
                 <ol class="diagnostic-list details-problems" role="list" aria-labelledby="details-problems-heading">
                     @foreach (var entry in _problems.Take(_problemLimit))
                     {
-                        <DiagnosticItem Entry="entry" Here="Target!.Element" HereWithin="@_deviceElement?.Line.Within" OnShow="ShowWithinAsync" />
+                        <DiagnosticItem Entry="entry" Here="Target!.Element" HereElement="_deviceElement" OnShow="ShowWithinAsync" />
                     }
                 </ol>
                 <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />

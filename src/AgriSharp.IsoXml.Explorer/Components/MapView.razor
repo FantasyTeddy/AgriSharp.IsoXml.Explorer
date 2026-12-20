@@ -383,24 +383,16 @@
     // The caption, with the DDI it names, if one, as a button that opens what is known about it.
     private RenderFragment Caption(GridLegend legend) => __builder =>
     {
-        var at = legend.DdiAt;
-        if (legend.Ddi is not { } ddi || string.CompareOrdinal(legend.Caption, at, ddi.Text, 0, ddi.Text.Length) != 0)
+        @legend.Before
+        @if (legend.Ddi is { Name: null } chip)
         {
-            @legend.Caption
-            return;
+            <DdiInfo Id="grid-ddi" Label="chip" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
         }
-
-        var label = ddi;
-        @legend.Caption[..at]
-        @if (label.Name is null)
+        else if (legend.Ddi is { } named)
         {
-            <DdiInfo Id="grid-ddi" Label="label" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
+            <DdiInfo Id="grid-ddi" Label="named" Loaded="true" OnLoadNames="OnLoadNames">@named.Name</DdiInfo>
         }
-        else
-        {
-            <DdiInfo Id="grid-ddi" Label="label" Loaded="true" OnLoadNames="OnLoadNames">@label.Name</DdiInfo>
-        }
-        @legend.Caption[(at + label.Text.Length)..]
+        @legend.After
     };
 
     /// <summary>Opens the way to load DDI names, for units the file does not state.</summary>

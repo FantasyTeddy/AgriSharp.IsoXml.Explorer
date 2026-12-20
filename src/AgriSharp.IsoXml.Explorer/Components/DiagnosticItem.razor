@@ -47,11 +47,11 @@
     public IsoElement? Here { get; set; }
 
     /// <summary>
-    /// The element of the device <see cref="Here"/> whose details list the diagnostic, e.g. <c>DET[2]</c>, if they show
-    /// one: no button leads to it, or to the process data and properties it refers to, again.
+    /// The element of the device <see cref="Here"/> whose details list the diagnostic, if they show one: no button leads
+    /// to it again when the diagnostic is about it.
     /// </summary>
     [Parameter]
-    public string? HereWithin { get; set; }
+    public DeviceElementView? HereElement { get; set; }
 
     /// <summary>Called with the element the diagnostic is about, when the user asks to see it.</summary>
     [Parameter]
@@ -73,8 +73,5 @@
 
     // Whether the diagnostic leads to the details it is listed in.
     private bool IsHere(ElementTarget target) =>
-        ReferenceEquals(target.Element, Here)
-        && (HereWithin is null
-            ? target.Within is null
-            : DeviceOverview.ElementPath(target.Within) is not { } path || path == HereWithin);
+        ReferenceEquals(target.Element, Here) && (HereElement is null ? target.Within is null : HereElement.Holds(Entry.Diagnostic));
 }

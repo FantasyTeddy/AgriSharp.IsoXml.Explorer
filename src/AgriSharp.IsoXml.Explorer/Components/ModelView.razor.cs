@@ -279,14 +279,13 @@ public sealed partial class ModelView : IAsyncDisposable
             ? DeviceOverview.Element(owner, target.Within, Set.Diagnostics, Names)
             : null;
         _deviceElement = part is { StandsForDevice: false } ? part : null;
-        _notesWithin = target.Within is not null && target.Within != part?.Line.Within;
+        _notesWithin = target.Within is not null && (part is null || target.Within.Contains('/', StringComparison.Ordinal));
         var shown = Shown(target);
         _names = _deviceElement is null ? NameEdits.Of(target.Element) : [];
         _details = Details(shown);
         _detailsNamedBy = Names;
         _problems = [.. ByElement().GetValueOrDefault(target.Element, [])
-            .Where(e => _deviceElement is null || Holds(shown, e.Diagnostic.Element)
-                || _deviceElement.Objects.Contains(e.Diagnostic.Element, ReferenceEqualityComparer.Instance))
+            .Where(e => _deviceElement?.Holds(e.Diagnostic) != false)
             .OrderByDescending(e => e.Diagnostic.Severity)];
         if (_deviceElement is not null)
         {
@@ -350,20 +349,6 @@ public sealed partial class ModelView : IAsyncDisposable
 
     // The element the details show: the chosen one, or the device element chosen within it.
     private IsoElement Shown(ElementTarget target) => _deviceElement?.Line.Element ?? target.Element;
-
-    // Whether a problem is about the element or something inside it.
-    private static bool Holds(IsoElement element, IsoElement? about)
-    {
-        for (var at = about; at is not null; at = at.Parent)
-        {
-            if (ReferenceEquals(at, element))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // Another element of the chosen device, or the device itself.
     private async Task ShowPartAsync(IsoDevice device, string? within)
