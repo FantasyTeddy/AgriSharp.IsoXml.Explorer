@@ -89,6 +89,78 @@ public class DeviceOverviewTests
     }
 
     [Fact]
+    public async Task Groups_alike_elements_next_to_each_other()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var device = WithSections(set.TaskData.Devices[0], 6);
+
+        var tree = DeviceOverview.Tree(device);
+
+        // The boom's six sections are alike; the tank and the drawbar differ in type, and the boom has children.
+        var group = Assert.Single(tree.Groups.Values);
+        Assert.Equal((2, 6, "Section 1 – Section 6"), (group.First, group.Count, group.Title));
+        Assert.Equal([("Section state", "DDI 161", (string?)null, ValueSource.Raw)], Rows(group.ProcessData));
+        // The width differs from section to section; the state's raw values do not.
+        var width = Assert.Single(group.Properties);
+        Assert.Equal(("Made-up width", true, (string?)null), (width.Name, width.Varies, width.Shown));
+        Assert.False(group.ProcessData[0].Varies);
+
+        // Fewer than three alike elements are no group.
+        Assert.Empty(DeviceOverview.Tree((await ExampleSet.CreateAsync(Token)).TaskData.Devices[0]).Groups);
+
+        // Elements of the same name show it once.
+        var same = WithSections((await ExampleSet.CreateAsync(Token)).TaskData.Devices[0], 4);
+        foreach (var section in same.Elements.Where(e => e.Type == IsoDeviceElementType.Section))
+        {
+            section.Designator = "Section";
+        }
+
+        Assert.Equal("Section", Assert.Single(DeviceOverview.Tree(same).Groups.Values).Title);
+
+        // A property of another name keeps an element apart: three alike remain.
+        same.Properties[^1].Designator = "Made-up length";
+        Assert.Equal(3, Assert.Single(DeviceOverview.Tree(same).Groups.Values).Count);
+    }
+
+    // The example's sprayer with this many sections on its boom, each with a made-up width property of its own value.
+    private static IsoDevice WithSections(IsoDevice device, int count)
+    {
+        foreach (var element in device.Elements.Where(e => e.Type == IsoDeviceElementType.Section))
+        {
+            element.ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = (ushort)(40 + element.Number) });
+        }
+
+        for (var number = 4; number <= count + 1; number++)
+        {
+            var section = new IsoDeviceElement
+            {
+                Id = new IsoId("DET", 10 + number),
+                ObjectId = (ushort)(10 + number),
+                Type = IsoDeviceElementType.Section,
+                Designator = $"Section {number - 1}",
+                Number = (ushort)(10 + number),
+                ParentObjectId = 2,
+            };
+            section.ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = 12 });
+            section.ObjectReferences.Add(new IsoDeviceObjectReference { ObjectId = (ushort)(40 + section.Number) });
+            device.Elements.Add(section);
+        }
+
+        foreach (var section in device.Elements.Where(e => e.Type == IsoDeviceElementType.Section))
+        {
+            device.Properties.Add(new IsoDeviceProperty
+            {
+                ObjectId = (ushort)(40 + section.Number),
+                Ddi = IsoDdi.Parse("E001"),
+                Value = 500 + section.Number,
+                Designator = "Made-up width",
+            });
+        }
+
+        return device;
+    }
+
+    [Fact]
     public async Task Finds_a_chosen_element_with_its_parent_and_children()
     {
         var set = await ExampleSet.CreateAsync(Token);

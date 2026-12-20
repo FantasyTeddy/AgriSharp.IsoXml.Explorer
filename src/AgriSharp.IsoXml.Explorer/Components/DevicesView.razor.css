@@ -250,3 +250,32 @@
 .device-broken {
     margin-top: var(--space-3);
 }
+
+/* A run of alike elements: one row, opened by its name. */
+.device-group-toggle {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.device-group-toggle:hover {
+    color: var(--accent);
+}
+
+.device-group-toggle ::deep .device-chevron {
+    flex: none;
+    align-self: center;
+    transition: transform 120ms ease;
+}
+
+.device-group-toggle[aria-expanded="true"] ::deep .device-chevron {
+    transform: rotate(90deg);
+}

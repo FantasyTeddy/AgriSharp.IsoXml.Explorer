@@ -72,7 +72,32 @@ public sealed record DeviceElementLine(
 /// neither, so that values are raw.
 /// </param>
 /// <param name="Problem">What stands in the way, e.g. "its value presentation cannot be found" or "value missing".</param>
-public sealed record DeviceValueLine(string Name, DdiLabel? Ddi, string? DdiProblem, string? Shown, ValueSource Source, string? Problem);
+/// <param name="Varies">
+/// Whether it stands for the values of several elements (see <see cref="DeviceElementGroup"/>) that are not all the same,
+/// so that <paramref name="Shown"/> is <see langword="null"/>; their names and problems are the same.
+/// </param>
+public sealed record DeviceValueLine(string Name, DdiLabel? Ddi, string? DdiProblem, string? Shown, ValueSource Source, string? Problem, bool Varies = false);
+
+/// <summary>
+/// A run of elements next to each other in the tree that are alike: of the same type, with the same parent, without
+/// children, and with process data and properties of the same names and DDIs, which can be read, and the same problems,
+/// e.g. the 48 sections of a boom.
+/// </summary>
+/// <param name="First">The place in <see cref="DeviceTreeView.Lines"/> of the first element.</param>
+/// <param name="Count">How many elements the run holds, at least <see cref="DeviceOverview.FewestGrouped"/>.</param>
+/// <param name="Title">
+/// The first and the last element's titles, e.g. "Section 1 – Section 48", or the title once if they are the same.
+/// </param>
+/// <param name="ProcessData">
+/// The process data they have in common, one row each, marked as varying where they differ, e.g. in their units.
+/// </param>
+/// <param name="Properties">Their properties, one row each, marked as varying where their values differ.</param>
+public sealed record DeviceElementGroup(
+    int First,
+    int Count,
+    string Title,
+    IReadOnlyList<DeviceValueLine> ProcessData,
+    IReadOnlyList<DeviceValueLine> Properties);
 
 /// <summary>The element tree of a device as lines to read, with the links the tree could not follow.</summary>
 /// <param name="Lines">The elements depth first: each followed by its children, in the device's order.</param>
@@ -85,7 +110,13 @@ public sealed record DeviceValueLine(string Name, DdiLabel? Ddi, string? DdiProb
 /// Whether the tree has one top-level element and it is of type device: the element that stands for the device itself,
 /// which the page can show as the device rather than as a line of its own.
 /// </param>
-public sealed record DeviceTreeView(IReadOnlyList<DeviceElementLine> Lines, IReadOnlyList<DiagnosticEntry> BrokenLinks, int Unfollowed, bool RootIsDevice = false);
+/// <param name="Groups">The runs of alike elements, by the place of their first line, which the page can show as one.</param>
+public sealed record DeviceTreeView(
+    IReadOnlyList<DeviceElementLine> Lines,
+    IReadOnlyList<DiagnosticEntry> BrokenLinks,
+    int Unfollowed,
+    bool RootIsDevice,
+    IReadOnlyDictionary<int, DeviceElementGroup> Groups);
 
 /// <summary>A device element as a box of its device's structure, with the elements below it inside.</summary>
 /// <param name="Title">Its name, or a stand-in if it has none.</param>
@@ -242,7 +273,69 @@ public static class DeviceOverview
             lines,
             [.. diagnostics.Where(d => broken.Contains((d.Diagnostic.Descriptor, d.Diagnostic.Element)))],
             tree.Diagnostics.Count,
-            StandsForDevice(tree, marks) is not null);
+            StandsForDevice(tree, marks) is not null,
+            Groups(lines));
+    }
+
+    /// <summary>The fewest alike elements next to each other that form a <see cref="DeviceElementGroup"/>.</summary>
+    public const int FewestGrouped = 3;
+
+    // The runs of alike elements. Elements without children that follow each other at the same depth are siblings: the
+    // tree goes depth first, so that an element's next line is its first child, its next sibling or further up.
+    private static Dictionary<int, DeviceElementGroup> Groups(List<DeviceElementLine> lines)
+    {
+        var groups = new Dictionary<int, DeviceElementGroup>();
+        var start = 0;
+        while (start < lines.Count)
+        {
+            var end = start + 1;
+            while (end < lines.Count && Alike(lines[start], lines[end]))
+            {
+                end++;
+            }
+
+            if (end - start >= FewestGrouped)
+            {
+                var run = lines.GetRange(start, end - start);
+                groups[start] = new DeviceElementGroup(
+                    start,
+                    run.Count,
+                    run[0].Title == run[^1].Title ? run[0].Title : $"{run[0].Title} – {run[^1].Title}",
+                    Common(run, l => l.ProcessData),
+                    Common(run, l => l.Properties));
+            }
+
+            start = end;
+        }
+
+        return groups;
+    }
+
+    private static bool Alike(DeviceElementLine first, DeviceElementLine other) =>
+        !first.HasChildren && !other.HasChildren && first.Depth == other.Depth && first.Type == other.Type
+        && SameDdis(first.ProcessData, other.ProcessData) && SameDdis(first.Properties, other.Properties);
+
+    // A DDI that cannot be read keeps the elements apart: what they record is not known to be the same.
+    private static bool SameDdis(IReadOnlyList<DeviceValueLine> first, IReadOnlyList<DeviceValueLine> other) =>
+        first.Count == other.Count
+        && first.Zip(other).All(pair => pair.First.Ddi is { } ddi && pair.Second.Ddi?.Ddi == ddi.Ddi
+            && pair.First.Name == pair.Second.Name && pair.First.Problem == pair.Second.Problem);
+
+    // The first element's rows, each marked as varying where another element's value or unit reads otherwise.
+    private static List<DeviceValueLine> Common(List<DeviceElementLine> run, Func<DeviceElementLine, IReadOnlyList<DeviceValueLine>> rows)
+    {
+        var common = new List<DeviceValueLine>(rows(run[0]));
+        for (var i = 0; i < common.Count; i++)
+        {
+            var row = common[i];
+            if (run.Skip(1).Any(line => rows(line)[i] is var other
+                && (other.Shown != row.Shown || other.Source != row.Source)))
+            {
+                common[i] = row with { Shown = null, Varies = true };
+            }
+        }
+
+        return common;
     }
 
     /// <summary>

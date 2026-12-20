@@ -74,7 +74,11 @@
     // values without a unit; "raw" where neither the device nor a dictionary says how to read them.
     private RenderFragment Shown(DeviceValueLine value) => __builder =>
     {
-        if (value.Shown is { } shown)
+        if (value.Varies)
+        {
+            <span class="device-value-shown muted" title="The elements differ here: open them to see each">varies</span>
+        }
+        else if (value.Shown is { } shown)
         {
             <span class="device-value-shown">
                 @shown
@@ -106,7 +110,7 @@
     // says. A property's Shown holds its value, a process data's the unit.
     private string? ShownBy(DeviceValueLine value)
     {
-        if (value.Problem is not null)
+        if (value.Problem is not null || value.Varies)
         {
             return null;
         }
