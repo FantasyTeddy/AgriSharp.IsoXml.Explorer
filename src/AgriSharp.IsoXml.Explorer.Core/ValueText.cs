@@ -75,7 +75,7 @@ public sealed class ValueScale
             : Raw;
 
     // The dictionary writes "n.a." or "not defined" where a DDI has no unit.
-    private static string? UnitOf(DdiEntry entry) =>
+    internal static string? UnitOf(DdiEntry entry) =>
         entry.UnitSymbol is "n.a." or "not defined" ? null : entry.UnitSymbol;
 
     internal static int DecimalsOf(double resolution)
@@ -121,19 +121,51 @@ public sealed class ValueScale
         : "";
 }
 
+/// <summary>
+/// A DDI as the page names it: by its name if the data dictionary the user loaded lists it, otherwise by its decimal
+/// number, the one isobus.net lists it by. The hexadecimal form the file writes is for the exact view.
+/// </summary>
+/// <param name="Ddi">The DDI.</param>
+/// <param name="Name">Its name in the data dictionary, or <see langword="null"/> if none is loaded or it lacks the DDI.</param>
+/// <param name="Unit">The unit the DDI's values are recorded in, from the data dictionary; <see langword="null"/> if not known or it has none.</param>
+/// <param name="Resolution">The size of one step of a raw value in <paramref name="Unit"/>, from the data dictionary.</param>
+public sealed record DdiLabel(IsoDdi Ddi, string? Name, string? Unit, double? Resolution)
+{
+    /// <summary>The DDI's decimal number, e.g. 116.</summary>
+    public int Number => Ddi.Value;
+
+    /// <summary>The DDI as the file writes it, four hexadecimal digits, e.g. "0074".</summary>
+    public string Hex => Ddi.ToString();
+
+    /// <summary>Whether manufacturers define the DDI themselves, so that no data dictionary names it.</summary>
+    public bool IsProprietary => Ddi.IsProprietary;
+
+    /// <summary>The DDI's number as text, e.g. "DDI 116".</summary>
+    public string NumberText => string.Create(CultureInfo.InvariantCulture, $"DDI {Number}");
+
+    /// <summary>The name if known, otherwise the number, e.g. "Total Area" or "DDI 116".</summary>
+    public string Text => Name ?? NumberText;
+}
+
 /// <summary>How the page names DDIs and shows values.</summary>
 public static class ValueText
 {
-    /// <summary>
-    /// A DDI as the page names it: with its name if the dictionary the user loaded lists it, e.g. "Name (DDI 1, hex 0001)",
-    /// otherwise "DDI 1 (hex 0001)". The file writes DDIs in hexadecimal, isobus.net lists them by decimal number.
-    /// </summary>
-    public static string Ddi(IsoDdi ddi, IDdiDictionary? names = null, IsoDevice? device = null) =>
-        names?.Find(ddi, device) is { } entry && !string.IsNullOrWhiteSpace(entry.Name)
-            ? string.Create(CultureInfo.InvariantCulture, $"{entry.Name} (DDI {ddi.Value}, hex {ddi})")
-            : string.Create(CultureInfo.InvariantCulture, $"DDI {ddi.Value} (hex {ddi})");
+    /// <summary>A DDI with what the data dictionary the user loaded says about it.</summary>
+    public static DdiLabel Label(IsoDdi ddi, IDdiDictionary? names = null, IsoDevice? device = null) =>
+        names?.Find(ddi, device) is { } entry
+            ? new DdiLabel(
+                ddi,
+                string.IsNullOrWhiteSpace(entry.Name) ? null : entry.Name,
+                ValueScale.UnitOf(entry),
+                entry.Resolution is > 0 and var resolution && double.IsFinite(resolution) ? resolution : null)
+            : new DdiLabel(ddi, null, null, null);
 
-    /// <summary>A variable's DDI with a value, e.g. "DDI 1 (hex 0001) = 20000".</summary>
+    /// <summary>
+    /// A DDI as the page names it in text: its name if the dictionary the user loaded lists it, otherwise "DDI 1".
+    /// </summary>
+    public static string Ddi(IsoDdi ddi, IDdiDictionary? names = null, IsoDevice? device = null) => Label(ddi, names, device).Text;
+
+    /// <summary>A variable's DDI with a value, e.g. "DDI 1 = 20000".</summary>
     public static string Quantity(IsoProcessDataVariable variable, long raw, IDdiDictionary? names = null)
     {
         ArgumentNullException.ThrowIfNull(variable);

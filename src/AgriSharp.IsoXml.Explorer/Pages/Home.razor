@@ -157,7 +157,7 @@
                                Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("tasks-heading"))" />
                 </div>
                 <div role="tabpanel" id="view-devices" aria-labelledby="tab-devices" hidden="@(shownView != WorkspaceView.Devices)">
-                    <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" Selected="Selection.In(current)?.Element"
+                    <DevicesView Set="current" Names="DdiNames.Dictionary" OnShow="ShowElement" OnLoadNames="() => _settings!.OpenAsync()" Selected="Selection.In(current)?.Element" SelectedWithin="@(Selection.In(current)?.Within)"
                                  Scope="ScopeIn(current)" Index="@(shownView == WorkspaceView.Devices ? _related.Of(current) : null)" OnShowAll="@(() => ShowAll(DevicesHeading))" />
                 </div>
                 <div role="tabpanel" id="view-problems" aria-labelledby="tab-problems" hidden="@(shownView != WorkspaceView.Problems)">

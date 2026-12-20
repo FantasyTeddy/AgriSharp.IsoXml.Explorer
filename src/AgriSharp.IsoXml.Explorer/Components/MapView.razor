@@ -131,7 +131,7 @@
         @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
         {
             var legend = shown.Legend(Names);
-            <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @legend.Caption.</p>
+            <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @Caption(legend).</p>
             @if (legend.NoUnit != UnitGap.None)
             {
                 var which = legend.NoUnit == UnitGap.All ? "these values" : "some of these values";
@@ -379,6 +379,29 @@
     /// <summary>Called when the user asks for the details of the partfield chosen on the map.</summary>
     [Parameter]
     public EventCallback OnDetails { get; set; }
+
+    // The caption, with the DDI it names, if one, as a button that opens what is known about it.
+    private RenderFragment Caption(GridLegend legend) => __builder =>
+    {
+        var at = legend.DdiAt;
+        if (legend.Ddi is not { } ddi || string.CompareOrdinal(legend.Caption, at, ddi.Text, 0, ddi.Text.Length) != 0)
+        {
+            @legend.Caption
+            return;
+        }
+
+        var label = ddi;
+        @legend.Caption[..at]
+        @if (label.Name is null)
+        {
+            <DdiInfo Id="grid-ddi" Label="label" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
+        }
+        else
+        {
+            <DdiInfo Id="grid-ddi" Label="label" Loaded="true" OnLoadNames="OnLoadNames">@label.Name</DdiInfo>
+        }
+        @legend.Caption[(at + label.Text.Length)..]
+    };
 
     /// <summary>Opens the way to load DDI names, for units the file does not state.</summary>
     [Parameter]

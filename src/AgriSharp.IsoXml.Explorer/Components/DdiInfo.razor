@@ -1,0 +1,83 @@
+@using AgriSharp.IsoXml.Explorer.Core
+@* A DDI the page names, as a button that opens what is known about it: a chip "DDI 116" where no name is known, or the
+   given content, e.g. the name, with a dotted underline. The popover (the browser's popover API, placed by js/page.js
+   like the help popovers) gives the number, the hexadecimal form the file writes, the DDI's own unit from the data
+   dictionary and how the device shows the values; without a dictionary it offers to load one. *@
+<span class="ddi">
+    <button type="button" class="@(ChildContent is null ? "ddi-chip" : "ddi-name")" popovertarget="@Id"
+            aria-describedby="@($"{Id}-text")">
+        @if (ChildContent is null)
+        {
+            @Label.NumberText
+        }
+        else
+        {
+            @ChildContent
+        }
+    </button>@* No space between the button and the text after it. *@<div id="@Id" class="ddi-popover" popover="auto">
+        <p class="ddi-title">@Label.Text</p>
+        <div id="@($"{Id}-text")">
+            <dl class="ddi-facts">
+                @if (Label.Name is not null)
+                {
+                    <div><dt>DDI</dt><dd>@Label.Number</dd></div>
+                }
+                <div><dt>In the file</dt><dd>@Label.Hex</dd></div>
+                @if (Label.Unit is not null || Label.Resolution is { } r and not 1)
+                {
+                    <div><dt>Recorded in</dt><dd>@Recorded</dd></div>
+                }
+                @if (Shown is not null)
+                {
+                    <div><dt>Shown</dt><dd>@Shown</dd></div>
+                }
+            </dl>
+            @if (Label.IsProprietary)
+            {
+                <p class="ddi-note">Manufacturer-specific: the device's maker defines what it means, so no DDI export names it.</p>
+            }
+            else if (!Loaded)
+            {
+                <p class="ddi-note">
+                    <button type="button" class="link-button" popovertarget="@Id" popovertargetaction="hide" @onclick="OnLoadNames">Load a DDI export</button>
+                    to see what this DDI records.
+                </p>
+            }
+            else if (Label.Name is null)
+            {
+                <p class="ddi-note">The DDI export you loaded doesn't list this DDI.</p>
+            }
+        </div>
+    </div>
+</span>
+
+@code {
+    /// <summary>The popover's ID, unique on the page.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = null!;
+
+    /// <summary>The DDI.</summary>
+    [Parameter, EditorRequired]
+    public DdiLabel Label { get; set; } = null!;
+
+    /// <summary>Whether the user loaded a DDI export.</summary>
+    [Parameter]
+    public bool Loaded { get; set; }
+
+    /// <summary>How the values are shown, e.g. "ha, by the Sprayer", if known.</summary>
+    [Parameter]
+    public string? Shown { get; set; }
+
+    /// <summary>Called when the user asks to load a DDI export.</summary>
+    [Parameter]
+    public EventCallback OnLoadNames { get; set; }
+
+    /// <summary>What the button shows instead of the chip, e.g. the DDI's name.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    // The dictionary's unit, or "no unit" for a DDI it lists without one, with the size of a step where it is not 1.
+    private string Recorded => Label.Resolution is { } resolution and not 1
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Label.Unit ?? "no unit"}, in steps of {resolution:0.##########}")
+        : Label.Unit ?? "no unit";
+}

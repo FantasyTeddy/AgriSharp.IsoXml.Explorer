@@ -1,4 +1,4 @@
-/* Devices: one full-width card per device; its elements as an indented list, shown on request. */
+/* Devices: one full-width card per device; its elements as an indented list of rows, shown on request. */
 .device-cards {
     display: grid;
     gap: var(--space-4);
@@ -7,59 +7,308 @@
     list-style: none;
 }
 
+.device-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+}
+
+.device-card-header h3 {
+    margin: 0;
+    font-size: var(--text-md);
+    overflow-wrap: anywhere;
+}
+
+.device-id {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.device-details {
+    margin-left: auto;
+    font-size: var(--text-sm);
+}
+
+/* Short facts side by side, each with its label; the tasks take a line of their own. */
 .device-facts {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
 }
 
-.device-toggle::before {
-    content: "\25B8\00A0";
-    content: "\25B8\00A0" / "";
+.device-fact {
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
 }
 
-.device-toggle[aria-expanded="true"]::before {
-    content: "\25BE\00A0";
-    content: "\25BE\00A0" / "";
+.device-fact-wide {
+    flex-basis: 100%;
+}
+
+.device-fact dt {
+    color: var(--text-muted);
+}
+
+.device-fact dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* A task keeps its "logged" tag on its line. */
+.device-task {
+    white-space: nowrap;
+}
+
+.device-logged {
+    margin-left: var(--space-1);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--fill);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+/* The expander: a full-width row between the facts and the tree. */
+.device-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: calc(100% + 2 * var(--space-2));
+    margin: var(--space-3) calc(-1 * var(--space-2)) 0;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.device-toggle:hover {
+    background: var(--fill-hover);
+}
+
+.device-toggle ::deep .device-chevron {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: var(--text-muted);
+    transition: transform 120ms ease-out;
+}
+
+.device-toggle[aria-expanded="true"] ::deep .device-chevron {
+    transform: rotate(90deg);
+}
+
+.device-count {
+    color: var(--text-muted);
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+
+.device-elements:not(:empty) {
+    animation: device-open 140ms ease-out;
+}
+
+@keyframes device-open {
+    from {
+        opacity: 0;
+        transform: translateY(-0.25rem);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .device-toggle ::deep .device-chevron {
+        transition: none;
+    }
+
+    .device-elements:not(:empty) {
+        animation: none;
+    }
+}
+
+/* The tree: a classic tree with connector lines. Each line is a row of columns: a rail for each level of its
+   ancestors (a line where one of them has siblings below), its own branch (├ or └), then the element. An element with
+   children draws a stem under its title down to them. The columns meet without gaps, so that the lines join. */
+.device-own {
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
 }
 
 .device-tree {
-    margin: var(--space-3) 0 0;
+    --rail: 1.25rem;
+    --tick: 0.85rem;
+    margin: var(--space-1) 0 0;
     padding: 0;
     list-style: none;
     font-size: var(--text-sm);
 }
 
 .device-element {
-    margin-left: calc(var(--depth, 0) * var(--space-4));
-    padding: var(--space-2) 0 var(--space-2) var(--space-3);
-    border-left: 2px solid var(--border);
+    display: flex;
+}
+
+.device-rail,
+.device-branch {
+    position: relative;
+    flex: none;
+    width: var(--rail);
+}
+
+.device-rail-on::before,
+.device-branch::before,
+.device-has-children::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--rail) / 2);
+    border-left: 1px solid var(--control-border);
+}
+
+/* The last child's branch ends at its title: └. */
+.device-branch-last::before {
+    bottom: auto;
+    height: var(--tick);
+}
+
+.device-branch::after {
+    content: "";
+    position: absolute;
+    top: var(--tick);
+    left: calc(var(--rail) / 2);
+    right: 0.125rem;
+    border-top: 1px solid var(--control-border);
+}
+
+.device-element-body {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-1) 0;
+}
+
+/* The stem from the title down to the children, in the column their branches take. */
+.device-has-children::before {
+    top: calc(var(--tick) + 0.5rem);
+}
+
+/* The values sit right of the stem's column. */
+.device-element-body > .device-values {
+    padding-left: var(--rail);
 }
 
 .device-element-title {
-    margin: 0;
-    overflow-wrap: anywhere;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    margin: 0 0 0 calc(-1 * var(--space-1));
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
 }
 
-.device-element-title .muted {
-    margin-left: var(--space-2);
+.device-element-title[aria-current="true"] {
+    background: var(--selected-soft);
+}
+
+.device-element-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.device-element-name:hover {
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.device-type {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--fill);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
 }
 
 .device-values {
-    display: grid;
-    grid-template-columns: 7rem 1fr;
-    column-gap: var(--space-3);
     margin-top: var(--space-1);
 }
 
-.device-values-label {
+.device-values-caption {
+    margin: 0;
     color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 
 .device-values ul {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+/* A row: the name takes the room, the DDI and the unit or value keep theirs on the right. */
+.device-value {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 1px 0;
+}
+
+.device-value-name {
+    flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
+}
+
+.device-value-dictionary,
+.device-value-problem {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.device-value-problem {
+    color: var(--warning);
+}
+
+.device-value-missing {
+    color: var(--warning);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+.device-value-shown {
+    min-width: 2.5rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.device-value-source {
+    margin-left: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.device-value-shown.device-value-source {
+    margin-left: 0;
 }
 
 .device-broken {

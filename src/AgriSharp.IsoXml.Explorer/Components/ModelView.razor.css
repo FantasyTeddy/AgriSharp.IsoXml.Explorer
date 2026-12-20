@@ -457,6 +457,13 @@
     column-gap: var(--space-3);
 }
 
+/* A line under a fact that says what it means, e.g. the fields of a client NAME. */
+.details-fact-note {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
 .details-fact dt {
     color: var(--text-muted);
 }

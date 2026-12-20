@@ -208,11 +208,11 @@ export function ask(question) {
     return confirm(question);
 }
 
-// Help popovers (HelpButton) and the menus (the View menu, the homepage's) open under their button, moved left near the window's edge, or above
+// Help popovers (HelpButton), DDI popovers (DdiInfo) and the menus (the View menu, the homepage's) open under their button, moved left near the window's edge, or above
 // it where there is no room below; one higher than the window is scrolled within itself. They sit in the top layer, so
 // they do not scroll with the pane: scrolling elsewhere, resizing the window or moving the focus elsewhere closes them.
 // They stay invisible until placed; without this script the browser shows them in the middle of the window.
-const placed = ".help-popover, .view-menu-list, .home-menu";
+const placed = ".help-popover, .ddi-popover, .view-menu-list, .home-menu";
 
 document.addEventListener("beforetoggle", event => {
     if (event.target instanceof HTMLElement && event.target.matches(placed) && event.newState === "open") {
@@ -284,7 +284,7 @@ function invokerOf(popover) {
 
 // Closes the open help popovers and menu, except one the event happens in or, when the focus moves, at its own button.
 function closeHelp(event) {
-    for (const popover of document.querySelectorAll(".help-popover:popover-open, .view-menu-list:popover-open, .home-menu:popover-open")) {
+    for (const popover of document.querySelectorAll(".help-popover:popover-open, .ddi-popover:popover-open, .view-menu-list:popover-open, .home-menu:popover-open")) {
         const target = event.target instanceof Node ? event.target : null;
         const own = target && (popover.contains(target) || (event.type === "focusin" && target === invokerOf(popover)));
         if (!own) {

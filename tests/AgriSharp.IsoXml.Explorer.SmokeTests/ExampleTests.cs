@@ -252,10 +252,21 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
 
-        var toggle = devices.GetByRole(AriaRole.Button, new() { Name = "6 elements of Sprayer", Exact = true });
+        var toggle = devices.GetByRole(AriaRole.Button, new() { Name = "Elements 6 of Sprayer", Exact = true });
         await toggle.ClickAsync();
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
-        await Expect(devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" }).GetByText("Rate: DDI 1 (hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
+        var elements = devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" });
+        await Expect(elements.Locator(".device-value").Filter(new() { HasText = "Rate" })).ToHaveTextAsync(new Regex(@"^\s*Rate\s*DDI 1\s*l/ha\s*$"), new() { UseInnerText = true });
+
+        // The DDI's chip opens what is known about it.
+        await elements.GetByRole(AriaRole.Button, new() { Name = "DDI 1", Exact = true }).ClickAsync();
+        await Expect(elements.Locator(".ddi-popover:popover-open")).ToContainTextAsync("Load a DDI export");
+        await _page.Keyboard.PressAsync("Escape");
+
+        // An element is chosen by its path below the device.
+        await elements.GetByRole(AriaRole.Button, new() { Name = "Boom", Exact = true }).ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex(@"select=DVC1/DET\[1\]"));
+        await Expect(elements.Locator(".device-element-title[aria-current='true'] .device-element-name")).ToHaveTextAsync("Boom");
 
         await devices.GetByRole(AriaRole.Button, new() { Name = "Details of Sprayer", Exact = true }).ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Sprayer");
@@ -285,9 +296,11 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
-        await devices.GetByRole(AriaRole.Button, new() { Name = "6 elements of Sprayer", Exact = true }).ClickAsync();
+        await devices.GetByRole(AriaRole.Button, new() { Name = "Elements 6 of Sprayer", Exact = true }).ClickAsync();
         var elements = devices.GetByRole(AriaRole.List, new() { Name = "Elements of Sprayer" });
-        await Expect(elements.GetByText("Rate: Made-up Rate (DDI 1, hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
+        var rate = elements.Locator(".device-value").Filter(new() { HasText = "Rate" });
+        // The name replaces the number; the dictionary's name follows the device's.
+        await Expect(rate).ToHaveTextAsync(new Regex(@"^\s*Rate\s*Made-up Rate\s*l/ha\s*$"), new() { UseInnerText = true });
 
         // In the workspace, the export is in the settings; the status bar says where the names come from.
         await Expect(_page.Locator(".statusbar")).ToContainTextAsync("DDI names from export.txt");
@@ -295,7 +308,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await settings.GetByRole(AriaRole.Button, new() { Name = "Forget the DDI export" }).ClickAsync();
         await Expect(settings.Locator(".ddi-status")).ToContainTextAsync("No DDI export loaded");
         await settings.GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
-        await Expect(elements.GetByText("Rate: DDI 1 (hex 0001), in l/ha", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(rate).ToHaveTextAsync(new Regex(@"^\s*Rate\s*DDI 1\s*l/ha\s*$"), new() { UseInnerText = true });
         await Expect(_page.Locator(".statusbar")).ToContainTextAsync("DDIs by number");
         await NoErrorsAsync();
     }
@@ -465,8 +478,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Devices").ClickAsync();
         await Expect(_page.Locator("#view-devices .device-card h3")).ToHaveTextAsync(["Sprayer", "Tractor"]);
         // Each card lists the tasks whose TimeLogs log the device, once they are read.
-        await Expect(_page.Locator("#view-devices .device-card").Filter(new() { HasText = "Tractor" }).Locator(".task-fact").Last)
-            .ToHaveTextAsync(new Regex(@"^\s*Logged by\s*Mowing\s*$"));
+        await Expect(_page.Locator("#view-devices .device-card").Filter(new() { HasText = "Tractor" }).Locator(".field-task").Filter(new() { Has = _page.Locator(".device-logged") }))
+            .ToHaveTextAsync(new Regex(@"^\s*Mowing\s*logged\s*$"));
 
         // A partfield whose task uses no device.
         await TreeItem("South field").ClickAsync();

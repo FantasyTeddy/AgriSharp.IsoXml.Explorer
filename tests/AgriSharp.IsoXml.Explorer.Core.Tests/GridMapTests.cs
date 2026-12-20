@@ -29,7 +29,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, Fertilizing(set).Grids[0], Token);
 
         Assert.Equal((8, 11), (map.Rows, map.Columns));
-        Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
+        Assert.Equal("zones by DDI 1, from the least to the most", map.Legend(null).Caption);
         Assert.Equal(
             [new GridKey("ramp-1", "Zone 2 Low rate: 150 l/ha"), new GridKey("ramp-3", "Zone 1 Standard rate: 200 l/ha"), new GridKey("ramp-5", "Zone 3 High rate: 250 l/ha")],
             map.Legend(null).Keys);
@@ -38,7 +38,7 @@ public class GridMapTests
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(2, map.Colours[^1]);
         Assert.Equal(88, map.Colours.Length);
-        Assert.Equal("Row 1, column 1 from the south-west corner: Zone 2 Low rate, DDI 1 (hex 0001) = 150 l/ha", map.Describe(0, 0));
+        Assert.Equal("Row 1, column 1 from the south-west corner: Zone 2 Low rate, DDI 1 = 150 l/ha", map.Describe(0, 0));
         Assert.Empty(map.Problems);
         Assert.Equal(new Dictionary<byte, string> { [1] = "ramp-3", [2] = "ramp-1", [3] = "ramp-5" }, map.ZoneKeys);
     }
@@ -51,7 +51,7 @@ public class GridMapTests
 
         var map = await GridMap.ReadAsync(set, grid, Token);
 
-        Assert.Equal("DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
+        Assert.Equal("DDI 1, from the least to the most", map.Legend(null).Caption);
         Assert.Equal(["ramp-1", "ramp-2", "ramp-3", "ramp-4", "ramp-5"], map.Legend(null).Keys.Select(k => k.Key));
         Assert.Equal(
             ["130 l/ha to under 152 l/ha", "152 l/ha to under 175 l/ha", "175 l/ha to under 197 l/ha", "197 l/ha to under 220 l/ha", "220 l/ha to 242 l/ha"],
@@ -60,7 +60,7 @@ public class GridMapTests
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(0, map.Colours[7 * 13]);
         Assert.Equal(4, map.Colours[^1]);
-        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 (hex 0001) = 150 l/ha", map.Describe(0, 0));
+        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 = 150 l/ha", map.Describe(0, 0));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, grid, Token);
 
         Assert.Equal(UnitGap.All, map.Legend(null).NoUnit);
-        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 (hex 0001) = 1000, no unit known", map.Describe(0, 0));
+        Assert.Equal("Row 1, column 1 from the south-west corner: DDI 1 = 1000, no unit known", map.Describe(0, 0));
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, grid, Token);
 
         Assert.Equal(new GridKey("zero", "0"), map.Legend(null).Keys[0]);
-        Assert.Equal("DDI 1 (hex 0001), from the least to the most, 0 apart", map.Legend(null).Caption);
+        Assert.Equal("DDI 1, from the least to the most, 0 apart", map.Legend(null).Caption);
         // The ranges start at the least other value.
         Assert.Equal("1200 to under 1400", map.Legend(null).Keys[1].Label);
         Assert.Equal([0, 0, 1], map.Colours.Take(3).Select(c => (int)c));
@@ -299,7 +299,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
         Assert.Equal("Zone 2 Low rate: 150 l/ha", map.Legend(null).Keys[0].Label);
-        Assert.Equal("DDI 1 (hex 0001) = 150 l/ha", ValueText.Quantity(task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0], 1_500_000));
+        Assert.Equal("DDI 1 = 150 l/ha", ValueText.Quantity(task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0], 1_500_000));
     }
 
     [Fact]

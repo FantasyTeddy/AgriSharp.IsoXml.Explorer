@@ -48,60 +48,37 @@
                 var card = _cards[i];
                 var headingId = HeadingId(i);
                 var treeId = $"device-{i}-elements";
-                var open = _open.Contains(card.Device);
+                var open = IsOpen(card.Device);
                 <li>
                     <article class="task-card device-card" aria-labelledby="@headingId" aria-current="@(ReferenceEquals(card.Device, Selected) ? "true" : null)">
-                        <header class="task-card-header">
+                        <header class="device-card-header">
                             <h3 id="@headingId" tabindex="-1">@card.Title</h3>
-                        </header>
-                        <dl class="task-facts device-facts">
-                            @Text("ID", card.Id)
-                            @Text("Serial number", card.SerialNumber)
-                            @Text("Software", card.SoftwareVersion)
-                            @Text("Client NAME", card.ClientName)
-                            <div class="task-fact">
-                                <dt>Used by</dt>
-                                @if (card.Tasks.Count == 0)
-                                {
-                                    <dd class="muted">No task</dd>
-                                }
-                                else
-                                {
-                                    <dd>
-                                        @foreach (var task in card.Tasks)
-                                        {
-                                            <span class="field-task"><button type="button" class="link-button" @onclick="() => Show(task.Target!)">@task.Text</button></span>
-                                        }
-                                    </dd>
-                                }
-                            </div>
-                            @if (Index?.LoggedBy(card.Device) is { Count: > 0 } logging)
+                            @if (card.Id is { } id && id != card.Title)
                             {
-                                <div class="task-fact">
-                                    <dt>Logged by</dt>
-                                    <dd>
-                                        @foreach (var task in logging)
-                                        {
-                                            <span class="field-task"><button type="button" class="link-button" @onclick="() => Show(task)">@ModelTree.Name(task)</button></span>
-                                        }
-                                    </dd>
-                                </div>
+                                <span class="device-id">@id</span>
                             }
-                        </dl>
-                        <footer class="task-card-footer">
-                            @* The name stays; aria-expanded says whether the elements are shown. *@
-                            <button type="button" class="link-button device-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@treeId"
-                                    @onclick="() => Toggle(card.Device)">
-                                @Elements(card.Elements)<span class="visually-hidden">@($" of {card.Title}")</span>
-                            </button>
-                            <button type="button" class="link-button" @onclick="() => Show(card.Device)">
+                            <button type="button" class="link-button device-details" @onclick="() => Show(card.Device)">
                                 Details<span class="visually-hidden">@($" of {card.Title}")</span>
                             </button>
-                        </footer>
-                        <div id="@treeId">
+                        </header>
+                        <dl class="device-facts">
+                            @Fact("Serial", card.SerialNumber)
+                            @Fact("Software", card.SoftwareVersion)
+                            @Tasks(card)
+                        </dl>
+                        @* The name stays; aria-expanded says whether the elements are shown. *@
+                        <button type="button" class="device-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@treeId"
+                                @onclick="() => Toggle(card.Device)">
+                            <Icon Name="collapsed" Class="device-chevron" />
+                            <span>Elements</span>
+                            @* The leading space keeps "Elements 6" apart for screen readers; the gap spaces it on screen. *@
+                            <span class="device-count">@(" " + card.Elements.ToString(CultureInfo.InvariantCulture))</span>
+                            <span class="visually-hidden">@($" of {card.Title}")</span>
+                        </button>
+                        <div id="@treeId" class="device-elements">
                             @if (open)
                             {
-                                @Tree(card)
+                                @Tree(card, i)
                             }
                         </div>
                     </article>
@@ -124,8 +101,10 @@
     private ScopeContents? _shownFor;
     private int _limit = MoreButton.PageSize;
 
-    // The devices whose elements are shown, their trees, and how many elements of each are shown.
+    // The devices whose elements the user opened, or closed while the list shows only one device, which is open
+    // otherwise; their trees, and how many elements of each are shown.
     private readonly HashSet<IsoDevice> _open = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<IsoDevice> _closed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoDevice, DeviceTreeView> _trees = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IsoDevice, int> _lineLimits = new(ReferenceEqualityComparer.Instance);
 
@@ -139,6 +118,10 @@
     /// <summary>The chosen main element, which the list marks.</summary>
     [Parameter]
     public IsoElement? Selected { get; set; }
+
+    /// <summary>The path below <see cref="Selected"/> of the chosen element, e.g. DET[1] for an element of a device.</summary>
+    [Parameter]
+    public string? SelectedWithin { get; set; }
 
     /// <summary>What the view is narrowed to, if anything: the devices related to the element chosen in the tree.</summary>
     [Parameter]
@@ -156,6 +139,10 @@
     [Parameter]
     public EventCallback OnShowAll { get; set; }
 
+    /// <summary>Called when the user asks to load a DDI export.</summary>
+    [Parameter]
+    public EventCallback OnLoadNames { get; set; }
+
     /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the device states none.</summary>
     [Parameter]
     public IDdiDictionary? Names { get; set; }
@@ -167,6 +154,7 @@
             _shownSet = Set;
             _limit = MoreButton.PageSize;
             _open.Clear();
+            _closed.Clear();
             _lineLimits.Clear();
         }
 
@@ -209,16 +197,19 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, Names, Scope, Index];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Selected, SelectedWithin, Names, Scope, Index];
 
     private Task Show(IsoElement element) => OnShow.InvokeAsync(new ElementTarget(element, null));
 
+    // A device the list shows alone is open unless the user closed it: e.g. one shown by "Show in Devices".
+    private bool IsOpen(IsoDevice device) => _shown.Count == 1 ? !_closed.Contains(device) : _open.Contains(device);
+
+    // Kept both ways, so that the device stays as the user left it when the list changes between one device and more.
     private void Toggle(IsoDevice device)
     {
-        if (!_open.Remove(device))
-        {
-            _open.Add(device);
-        }
+        var (add, remove) = IsOpen(device) ? (_closed, _open) : (_open, _closed);
+        add.Add(device);
+        remove.Remove(device);
     }
 
     private DeviceTreeView TreeOf(IsoDevice device)
@@ -232,10 +223,17 @@
         return tree;
     }
 
-    private RenderFragment Tree(DeviceCard card) => __builder =>
+    private RenderFragment Tree(DeviceCard card, int index) => __builder =>
     {
         var tree = TreeOf(card.Device);
         var limit = _lineLimits.GetValueOrDefault(card.Device, MoreButton.PageSize);
+        // Each element is chosen by its path below the device, e.g. DET[1], as the page addresses it.
+        var places = new Dictionary<IsoDeviceElement, int>(ReferenceEqualityComparer.Instance);
+        for (var e = 0; e < card.Device.Elements.Count; e++)
+        {
+            places.TryAdd(card.Device.Elements[e], e);
+        }
+
         if (tree.BrokenLinks.Count > 0)
         {
             <div class="device-broken">
@@ -255,47 +253,195 @@
             </div>
         }
 
-        <ul class="device-tree" role="list" aria-label="@($"Elements of {card.Title}")">
-            @foreach (var line in tree.Lines.Take(limit))
-            {
-                <li class="device-element" style="--depth: @Math.Min(line.Depth, MaximumIndent).ToString(CultureInfo.InvariantCulture)">
-                    <p class="device-element-title">
-                        <strong>@line.Title</strong>
-                        <span class="muted">@line.Kind</span>
-                        @if (line.Parent is { } parent)
-                        {
-                            <span class="visually-hidden">@($", in {parent}")</span>
-                        }
-                    </p>
-                    @Values("Process data", line.ProcessData)
-                    @Values("Properties", line.Properties)
-                </li>
-            }
-        </ul>
-        <MoreButton Shown="Math.Min(limit, tree.Lines.Count)" Total="tree.Lines.Count" What="elements"
-                    OnMore="() => _lineLimits[card.Device] = limit + MoreButton.PageSize" />
-    };
+        // The element that stands for the device itself is no line of its own: its values are the device's.
+        var first = tree.RootIsDevice ? 1 : 0;
+        var total = tree.Lines.Count - first;
+        if (tree.RootIsDevice)
+        {
+            var root = tree.Lines[0];
+            <div class="device-own">
+                @Values("Process data", root.ProcessData, card, $"device-{index}-0-d")
+                @Values("Properties", root.Properties, card, $"device-{index}-0-p")
+            </div>
+        }
 
-    // Deeper elements keep the indentation of this depth, so that a long chain stays readable on a narrow screen.
-    private const int MaximumIndent = 6;
-
-    private static RenderFragment Values(string label, IReadOnlyList<string> values) => values.Count == 0 ? _ => { } :
-        @<div class="device-values">
-            <span class="device-values-label">@label</span>
-            <ul role="list">
-                @foreach (var value in values)
+        @if (total > 0)
+        {
+            // Whether a line goes on below each level of the element's ancestors: drawn as rails beside it.
+            var rails = new List<bool>();
+            <ul class="device-tree" role="list" aria-label="@($"Elements of {card.Title}")">
+                @for (var place = first; place < Math.Min(tree.Lines.Count, first + limit); place++)
                 {
-                    <li>@value</li>
+                    var line = tree.Lines[place];
+                    var depth = line.Depth - first;
+                    if (rails.Count > depth)
+                    {
+                        rails.RemoveRange(depth, rails.Count - depth);
+                    }
+
+                    var within = string.Create(CultureInfo.InvariantCulture, $"DET[{places[line.Element]}]");
+                    var chosen = ReferenceEquals(card.Device, Selected) && within == SelectedWithin;
+                    var id = place;
+                    <li class="device-element">
+                        @* Deeper elements keep the rails of this many levels, so that a long chain stays readable on a narrow screen. *@
+                        @foreach (var on in rails.Skip(Math.Max(0, rails.Count - MaximumIndent)))
+                        {
+                            <span class="device-rail @(on ? "device-rail-on" : null)" aria-hidden="true"></span>
+                        }
+                        <span class="device-branch @(line.Last ? "device-branch-last" : null)" aria-hidden="true"></span>
+                        <div class="device-element-body @(line.HasChildren ? "device-has-children" : null)">
+                            <p class="device-element-title" aria-current="@(chosen ? "true" : null)">
+                                <button type="button" class="device-element-name" @onclick="() => OnShow.InvokeAsync(new ElementTarget(card.Device, within))">@line.Title</button>
+                                <span class="device-type" title="@line.Kind" aria-hidden="true">@line.Type</span>
+                                <span class="visually-hidden">@($", {line.Kind}{(line.Parent is { } parent ? $", in {parent}" : "")}")</span>
+                            </p>
+                            @Values("Process data", line.ProcessData, card, $"device-{index}-{id}-d")
+                            @Values("Properties", line.Properties, card, $"device-{index}-{id}-p")
+                        </div>
+                    </li>
+                    rails.Add(!line.Last);
                 }
             </ul>
-        </div>;
+            <MoreButton Shown="Math.Min(limit, total)" Total="total" What="elements"
+                        OnMore="() => _lineLimits[card.Device] = limit + MoreButton.PageSize" />
+        }
+    };
 
-    private static string Elements(int count) => Plural(count, "element", "elements");
+    private const int MaximumIndent = 6;
+
+    // A caption, then one row per value: its name, its DDI and its unit or value. A DDI the data dictionary names opens
+    // what is known about it from the name, with the dictionary's name below where it differs; any other from a chip.
+    private RenderFragment Values(string caption, IReadOnlyList<DeviceValueLine> values, DeviceCard card, string idPrefix) => __builder =>
+    {
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        <div class="device-values">
+            <p class="device-values-caption">@caption</p>
+            <ul role="list">
+                @foreach (var (value, row) in values.Select((v, r) => (v, r)))
+                {
+                    var id = idPrefix + row.ToString(CultureInfo.InvariantCulture);
+                    <li class="device-value">
+                        <span class="device-value-name">
+                            @if (value.Ddi is { Name: { } dictionaryName } named)
+                            {
+                                <DdiInfo Id="@id" Label="named" Loaded="Names is not null" Shown="@ShownBy(value, card)" OnLoadNames="OnLoadNames">@value.Name</DdiInfo>
+                                @if (!string.Equals(dictionaryName, value.Name, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="device-value-dictionary">@dictionaryName</span>
+                                }
+                            }
+                            else
+                            {
+                                @value.Name
+                            }
+                            @if (value.Problem is { } problem)
+                            {
+                                <span class="device-value-problem">@problem</span>
+                            }
+                        </span>
+                        @if (value.Ddi is null)
+                        {
+                            <span class="device-value-missing">DDI @value.DdiProblem</span>
+                        }
+                        else if (value.Ddi.Name is null)
+                        {
+                            <DdiInfo Id="@id" Label="value.Ddi" Loaded="Names is not null" Shown="@ShownBy(value, card)" OnLoadNames="OnLoadNames" />
+                        }
+                        @Shown(value)
+                    </li>
+                }
+            </ul>
+        </div>
+    };
+
+    // The unit or value: from the device, or from the data dictionary (marked so); a dash where the device shows the
+    // values without a unit; "raw" where neither the device nor a dictionary says how to read them.
+    private RenderFragment Shown(DeviceValueLine value) => __builder =>
+    {
+        if (value.Shown is { } shown)
+        {
+            <span class="device-value-shown">
+                @shown
+                @if (value.Source == ValueSource.Dictionary)
+                {
+                    <span class="device-value-source" title="Scaled by the data dictionary: the device gives no value presentation">dictionary</span>
+                }
+                else if (value.Source == ValueSource.Raw)
+                {
+                    <span class="device-value-source" title="@RawTitle">raw</span>
+                }
+            </span>
+        }
+        else if (value.Source == ValueSource.Raw && value.Problem is null)
+        {
+            <span class="device-value-shown device-value-source" title="@RawTitle">raw</span>
+        }
+        else if (value.Problem is null)
+        {
+            <span class="device-value-shown muted" title="No unit"><span aria-hidden="true">–</span><span class="visually-hidden">no unit</span></span>
+        }
+    };
+
+    private string RawTitle => Names is null
+        ? "Raw values: the device gives no value presentation; load a DDI export for the DDI's unit"
+        : "Raw values: neither the device nor the DDI export says how to read them";
+
+    // How the device shows the values, for the DDI's popover; nothing where a problem stands in the way, which the row
+    // says. A property's Shown holds its value, a process data's the unit.
+    private static string? ShownBy(DeviceValueLine value, DeviceCard card)
+    {
+        if (value.Problem is not null)
+        {
+            return null;
+        }
+
+        var by = string.IsNullOrWhiteSpace(card.Device.Designator) ? "by the device" : $"by the {card.Device.Designator}";
+        return value.Source switch
+        {
+            ValueSource.Device => value.Shown is null ? $"without a unit, {by}" : $"{value.Shown}, {by}",
+            ValueSource.Dictionary => "in the DDI's unit, as the device gives no usable value presentation",
+            _ => "raw, as the device gives no usable value presentation",
+        };
+    }
+
+    // One row for all tasks: those that allocate or connect the device, then those that only log it; a task whose
+    // TimeLogs log the device is marked so.
+    private RenderFragment Tasks(DeviceCard card) => __builder =>
+    {
+        var logged = Index?.LoggedBy(card.Device) ?? [];
+        var tasks = card.Tasks.Where(t => t.Target is IsoTask).Select(t => (Task: (IsoTask)t.Target!, t.Text))
+            .Concat(logged.Where(t => !card.Tasks.Any(c => ReferenceEquals(c.Target, t))).Select(t => (Task: t, Text: ModelTree.Name(t))))
+            .ToList();
+        <div class="device-fact device-fact-wide">
+            <dt>Tasks</dt>
+            @if (tasks.Count == 0)
+            {
+                <dd class="muted">No task</dd>
+            }
+            else
+            {
+                <dd>
+                    @foreach (var (task, text) in tasks)
+                    {
+                        @* The tag stays on its task's line; the comma after the task stays outside, where the line may break. *@
+                        <span class="field-task"><span class="device-task"><button type="button" class="link-button" @onclick="() => Show(task)">@text</button>@if (logged.Contains(task))
+                            {
+                                <span class="device-logged" title="Its TimeLogs log this device">logged</span>
+                            }</span></span>
+                    }
+                </dd>
+            }
+        </div>
+    };
 
     private static string Plural(int count, string one, string many) => Counts.Of(count, one, many);
 
-    private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
-        @<div class="task-fact"><dt>@label</dt><dd>@value</dd></div>;
+    private static RenderFragment Fact(string label, string? value) => value is null ? _ => { } :
+        @<div class="device-fact"><dt>@label</dt><dd>@value</dd></div>;
 
     /// <summary>The ID of the heading of the device at this place in the set, once its card is shown.</summary>
     public static string HeadingId(int index) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"device-{index}");

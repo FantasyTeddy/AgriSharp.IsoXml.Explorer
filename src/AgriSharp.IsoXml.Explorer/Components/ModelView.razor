@@ -204,7 +204,16 @@
                 <dl class="details-facts">
                     @Text("Serial number", device.SerialNumber)
                     @Text("Software", device.SoftwareVersion)
-                    @Text("Client NAME", device.ClientName)
+                    <div class="details-fact">
+                        <dt>Client NAME</dt>
+                        <dd>
+                            @device.ClientName
+                            @if (device.ClientNameFields is { } fields)
+                            {
+                                <span class="details-fact-note">@fields</span>
+                            }
+                        </dd>
+                    </div>
                     @Text("Elements", device.Elements.ToString(CultureInfo.InvariantCulture))
                     @Facts("Used by", device.Tasks)
                 </dl>

@@ -66,7 +66,7 @@ public sealed record TaskCard(
 /// <summary>A value a treatment zone of a task sets, e.g. for a bar by rate.</summary>
 /// <param name="Code">The zone's code, as the cells of a type 1 grid name it.</param>
 /// <param name="Zone">The zone, e.g. "Zone 1 Low (default)".</param>
-/// <param name="Value">The product, if any, and the value, e.g. "Urea, Setpoint Mass Per Area (DDI 6, hex 0006) = 150 kg/ha".</param>
+/// <param name="Value">The product, if any, and the value, e.g. "Urea, Setpoint Mass Per Area = 150 kg/ha".</param>
 /// <param name="Share">
 /// The value as a share of the largest value the task's zones set for the same DDI, from 0 to 1; 0 for a value of 0 or
 /// less. <see langword="null"/> if no other zone value has the DDI: values of different DDIs are not compared.

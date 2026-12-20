@@ -22,10 +22,10 @@ public class DdiNamesTests
     {
         var names = await MadeUpAsync();
 
-        Assert.Equal("Made-up Rate (DDI 1, hex 0001)", ValueText.Ddi(new IsoDdi(1), names));
-        Assert.Equal("DDI 2 (hex 0002)", ValueText.Ddi(new IsoDdi(2), names));
-        Assert.Equal("DDI 57345 (hex E001)", ValueText.Ddi(new IsoDdi(0xE001), names));
-        Assert.Equal("DDI 1 (hex 0001)", ValueText.Ddi(new IsoDdi(1)));
+        Assert.Equal("Made-up Rate", ValueText.Ddi(new IsoDdi(1), names));
+        Assert.Equal("DDI 2", ValueText.Ddi(new IsoDdi(2), names));
+        Assert.Equal("DDI 57345", ValueText.Ddi(new IsoDdi(0xE001), names));
+        Assert.Equal("DDI 1", ValueText.Ddi(new IsoDdi(1)));
     }
 
     [Theory]
@@ -67,23 +67,24 @@ public class DdiNamesTests
         }
 
         var card = TaskOverview.Tasks(set, null, names)[0];
-        Assert.Contains(card.Rates, r => r.EndsWith("Made-up Rate (DDI 1, hex 0001) = 20000.00 mu (data dictionary)", StringComparison.Ordinal));
+        Assert.Contains(card.Rates, r => r.EndsWith("Made-up Rate = 20000.00 mu (data dictionary)", StringComparison.Ordinal));
 
         // The section states have no value presentation of the device: the dictionary's unit is named. Units the device
         // states are kept.
         var lines = DeviceOverview.Tree(set.TaskData.Devices[0], null, names).Lines.SelectMany(l => l.ProcessData).ToList();
-        Assert.Contains("Rate: Made-up Rate (DDI 1, hex 0001), in l/ha", lines);
-        // The dictionary writes "n.a." where a DDI has no unit: no unit is named.
-        Assert.Contains(lines, l => l.EndsWith("Made-up States (DDI 161, hex 00A1), no unit stated", StringComparison.Ordinal));
+        Assert.Contains(lines, l => (l.Name, l.Ddi?.Text, l.Shown, l.Source) == ("Rate", "Made-up Rate", "l/ha", ValueSource.Device));
+        // The dictionary writes "n.a." where a DDI has no unit: no unit is named, and the values are not raw.
+        Assert.Contains(lines, l => (l.Ddi?.Text, l.Shown, l.Source) == ("Made-up States", null, ValueSource.Dictionary));
         Assert.Equal((ValueSource.Dictionary, null, "7 (data dictionary)"), (ValueScale.Of(null, new IsoDdi(161), names).Source, ValueScale.Of(null, new IsoDdi(161), names).Unit, ValueScale.Of(null, new IsoDdi(161), names).Marked(7)));
 
         var map = await GridMap.ReadAsync(set, GridChoice.Of(set)[0].Grid, Token);
         var legend = map.Legend(names);
-        Assert.Equal("zones by Made-up Rate (DDI 1, hex 0001), from the least to the most; in mu by the data dictionary", legend.Caption);
+        Assert.Equal("zones by Made-up Rate, from the least to the most; in mu by the data dictionary", legend.Caption);
+        Assert.Equal("Made-up Rate", legend.Caption.Substring(legend.DdiAt, legend.Ddi!.Text.Length));
         Assert.Equal("Zone 2 Low rate: 15000.00 mu", legend.Keys[0].Label);
         Assert.Same(legend, map.Legend(names));
-        Assert.EndsWith("Made-up Rate (DDI 1, hex 0001) = 15000.00 mu (data dictionary)", map.Describe(0, 0, names), StringComparison.Ordinal);
-        Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
+        Assert.EndsWith("Made-up Rate = 15000.00 mu (data dictionary)", map.Describe(0, 0, names), StringComparison.Ordinal);
+        Assert.Equal("zones by DDI 1, from the least to the most", map.Legend(null).Caption);
     }
 
     [Fact]
@@ -97,8 +98,8 @@ public class DdiNamesTests
 
         Assert.Equal(
             [
-                ("Total area", "of Sprayer, Made-up Area (DDI 116, hex 0074), in ha", "ha"),
-                ("Rate", "of Boom, Made-up Rate (DDI 1, hex 0001), in l/ha", "l/ha"),
+                ("Total area", "of Sprayer, Made-up Area, in ha", "ha"),
+                ("Rate", "of Boom, Made-up Rate, in l/ha", "l/ha"),
             ],
             shown.Select(v => (v.Title, v.Detail, v.Unit)));
         Assert.Equal(series.Show(null)[1].Values, shown[1].Values);
@@ -114,8 +115,8 @@ public class DdiNamesTests
         var raw = logged.Show(null);
         var scaled = logged.Show(names);
 
-        Assert.Equal(("DDI 1 (hex 0001)", "of DET9 (not found in the devices), raw values", null, 0, "from 100 to 300"), (raw.Title, raw.Detail, raw.Unit, raw.Decimals, raw.Range));
-        Assert.Equal(("Made-up Rate (DDI 1, hex 0001)", "of DET9 (not found in the devices), in mu by the data dictionary", "mu", 2, "from 1.00 mu to 3.00 mu"),
+        Assert.Equal(("DDI 1", "of DET9 (not found in the devices), raw values", null, 0, "from 100 to 300"), (raw.Title, raw.Detail, raw.Unit, raw.Decimals, raw.Range));
+        Assert.Equal(("Made-up Rate", "of DET9 (not found in the devices), in mu by the data dictionary", "mu", 2, "from 1.00 mu to 3.00 mu"),
             (scaled.Title, scaled.Detail, scaled.Unit, scaled.Decimals, scaled.Range));
         Assert.Equal([1.0, 3.0, null, null], scaled.Values);
     }

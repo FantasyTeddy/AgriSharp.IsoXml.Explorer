@@ -1,0 +1,93 @@
+/* A DDI: a small outlined chip where no name is known, otherwise its name with a dotted underline. */
+.ddi-chip {
+    padding: 0 var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ddi-chip:hover {
+    border-color: var(--control-border);
+    color: var(--text);
+}
+
+.ddi-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-decoration: underline dotted;
+    text-decoration-color: var(--control-border);
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+}
+
+.ddi-name:hover {
+    text-decoration-color: currentColor;
+}
+
+.ddi:has(.ddi-popover:popover-open) .ddi-chip {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.ddi:has(.ddi-popover:popover-open) .ddi-name {
+    text-decoration-color: currentColor;
+}
+
+/* In the middle of the window until the script places it under its button. */
+.ddi-popover {
+    width: max-content;
+    max-width: min(22rem, calc(100vw - 1rem));
+    margin: auto;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+    font-size: var(--text-sm);
+    font-weight: normal;
+    line-height: 1.5;
+    text-align: left;
+    white-space: normal;
+}
+
+.ddi-title {
+    margin: 0 0 var(--space-2);
+    font-weight: 600;
+}
+
+.ddi-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+}
+
+.ddi-facts div {
+    display: contents;
+}
+
+.ddi-facts dt {
+    color: var(--text-muted);
+}
+
+.ddi-facts dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.ddi-note {
+    margin: var(--space-2) 0 0;
+    color: var(--text-muted);
+}

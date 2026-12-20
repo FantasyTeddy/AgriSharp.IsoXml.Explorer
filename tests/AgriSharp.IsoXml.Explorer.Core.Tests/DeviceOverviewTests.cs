@@ -27,6 +27,7 @@ public class DeviceOverviewTests
         Assert.Equal("EX-123", card.SerialNumber);
         Assert.Equal("1.0", card.SoftwareVersion);
         Assert.Equal("A00084000E2A9B12", card.ClientName);
+        Assert.Equal("manufacturer code 113, device class 0, function 132, identity number 695058", card.ClientNameFields);
         Assert.Equal([new Named("Spring fertilizing", root.Tasks[0])], card.Tasks);
         Assert.Equal(6, card.Elements);
         // The tractor pulls the sprayer and mows alone.
@@ -104,9 +105,14 @@ public class DeviceOverviewTests
                 (1, "Drawbar", "Connector, number 5", "Sprayer"),
             ],
             tree.Lines.Select(l => (l.Depth, l.Title, l.Kind, l.Parent)));
-        Assert.Equal(["Total area: DDI 116 (hex 0074), in ha"], tree.Lines[0].ProcessData);
-        Assert.Equal(["Rate: DDI 1 (hex 0001), in l/ha"], tree.Lines[1].ProcessData);
-        Assert.Equal(["Section state: DDI 161 (hex 00A1), no unit stated"], tree.Lines[2].ProcessData);
+        Assert.Equal([("Total area", "DDI 116", "ha", ValueSource.Device)], Rows(tree.Lines[0].ProcessData));
+        Assert.Equal([("Rate", "DDI 1", "l/ha", ValueSource.Device)], Rows(tree.Lines[1].ProcessData));
+        // No value presentation and no dictionary: the values are raw.
+        Assert.Equal([("Section state", "DDI 161", (string?)null, ValueSource.Raw)], Rows(tree.Lines[2].ProcessData));
+        Assert.Equal(("Section", "Device"), (tree.Lines[2].Type, tree.Lines[0].Type));
+        // The sprayer element stands for the device; each line knows whether it is its parent's last child.
+        Assert.True(tree.RootIsDevice);
+        Assert.Equal([(true, true), (false, true), (false, false), (true, false), (false, false), (true, false)], tree.Lines.Select(l => (l.Last, l.HasChildren)));
         Assert.Empty(tree.Lines[4].ProcessData);
         Assert.Empty(tree.BrokenLinks);
     }
@@ -127,11 +133,12 @@ public class DeviceOverviewTests
         // 6.125 m rounds its half to the even digit.
         Assert.Equal(
             [
-                "Shown: DDI 65280 (hex FF00) = 6.12 m",
-                "Property without a name: DDI 65281 (hex FF01) = 6125",
-                "No scale: DDI 65282 (hex FF02) = 6125",
+                ("Shown", "DDI 65280", "6.12 m", ValueSource.Device),
+                ("Property without a name", "DDI 65281", "6125", ValueSource.Raw),
+                ("No scale", "DDI 65282", "6125", ValueSource.Raw),
             ],
-            DeviceOverview.Tree(device).Lines[0].Properties);
+            Rows(DeviceOverview.Tree(device).Lines[0].Properties));
+        Assert.True(DeviceOverview.Tree(device).Lines[0].Properties[0].Ddi!.IsProprietary);
     }
 
     [Fact]
@@ -147,6 +154,7 @@ public class DeviceOverviewTests
         var tree = DeviceOverview.Tree(device, await ValidateAsync(device, other));
 
         Assert.Equal([(0, "Main"), (0, "Lost")], tree.Lines.Select(l => (l.Depth, l.Title)));
+        Assert.False(tree.RootIsDevice);
         var broken = Assert.Single(tree.BrokenLinks);
         Assert.Equal(IsoXmlDiagnostics.UnresolvedObjectId, broken.Diagnostic.Descriptor);
         Assert.Same(device.Elements[1], broken.Diagnostic.Element);
@@ -166,8 +174,10 @@ public class DeviceOverviewTests
 
         var line = DeviceOverview.Tree(loaded.TaskDataSet.TaskData.Devices[0], [.. loaded.Diagnostics.Select(d => new DiagnosticEntry(d, DiagnosticOrigin.Loading))]).Lines[0];
 
-        Assert.Equal(["Made-up data: DDI cannot be read: 'zz12' as written, no unit stated"], line.ProcessData);
-        Assert.Equal(["Made-up property: DDI missing = value cannot be read: 'six' as written"], line.Properties);
+        var data = Assert.Single(line.ProcessData);
+        Assert.Equal(("Made-up data", null, "cannot be read: 'zz12' as written", null), (data.Name, data.Ddi, data.DdiProblem, data.Problem));
+        var property = Assert.Single(line.Properties);
+        Assert.Equal(("Made-up property", null, "missing", null, "value cannot be read: 'six' as written"), (property.Name, property.Ddi, property.DdiProblem, property.Shown, property.Problem));
     }
 
     [Fact]
@@ -180,7 +190,8 @@ public class DeviceOverviewTests
             + "</DVC></ISO11783_TaskData>"));
         var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: Token);
 
-        Assert.Equal("missing", DeviceOverview.Devices(loaded.TaskDataSet, loaded.Diagnostics)[0].ClientName);
+        var card = DeviceOverview.Devices(loaded.TaskDataSet, loaded.Diagnostics)[0];
+        Assert.Equal(("missing", null), (card.ClientName, card.ClientNameFields));
     }
 
     [Fact]
@@ -215,7 +226,8 @@ public class DeviceOverviewTests
 
         var tree = DeviceOverview.Tree(device, await ValidateAsync(device));
 
-        Assert.Equal(["Made-up data: DDI 65280 (hex FF00), its value presentation cannot be found"], tree.Lines[0].ProcessData);
+        var data = Assert.Single(tree.Lines[0].ProcessData);
+        Assert.Equal(("DDI 65280", "its value presentation cannot be found"), (data.Ddi?.Text, data.Problem));
         var broken = Assert.Single(tree.BrokenLinks);
         Assert.Contains("DVC[0]/DPD[0]", broken.LocationText, StringComparison.Ordinal);
     }
@@ -256,4 +268,7 @@ public class DeviceOverviewTests
         device.Elements.Add(new IsoDeviceElement { Id = new IsoId("DET", 1), ObjectId = 1, Type = IsoDeviceElementType.Device, Designator = "Main", Number = 0, ParentObjectId = 0 });
         return device;
     }
+
+    private static List<(string Name, string? Ddi, string? Shown, ValueSource Source)> Rows(IEnumerable<DeviceValueLine> values) =>
+        [.. values.Select(v => (v.Name, v.Ddi?.Text, v.Shown, v.Source))];
 }
