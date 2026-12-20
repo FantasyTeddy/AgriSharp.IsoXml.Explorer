@@ -43,6 +43,8 @@ public sealed record DeviceCard(
 /// <param name="Type">Its type as text, e.g. "Section", or what the diagnostics say about it.</param>
 /// <param name="Last">Whether it is the last of its parent's children, or the last top-level element.</param>
 /// <param name="HasChildren">Whether elements lie below it.</param>
+/// <param name="Within">Its path below the device, e.g. <c>DET[2]</c>: what a choice of it leads to.</param>
+/// <param name="Number">Its element number, e.g. "3", or what the diagnostics say about it, e.g. "missing".</param>
 public sealed record DeviceElementLine(
     IsoDeviceElement Element,
     int Depth,
@@ -53,7 +55,9 @@ public sealed record DeviceElementLine(
     IReadOnlyList<DeviceValueLine> Properties,
     string Type,
     bool Last,
-    bool HasChildren);
+    bool HasChildren,
+    string Within,
+    string Number);
 
 /// <summary>A process data or property of a device element as one row of its tree.</summary>
 /// <param name="Name">Its designator, or a stand-in if it has none.</param>
@@ -90,6 +94,34 @@ public sealed record DeviceTreeView(IReadOnlyList<DeviceElementLine> Lines, IRea
 /// <param name="Children">The elements below it, in the device's order, as far as the picture shows them.</param>
 /// <param name="Hidden">How many elements directly below it the picture leaves out.</param>
 public sealed record DeviceBox(string Title, IsoDeviceElementType Type, string Kind, IReadOnlyList<DeviceBox> Children, int Hidden);
+
+/// <summary>One element of a device, chosen in its tree, with what lies around it.</summary>
+/// <param name="Line">The element as its line in the tree reads, with its process data and properties.</param>
+/// <param name="Parent">
+/// The element it lies in, or <see langword="null"/> if it is at the top of the device or lies in the element that stands
+/// for the device (see <see cref="DeviceTreeView.RootIsDevice"/>).
+/// </param>
+/// <param name="Children">The elements that lie in it, in the device's order.</param>
+/// <param name="Objects">
+/// The process data and properties it refers to: they lie in the device, not in the element, so that problems about them
+/// are found by these.
+/// </param>
+/// <param name="StandsForDevice">
+/// Whether it is the element that stands for the device itself (see <see cref="DeviceTreeView.RootIsDevice"/>), which
+/// the page shows as the device.
+/// </param>
+public sealed record DeviceElementView(
+    DeviceElementLine Line,
+    DeviceElementLink? Parent,
+    IReadOnlyList<DeviceElementLink> Children,
+    IReadOnlyList<IsoElement> Objects,
+    bool StandsForDevice);
+
+/// <summary>Another element of the same device, to go to.</summary>
+/// <param name="Title">Its name, as in the tree.</param>
+/// <param name="Type">Its type as text, e.g. "Section".</param>
+/// <param name="Within">Its path below the device, e.g. <c>DET[2]</c>.</param>
+public sealed record DeviceElementLink(string Title, string Type, string Within);
 
 /// <summary>The element structure of a device as boxes, as far as a small picture shows it.</summary>
 /// <param name="Roots">The top-level elements, usually the device element of type device.</param>
@@ -184,6 +216,7 @@ public static class DeviceOverview
         var marks = new Context(ValueMarks.From(diagnostics.Select(d => d.Diagnostic)), names, device);
         var tree = device.GetElementTree();
         var lines = new List<DeviceElementLine>(tree.Elements.Count);
+        var places = Places(device);
 
         // Depth first without recursion: the parent object IDs of a file may chain thousands of elements.
         var pending = new Stack<(DeviceElementNode Node, int Depth, bool Last)>();
@@ -195,7 +228,7 @@ public static class DeviceOverview
         while (pending.Count > 0)
         {
             var (node, depth, last) = pending.Pop();
-            lines.Add(Line(node, depth, last, marks));
+            lines.Add(Line(node, depth, last, marks, places));
             for (var i = node.Children.Count - 1; i >= 0; i--)
             {
                 pending.Push((node.Children[i], depth + 1, i == node.Children.Count - 1));
@@ -209,8 +242,86 @@ public static class DeviceOverview
             lines,
             [.. diagnostics.Where(d => broken.Contains((d.Diagnostic.Descriptor, d.Diagnostic.Element)))],
             tree.Diagnostics.Count,
-            tree.Roots is [{ Element.Type: IsoDeviceElementType.Device } root] && marks.Of(root.Element, nameof(root.Element.Type)) is null);
+            StandsForDevice(tree, marks) is not null);
     }
+
+    /// <summary>
+    /// The element of a device a path below it leads to, e.g. <c>DET[2]</c> or <c>DET[2]/DOR[0]</c>, with its parent and
+    /// children; <see langword="null"/> if the path does not start at one of the device's elements.
+    /// </summary>
+    /// <param name="device">The device.</param>
+    /// <param name="within">The path below the device, counted from 0, as <see cref="ElementTarget.Within"/> gives it.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set, as for <see cref="Tree"/>.</param>
+    /// <param name="names">The data dictionary the user loaded, if any.</param>
+    public static DeviceElementView? Element(
+        IsoDevice device, string? within, IReadOnlyList<DiagnosticEntry>? diagnostics = null, IDdiDictionary? names = null)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (ElementPath(within) is not { } path
+            || !int.TryParse(path.AsSpan(4, path.Length - 5), NumberStyles.None, CultureInfo.InvariantCulture, out var place)
+            || place >= device.Elements.Count)
+        {
+            return null;
+        }
+
+        var tree = device.GetElementTree();
+        if (tree.FindElement(device.Elements[place]) is not { } node)
+        {
+            return null;
+        }
+
+        var places = Places(device);
+        var marks = new Context(ValueMarks.From((diagnostics ?? []).Select(d => d.Diagnostic)), names, device);
+        DeviceElementLink Link(DeviceElementNode other) => new(ElementTitle(other.Element), TypeText(other.Element, marks), WithinOf(other.Element, places));
+
+        var depth = 0;
+        for (var up = node.Parent; up is not null && depth <= tree.Elements.Count; up = up.Parent)
+        {
+            depth++;
+        }
+
+        var standsForDevice = StandsForDevice(tree, marks);
+        var last = node.Parent is { } parent ? ReferenceEquals(parent.Children[^1], node) : ReferenceEquals(tree.Roots[^1], node);
+        return new DeviceElementView(
+            Line(node, depth, last, marks, places),
+            node.Parent is { } above && !ReferenceEquals(above, standsForDevice) ? Link(above) : null,
+            [.. node.Children.Select(Link)],
+            [.. node.ProcessData.Select(d => (IsoElement)d.ProcessData), .. node.Properties.Select(p => p.Property)],
+            ReferenceEquals(node, standsForDevice));
+    }
+
+    /// <summary>
+    /// The element of a device a path below it starts at, e.g. <c>DET[2]</c> for <c>DET[2]/DOR[0]</c>, or
+    /// <see langword="null"/> if it starts elsewhere.
+    /// </summary>
+    /// <param name="within">The path below the device, counted from 0, as <see cref="ElementTarget.Within"/> gives it.</param>
+    public static string? ElementPath(string? within)
+    {
+        var first = within?.Split('/')[0];
+        return first is { Length: > 5 } && first.StartsWith("DET[", StringComparison.Ordinal) && first[^1] == ']'
+            && int.TryParse(first.AsSpan(4, first.Length - 5), NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                ? first
+                : null;
+    }
+
+    // Each element's place in the device's list, which a path below the device counts by.
+    private static Dictionary<IsoDeviceElement, int> Places(IsoDevice device)
+    {
+        var places = new Dictionary<IsoDeviceElement, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < device.Elements.Count; i++)
+        {
+            places.TryAdd(device.Elements[i], i);
+        }
+
+        return places;
+    }
+
+    private static string WithinOf(IsoDeviceElement element, Dictionary<IsoDeviceElement, int> places) =>
+        string.Create(CultureInfo.InvariantCulture, $"DET[{places[element]}]");
+
+    // The type, e.g. "Section", or what the diagnostics say about it, e.g. "Type missing".
+    private static string TypeText(IsoDeviceElement element, Context marks) =>
+        marks.Of(element, nameof(element.Type)) is { } mark ? $"Type {ValueMarks.Describe(mark)}" : ModelTree.EnumText(element.Type);
 
     /// <summary>
     /// The element structure of a device, built by the library, as nested boxes: at most <paramref name="most"/>
@@ -248,32 +359,38 @@ public static class DeviceOverview
         }
     }
 
+    // The one top-level element, if it is of type device: it stands for the device itself.
+    private static DeviceElementNode? StandsForDevice(DeviceElementTree tree, Context marks) =>
+        tree.Roots is [{ Element.Type: IsoDeviceElementType.Device } root] && marks.Of(root.Element, nameof(root.Element.Type)) is null
+            ? root
+            : null;
+
     // What every line of a tree is described with.
     private sealed record Context(ValueMarks Marks, IDdiDictionary? Names, IsoDevice Device)
     {
         public ModelField? Of(IsoElement element, string field) => Marks.Of(element, field);
     }
 
-    private static DeviceElementLine Line(DeviceElementNode node, int depth, bool last, Context marks)
+    private static DeviceElementLine Line(DeviceElementNode node, int depth, bool last, Context marks, Dictionary<IsoDeviceElement, int> places)
     {
         var element = node.Element;
-        var type = marks.Of(element, nameof(element.Type)) is { } typeMark
-            ? $"Type {ValueMarks.Describe(typeMark)}"
-            : ModelTree.EnumText(element.Type);
+        var type = TypeText(element, marks);
         var number = marks.Of(element, nameof(element.Number)) is { } numberMark
-            ? $"number {ValueMarks.Describe(numberMark)}"
-            : string.Create(CultureInfo.InvariantCulture, $"number {element.Number}");
+            ? ValueMarks.Describe(numberMark)
+            : element.Number.ToString(CultureInfo.InvariantCulture);
         return new DeviceElementLine(
             element,
             depth,
             ElementTitle(element),
-            $"{type}, {number}",
+            $"{type}, number {number}",
             node.Parent is { } parent ? ElementTitle(parent.Element) : null,
             [.. node.ProcessData.Select(d => ProcessData(d, marks))],
             [.. node.Properties.Select(p => Property(p, marks))],
             type,
             last,
-            node.Children.Count > 0);
+            node.Children.Count > 0,
+            WithinOf(element, places),
+            number);
     }
 
     private static string ElementTitle(IsoDeviceElement element) =>

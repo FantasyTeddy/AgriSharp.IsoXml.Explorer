@@ -16,6 +16,22 @@ public class ModelTreeTests
     }
 
     [Fact]
+    public async Task Shows_a_device_elements_values()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var boom = set.TaskData.Devices[0].Elements[1];
+
+        var details = ModelTree.Details(set, boom);
+
+        Assert.Equal(("DET", "DET2 · Boom", "Device element"), (details.Code, details.Title, ModelTree.Kind(boom)));
+        Assert.Equal(
+            [("Id", "DET2"), ("ObjectId", "2"), ("Type", "Function"), ("Designator", "Boom"), ("Number", "1"), ("ParentObjectId", "1")],
+            details.Fields.Select(f => (f.Name, f.Value)));
+        Assert.Equal([("ObjectReferences", "DOR", 1)], details.Children.Select(c => (c.Name, c.Code, c.Count)));
+        Assert.Empty(details.ReferencedBy);
+    }
+
+    [Fact]
     public async Task Shows_the_roots_values_and_what_it_holds()
     {
         var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);

@@ -120,6 +120,7 @@ public static class ModelTree
         IsoDevice => "Device",
         IsoProduct => "Product",
         IsoWorker => "Worker",
+        IsoDeviceElement => "Device element",
         _ => "Element",
     };
 
@@ -271,6 +272,17 @@ public static class ModelTree
                 fields.Add(nameof(w.EMail), w.EMail);
                 break;
 
+            // An element of a device, which the details show when it is chosen in the device's tree.
+            case IsoDeviceElement e:
+                fields.Add(nameof(e.Id), e.Id);
+                fields.Add(nameof(e.ObjectId), Number<ushort>(e.ObjectId));
+                fields.Add(nameof(e.Type), EnumText(e.Type));
+                fields.Add(nameof(e.Designator), e.Designator);
+                fields.Add(nameof(e.Number), Number<ushort>(e.Number));
+                fields.Add(nameof(e.ParentObjectId), Number<ushort>(e.ParentObjectId));
+                Count(nameof(e.ObjectReferences), "DOR", e.ObjectReferences.Count);
+                break;
+
             // The root, whose values the details show while no element is chosen.
             case IsoTaskData r:
                 fields.Add(nameof(r.VersionMajor), ((int)r.VersionMajor).ToString(CultureInfo.InvariantCulture));
@@ -317,7 +329,7 @@ public static class ModelTree
             children,
             unknownAttributes,
             unknownElements,
-            element is IsoTaskData
+            element is IsoTaskData or IsoDeviceElement
                 ? []
                 : [.. Groups(set).SelectMany(g => g.Elements).Where(e => References(e).Any(r => ReferenceEquals(r, element)))]);
     }

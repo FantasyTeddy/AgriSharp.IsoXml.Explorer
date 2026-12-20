@@ -176,7 +176,7 @@
                         <Icon Name="close" />
                     </button>
                 </div>
-                <ModelView Set="current" Target="Selection.In(current)" Names="DdiNames.Dictionary" OnSelect="SelectElement" OnView="ShowView" @ref="_model" />
+                <ModelView Set="current" Target="Selection.In(current)" Names="DdiNames.Dictionary" OnSelect="SelectElement" OnView="ShowView" OnLoadNames="() => _settings!.OpenAsync()" @ref="_model" />
             </div>
         </div>
 

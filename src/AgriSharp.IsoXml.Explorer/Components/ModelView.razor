@@ -43,7 +43,7 @@
         }
         else
         {
-            var element = Target!.Element;
+            var element = Shown(Target!);
             <p class="details-kind" id="details-kind">
                 <Icon Name="@KindIcons.Of(details.Code)" />
                 @ModelTree.Kind(element)
@@ -83,7 +83,7 @@
                     <p id="rename-hint" class="hint">Changes the set in this tab only; a download contains the new name.</p>
                 }
             }
-            @if (Target is { Within: { } within, WithinText: { } withinText })
+            @if (_notesWithin && Target is { Within: { } within, WithinText: { } withinText })
             {
                 <p class="message message-info">
                     The element chosen is inside this one: @withinText (path <code>@within</code>, counted from 0).
@@ -199,6 +199,57 @@
                     }
                 }
             }
+            else if (_deviceElement is { } part && Target!.Element is IsoDevice owner)
+            {
+                <dl class="details-facts">
+                    <div class="details-fact">
+                        <dt>Device</dt>
+                        <dd><button type="button" class="link-button" @onclick="() => ShowPartAsync(owner, null)">@ModelTree.Name(owner)</button></dd>
+                    </div>
+                    @Text("Type", part.Line.Type)
+                    @Text("Number", part.Line.Number)
+                    @if (part.Parent is { } parent)
+                    {
+                        <div class="details-fact">
+                            <dt>In</dt>
+                            <dd>
+                                <button type="button" class="link-button" @onclick="() => ShowPartAsync(owner, parent.Within)">@parent.Title</button>
+                                <span class="details-fact-note">@parent.Type</span>
+                            </dd>
+                        </div>
+                    }
+                    @if (part.Children.Count > 0)
+                    {
+                        <div class="details-fact">
+                            <dt>Holds</dt>
+                            @foreach (var child in part.Children.Take(TasksShown))
+                            {
+                                <dd>
+                                    <button type="button" class="link-button" @onclick="() => ShowPartAsync(owner, child.Within)">@child.Title</button>
+                                    <span class="details-fact-note">@child.Type</span>
+                                </dd>
+                            }
+                            @if (part.Children.Count > TasksShown)
+                            {
+                                <dd class="muted">@Counts.Of(part.Children.Count - TasksShown, "more", "more"); Devices lists all.</dd>
+                            }
+                        </div>
+                    }
+                </dl>
+                @if (part.Line.ProcessData.Count + part.Line.Properties.Count > 0)
+                {
+                    <div class="details-values">
+                        <DeviceValues Caption="Process data" Values="part.Line.ProcessData" Device="owner" IdPrefix="details-d" Names="Names" OnLoadNames="OnLoadNames" />
+                        <DeviceValues Caption="Properties" Values="part.Line.Properties" Device="owner" IdPrefix="details-p" Names="Names" OnLoadNames="OnLoadNames" />
+                    </div>
+                }
+                <div class="button-row">
+                    <button type="button" class="button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Devices)">
+                        <Icon Name="devices" />
+                        Show in Devices
+                    </button>
+                </div>
+            }
             else if (_device is { } device)
             {
                 <dl class="details-facts">
@@ -261,7 +312,7 @@
                 <ol class="diagnostic-list details-problems" role="list" aria-labelledby="details-problems-heading">
                     @foreach (var entry in _problems.Take(_problemLimit))
                     {
-                        <DiagnosticItem Entry="entry" Here="element" OnShow="ShowWithinAsync" />
+                        <DiagnosticItem Entry="entry" Here="Target!.Element" HereWithin="@_deviceElement?.Line.Within" OnShow="ShowWithinAsync" />
                     }
                 </ol>
                 <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />

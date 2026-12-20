@@ -48,6 +48,9 @@ public sealed partial class ModelView : IAsyncDisposable
     private FieldRow? _field;
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
+    private DeviceElementView? _deviceElement;
+    // Whether the details say which element inside the chosen one the choice leads to, e.g. from a problem.
+    private bool _notesWithin;
     private IReadOnlyList<DiagnosticEntry> _problems = [];
 
     // The pictures: the outline of the partfield or the task's partfield, a device's structure, and the colours of the
@@ -94,6 +97,10 @@ public sealed partial class ModelView : IAsyncDisposable
     [Parameter]
     public IDdiDictionary? Names { get; set; }
 
+    /// <summary>Called when the user wants to load a DDI export from a DDI's popover.</summary>
+    [Parameter]
+    public EventCallback OnLoadNames { get; set; }
+
     [Inject]
     private IJSRuntime JS { get; set; } = null!;
 
@@ -118,7 +125,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
     // E.g. "PFD1 · 9 values", or "the set · 8 values" for the root.
     private string PropertiesOf(ModelDetails values) =>
-        $"{(_details is null ? "the set" : IdOf(Target!.Element) ?? values.Code)} · {Counts.Of(values.Fields.Count, "value", "values")}";
+        $"{(_details is null ? "the set" : IdOf(Shown(Target!)) ?? values.Code)} · {Counts.Of(values.Fields.Count, "value", "values")}";
 
     public async ValueTask DisposeAsync()
     {
@@ -250,14 +257,14 @@ public sealed partial class ModelView : IAsyncDisposable
 
     private void Show(ElementTarget? target)
     {
-        if (target?.Element != _shownTarget?.Element)
+        if (target?.Element != _shownTarget?.Element || target?.Within != _shownTarget?.Within)
         {
             _renaming = false;
             _problemLimit = ProblemsShown;
         }
 
         _shownTarget = target;
-        (_task, _field, _fieldTasks, _device, _problems, _referrers) = (null, null, [], null, [], []);
+        (_task, _field, _fieldTasks, _device, _deviceElement, _problems, _referrers) = (null, null, [], null, null, [], []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -266,11 +273,26 @@ public sealed partial class ModelView : IAsyncDisposable
             return;
         }
 
-        _names = NameEdits.Of(target.Element);
-        _details = Details(target.Element);
+        // An element chosen in a device's tree is shown on its own, with its values and its problems; the element that
+        // stands for the device, as the device. A path further in is noted.
+        var part = target is { Element: IsoDevice owner, Within: not null }
+            ? DeviceOverview.Element(owner, target.Within, Set.Diagnostics, Names)
+            : null;
+        _deviceElement = part is { StandsForDevice: false } ? part : null;
+        _notesWithin = target.Within is not null && target.Within != part?.Line.Within;
+        var shown = Shown(target);
+        _names = _deviceElement is null ? NameEdits.Of(target.Element) : [];
+        _details = Details(shown);
         _detailsNamedBy = Names;
         _problems = [.. ByElement().GetValueOrDefault(target.Element, [])
+            .Where(e => _deviceElement is null || Holds(shown, e.Diagnostic.Element)
+                || _deviceElement.Objects.Contains(e.Diagnostic.Element, ReferenceEqualityComparer.Instance))
             .OrderByDescending(e => e.Diagnostic.Severity)];
+        if (_deviceElement is not null)
+        {
+            _referrers = [];
+            return;
+        }
 
         var diagnostics = Set.Diagnostics.Select(d => d.Diagnostic).ToList();
         switch (target.Element)
@@ -325,6 +347,30 @@ public sealed partial class ModelView : IAsyncDisposable
     }
 
     private static string? IdOf(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
+
+    // The element the details show: the chosen one, or the device element chosen within it.
+    private IsoElement Shown(ElementTarget target) => _deviceElement?.Line.Element ?? target.Element;
+
+    // Whether a problem is about the element or something inside it.
+    private static bool Holds(IsoElement element, IsoElement? about)
+    {
+        for (var at = about; at is not null; at = at.Parent)
+        {
+            if (ReferenceEquals(at, element))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Another element of the chosen device, or the device itself.
+    private async Task ShowPartAsync(IsoDevice device, string? within)
+    {
+        await OnSelect.InvokeAsync(new ElementTarget(device, within));
+        FocusDetails();
+    }
 
     // The set's main counts, for its overview.
     private IEnumerable<(int Count, string Label)> Stats()

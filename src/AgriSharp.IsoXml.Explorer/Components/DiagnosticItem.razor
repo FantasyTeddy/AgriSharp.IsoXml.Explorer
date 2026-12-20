@@ -22,7 +22,7 @@
             {
                 <span>@where</span>
             }
-            @if (ElementTarget.Of(Entry.Diagnostic) is { } target && !(ReferenceEquals(target.Element, Here) && target.Within is null))
+            @if (ElementTarget.Of(Entry.Diagnostic) is { } target && !IsHere(target))
             {
                 <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
             }
@@ -46,6 +46,13 @@
     [Parameter]
     public IsoElement? Here { get; set; }
 
+    /// <summary>
+    /// The element of the device <see cref="Here"/> whose details list the diagnostic, e.g. <c>DET[2]</c>, if they show
+    /// one: no button leads to it, or to the process data and properties it refers to, again.
+    /// </summary>
+    [Parameter]
+    public string? HereWithin { get; set; }
+
     /// <summary>Called with the element the diagnostic is about, when the user asks to see it.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
@@ -63,4 +70,11 @@
         DiagnosticSeverity.Warning => "Warning",
         _ => "Note",
     };
+
+    // Whether the diagnostic leads to the details it is listed in.
+    private bool IsHere(ElementTarget target) =>
+        ReferenceEquals(target.Element, Here)
+        && (HereWithin is null
+            ? target.Within is null
+            : DeviceOverview.ElementPath(target.Within) is not { } path || path == HereWithin);
 }

@@ -89,6 +89,37 @@ public class DeviceOverviewTests
     }
 
     [Fact]
+    public async Task Finds_a_chosen_element_with_its_parent_and_children()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var device = set.TaskData.Devices[0];
+
+        var boom = DeviceOverview.Element(device, "DET[1]");
+        Assert.NotNull(boom);
+        Assert.Equal(("Boom", "Function", "1", "DET[1]"), (boom.Line.Title, boom.Line.Type, boom.Line.Number, boom.Line.Within));
+        // The sprayer element stands for the device: the boom lies in no other element.
+        Assert.Null(boom.Parent);
+        Assert.Equal([("Section 1", "Section", "DET[2]"), ("Section 2", "Section", "DET[3]")], boom.Children.Select(c => (c.Title, c.Type, c.Within)));
+        Assert.Equal([("Rate", "DDI 1", "l/ha", ValueSource.Device)], Rows(boom.Line.ProcessData));
+        // Its process data lie in the device: problems about them are found by these.
+        Assert.Equal([device.ProcessData.Single(d => d.Designator == "Rate")], boom.Objects);
+        Assert.False(boom.StandsForDevice);
+        Assert.True(DeviceOverview.Element(device, "DET[0]")!.StandsForDevice);
+
+        // A path to something inside an element leads to the element.
+        var section = DeviceOverview.Element(device, "DET[3]/DOR[0]");
+        Assert.Equal(("Section 2", "Boom", "DET[1]"), (section!.Line.Title, section.Parent?.Title, section.Parent?.Within));
+        Assert.Empty(section.Children);
+
+        Assert.Null(DeviceOverview.Element(device, null));
+        Assert.Null(DeviceOverview.Element(device, "DET[99]"));
+        Assert.Null(DeviceOverview.Element(device, "DPD[0]"));
+        Assert.Null(DeviceOverview.Element(device, "DET[x]"));
+        Assert.Equal("DET[3]", DeviceOverview.ElementPath("DET[3]/DOR[0]"));
+        Assert.Null(DeviceOverview.ElementPath("DPD[0]"));
+    }
+
+    [Fact]
     public async Task Shows_the_elements_depth_first_with_their_process_data_and_units()
     {
         var set = await ExampleSet.CreateAsync(Token);
@@ -113,6 +144,7 @@ public class DeviceOverviewTests
         // The sprayer element stands for the device; each line knows whether it is its parent's last child.
         Assert.True(tree.RootIsDevice);
         Assert.Equal([(true, true), (false, true), (false, false), (true, false), (false, false), (true, false)], tree.Lines.Select(l => (l.Last, l.HasChildren)));
+        Assert.Equal(["DET[0]", "DET[1]", "DET[2]", "DET[3]", "DET[4]", "DET[5]"], tree.Lines.Select(l => l.Within));
         Assert.Empty(tree.Lines[4].ProcessData);
         Assert.Empty(tree.BrokenLinks);
     }

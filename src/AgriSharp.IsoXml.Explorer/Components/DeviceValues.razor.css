@@ -1,0 +1,63 @@
+.device-values {
+    margin-top: var(--space-1);
+}
+
+.device-values-caption {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.device-values ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* A row: the name takes the room, the DDI and the unit or value keep theirs on the right. */
+.device-value {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 1px 0;
+}
+
+.device-value-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.device-value-dictionary,
+.device-value-problem {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.device-value-problem {
+    color: var(--warning);
+}
+
+.device-value-missing {
+    color: var(--warning);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+.device-value-shown {
+    min-width: 2.5rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.device-value-source {
+    margin-left: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.device-value-shown.device-value-source {
+    margin-left: 0;
+}

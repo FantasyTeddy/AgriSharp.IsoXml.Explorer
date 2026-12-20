@@ -1,0 +1,122 @@
+@using System.Globalization
+@using AgriSharp.IsoXml.Model
+
+@* A caption, then one row per value of a device element: its name, its DDI and its unit or value. A DDI the data
+   dictionary names opens what is known about it from the name, with the dictionary's name below where it differs; any
+   other from a chip. Nothing without values. *@
+@if (Values.Count > 0)
+{
+    <div class="device-values">
+        <p class="device-values-caption">@Caption</p>
+        <ul role="list">
+            @foreach (var (value, row) in Values.Select((v, r) => (v, r)))
+            {
+                var id = IdPrefix + row.ToString(CultureInfo.InvariantCulture);
+                <li class="device-value">
+                    <span class="device-value-name">
+                        @if (value.Ddi is { Name: { } dictionaryName } named)
+                        {
+                            <DdiInfo Id="@id" Label="named" Loaded="Names is not null" Shown="@ShownBy(value)" OnLoadNames="OnLoadNames">@value.Name</DdiInfo>
+                            @if (!string.Equals(dictionaryName, value.Name, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="device-value-dictionary">@dictionaryName</span>
+                            }
+                        }
+                        else
+                        {
+                            @value.Name
+                        }
+                        @if (value.Problem is { } problem)
+                        {
+                            <span class="device-value-problem">@problem</span>
+                        }
+                    </span>
+                    @if (value.Ddi is null)
+                    {
+                        <span class="device-value-missing">DDI @value.DdiProblem</span>
+                    }
+                    else if (value.Ddi.Name is null)
+                    {
+                        <DdiInfo Id="@id" Label="value.Ddi" Loaded="Names is not null" Shown="@ShownBy(value)" OnLoadNames="OnLoadNames" />
+                    }
+                    @Shown(value)
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    /// <summary>What the values are, e.g. "Process data".</summary>
+    [Parameter, EditorRequired]
+    public string Caption { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DeviceValueLine> Values { get; set; } = [];
+
+    /// <summary>The device the values belong to, named in what the DDI's popover says.</summary>
+    [Parameter, EditorRequired]
+    public IsoDevice Device { get; set; } = null!;
+
+    /// <summary>What the IDs of the DDI popovers start with: unique on the page.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = "";
+
+    /// <summary>The data dictionary the user loaded, if any.</summary>
+    [Parameter]
+    public IDdiDictionary? Names { get; set; }
+
+    /// <summary>Called when the user wants to load a DDI export from a DDI's popover.</summary>
+    [Parameter]
+    public EventCallback OnLoadNames { get; set; }
+
+    // The unit or value: from the device, or from the data dictionary (marked so); a dash where the device shows the
+    // values without a unit; "raw" where neither the device nor a dictionary says how to read them.
+    private RenderFragment Shown(DeviceValueLine value) => __builder =>
+    {
+        if (value.Shown is { } shown)
+        {
+            <span class="device-value-shown">
+                @shown
+                @if (value.Source == ValueSource.Dictionary)
+                {
+                    <span class="device-value-source" title="Scaled by the data dictionary: the device gives no value presentation">dictionary</span>
+                }
+                else if (value.Source == ValueSource.Raw)
+                {
+                    <span class="device-value-source" title="@RawTitle">raw</span>
+                }
+            </span>
+        }
+        else if (value.Source == ValueSource.Raw && value.Problem is null)
+        {
+            <span class="device-value-shown device-value-source" title="@RawTitle">raw</span>
+        }
+        else if (value.Problem is null)
+        {
+            <span class="device-value-shown muted" title="No unit"><span aria-hidden="true">–</span><span class="visually-hidden">no unit</span></span>
+        }
+    };
+
+    private string RawTitle => Names is null
+        ? "Raw values: the device gives no value presentation; load a DDI export for the DDI's unit"
+        : "Raw values: neither the device nor the DDI export says how to read them";
+
+    // How the device shows the values, for the DDI's popover; nothing where a problem stands in the way, which the row
+    // says. A property's Shown holds its value, a process data's the unit.
+    private string? ShownBy(DeviceValueLine value)
+    {
+        if (value.Problem is not null)
+        {
+            return null;
+        }
+
+        var by = string.IsNullOrWhiteSpace(Device.Designator) ? "by the device" : $"by the {Device.Designator}";
+        return value.Source switch
+        {
+            ValueSource.Device => value.Shown is null ? $"without a unit, {by}" : $"{value.Shown}, {by}",
+            ValueSource.Dictionary => "in the DDI's unit, as the device gives no usable value presentation",
+            _ => "raw, as the device gives no usable value presentation",
+        };
+    }
+}

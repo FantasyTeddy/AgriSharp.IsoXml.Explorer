@@ -267,6 +267,16 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await elements.GetByRole(AriaRole.Button, new() { Name = "Boom", Exact = true }).ClickAsync();
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex(@"select=DVC1/DET\[1\]"));
         await Expect(elements.Locator(".device-element-title[aria-current='true'] .device-element-name")).ToHaveTextAsync("Boom");
+        // The details show the element, with its values, and lead to the elements in it.
+        var details = _page.Locator(".model-details");
+        await Expect(details.Locator("h2")).ToHaveTextAsync("Boom");
+        await Expect(details.Locator(".details-kind")).ToContainTextAsync("Device element");
+        await Expect(details.Locator(".device-value")).ToHaveTextAsync(new Regex(@"^\s*Rate\s*DDI 1\s*l/ha\s*$"), new() { UseInnerText = true });
+        await Expect(_page.Locator(".properties-of")).ToContainTextAsync("DET2");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Section 2", Exact = true }).ClickAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex(@"select=DVC1/DET\[3\]"));
+        await Expect(details.Locator("h2")).ToHaveTextAsync("Section 2");
+        await Expect(elements.Locator(".device-element-title[aria-current='true'] .device-element-name")).ToHaveTextAsync("Section 2");
 
         await devices.GetByRole(AriaRole.Button, new() { Name = "Details of Sprayer", Exact = true }).ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Sprayer");

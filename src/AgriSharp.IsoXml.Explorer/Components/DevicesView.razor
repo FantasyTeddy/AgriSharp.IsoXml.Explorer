@@ -227,12 +227,8 @@
     {
         var tree = TreeOf(card.Device);
         var limit = _lineLimits.GetValueOrDefault(card.Device, MoreButton.PageSize);
-        // Each element is chosen by its path below the device, e.g. DET[1], as the page addresses it.
-        var places = new Dictionary<IsoDeviceElement, int>(ReferenceEqualityComparer.Instance);
-        for (var e = 0; e < card.Device.Elements.Count; e++)
-        {
-            places.TryAdd(card.Device.Elements[e], e);
-        }
+        // Each element is chosen by its path below the device, e.g. DET[1]; a path inside one, e.g. to a problem, marks it.
+        var chosenWithin = ReferenceEquals(card.Device, Selected) ? DeviceOverview.ElementPath(SelectedWithin) : null;
 
         if (tree.BrokenLinks.Count > 0)
         {
@@ -260,8 +256,8 @@
         {
             var root = tree.Lines[0];
             <div class="device-own">
-                @Values("Process data", root.ProcessData, card, $"device-{index}-0-d")
-                @Values("Properties", root.Properties, card, $"device-{index}-0-p")
+                <DeviceValues Caption="Process data" Values="root.ProcessData" Device="card.Device" IdPrefix="@($"device-{index}-0-d")" Names="Names" OnLoadNames="OnLoadNames" />
+                <DeviceValues Caption="Properties" Values="root.Properties" Device="card.Device" IdPrefix="@($"device-{index}-0-p")" Names="Names" OnLoadNames="OnLoadNames" />
             </div>
         }
 
@@ -279,8 +275,8 @@
                         rails.RemoveRange(depth, rails.Count - depth);
                     }
 
-                    var within = string.Create(CultureInfo.InvariantCulture, $"DET[{places[line.Element]}]");
-                    var chosen = ReferenceEquals(card.Device, Selected) && within == SelectedWithin;
+                    var within = line.Within;
+                    var chosen = within == chosenWithin;
                     var id = place;
                     <li class="device-element">
                         @* Deeper elements keep the rails of this many levels, so that a long chain stays readable on a narrow screen. *@
@@ -295,8 +291,8 @@
                                 <span class="device-type" title="@line.Kind" aria-hidden="true">@line.Type</span>
                                 <span class="visually-hidden">@($", {line.Kind}{(line.Parent is { } parent ? $", in {parent}" : "")}")</span>
                             </p>
-                            @Values("Process data", line.ProcessData, card, $"device-{index}-{id}-d")
-                            @Values("Properties", line.Properties, card, $"device-{index}-{id}-p")
+                            <DeviceValues Caption="Process data" Values="line.ProcessData" Device="card.Device" IdPrefix="@($"device-{index}-{id}-d")" Names="Names" OnLoadNames="OnLoadNames" />
+                            <DeviceValues Caption="Properties" Values="line.Properties" Device="card.Device" IdPrefix="@($"device-{index}-{id}-p")" Names="Names" OnLoadNames="OnLoadNames" />
                         </div>
                     </li>
                     rails.Add(!line.Last);
@@ -308,105 +304,6 @@
     };
 
     private const int MaximumIndent = 6;
-
-    // A caption, then one row per value: its name, its DDI and its unit or value. A DDI the data dictionary names opens
-    // what is known about it from the name, with the dictionary's name below where it differs; any other from a chip.
-    private RenderFragment Values(string caption, IReadOnlyList<DeviceValueLine> values, DeviceCard card, string idPrefix) => __builder =>
-    {
-        if (values.Count == 0)
-        {
-            return;
-        }
-
-        <div class="device-values">
-            <p class="device-values-caption">@caption</p>
-            <ul role="list">
-                @foreach (var (value, row) in values.Select((v, r) => (v, r)))
-                {
-                    var id = idPrefix + row.ToString(CultureInfo.InvariantCulture);
-                    <li class="device-value">
-                        <span class="device-value-name">
-                            @if (value.Ddi is { Name: { } dictionaryName } named)
-                            {
-                                <DdiInfo Id="@id" Label="named" Loaded="Names is not null" Shown="@ShownBy(value, card)" OnLoadNames="OnLoadNames">@value.Name</DdiInfo>
-                                @if (!string.Equals(dictionaryName, value.Name, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    <span class="device-value-dictionary">@dictionaryName</span>
-                                }
-                            }
-                            else
-                            {
-                                @value.Name
-                            }
-                            @if (value.Problem is { } problem)
-                            {
-                                <span class="device-value-problem">@problem</span>
-                            }
-                        </span>
-                        @if (value.Ddi is null)
-                        {
-                            <span class="device-value-missing">DDI @value.DdiProblem</span>
-                        }
-                        else if (value.Ddi.Name is null)
-                        {
-                            <DdiInfo Id="@id" Label="value.Ddi" Loaded="Names is not null" Shown="@ShownBy(value, card)" OnLoadNames="OnLoadNames" />
-                        }
-                        @Shown(value)
-                    </li>
-                }
-            </ul>
-        </div>
-    };
-
-    // The unit or value: from the device, or from the data dictionary (marked so); a dash where the device shows the
-    // values without a unit; "raw" where neither the device nor a dictionary says how to read them.
-    private RenderFragment Shown(DeviceValueLine value) => __builder =>
-    {
-        if (value.Shown is { } shown)
-        {
-            <span class="device-value-shown">
-                @shown
-                @if (value.Source == ValueSource.Dictionary)
-                {
-                    <span class="device-value-source" title="Scaled by the data dictionary: the device gives no value presentation">dictionary</span>
-                }
-                else if (value.Source == ValueSource.Raw)
-                {
-                    <span class="device-value-source" title="@RawTitle">raw</span>
-                }
-            </span>
-        }
-        else if (value.Source == ValueSource.Raw && value.Problem is null)
-        {
-            <span class="device-value-shown device-value-source" title="@RawTitle">raw</span>
-        }
-        else if (value.Problem is null)
-        {
-            <span class="device-value-shown muted" title="No unit"><span aria-hidden="true">–</span><span class="visually-hidden">no unit</span></span>
-        }
-    };
-
-    private string RawTitle => Names is null
-        ? "Raw values: the device gives no value presentation; load a DDI export for the DDI's unit"
-        : "Raw values: neither the device nor the DDI export says how to read them";
-
-    // How the device shows the values, for the DDI's popover; nothing where a problem stands in the way, which the row
-    // says. A property's Shown holds its value, a process data's the unit.
-    private static string? ShownBy(DeviceValueLine value, DeviceCard card)
-    {
-        if (value.Problem is not null)
-        {
-            return null;
-        }
-
-        var by = string.IsNullOrWhiteSpace(card.Device.Designator) ? "by the device" : $"by the {card.Device.Designator}";
-        return value.Source switch
-        {
-            ValueSource.Device => value.Shown is null ? $"without a unit, {by}" : $"{value.Shown}, {by}",
-            ValueSource.Dictionary => "in the DDI's unit, as the device gives no usable value presentation",
-            _ => "raw, as the device gives no usable value presentation",
-        };
-    }
 
     // One row for all tasks: those that allocate or connect the device, then those that only log it; a task whose
     // TimeLogs log the device is marked so.
