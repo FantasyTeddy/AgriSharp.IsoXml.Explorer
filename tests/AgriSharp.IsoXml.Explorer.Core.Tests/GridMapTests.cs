@@ -56,7 +56,7 @@ public class GridMapTests
         Assert.Equal(
             ["130 l/ha to under 152 l/ha", "152 l/ha to under 175 l/ha", "175 l/ha to under 197 l/ha", "197 l/ha to under 220 l/ha", "220 l/ha to 242 l/ha"],
             map.Legend(null).Keys.Select(k => k.Label));
-        // 15000 in the south-west corner, 13000 in the dip west of the middle rows, 24230 in the north-east.
+        // 150 l/ha in the south-west corner, 130 l/ha in the dip west of the middle rows, about 242 l/ha in the north-east.
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(0, map.Colours[7 * 13]);
         Assert.Equal(4, map.Colours[^1]);
@@ -166,7 +166,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
         Assert.Equal(
-            [new GridKey("zero", "Zone 2 Low rate: 0"), new GridKey("ramp-1", "Zone 1 Standard rate: 20000"), new GridKey("ramp-5", "Zone 3 High rate: 25000")],
+            [new GridKey("zero", "Zone 2 Low rate: 0"), new GridKey("ramp-1", "Zone 1 Standard rate: 2000000"), new GridKey("ramp-5", "Zone 3 High rate: 2500000")],
             map.Legend(null).Keys);
     }
 
@@ -289,7 +289,7 @@ public class GridMapTests
     {
         var set = await ExampleSet.CreateAsync(Token);
         var task = Fertilizing(set);
-        var presentation = new IsoValuePresentation { Id = IsoId.Parse("VPN1"), Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
+        var presentation = new IsoValuePresentation { Id = IsoId.Parse("VPN1"), Offset = 0, Scale = 0.0001, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
         set.TaskData.ValuePresentations.Add(presentation);
         foreach (var zone in task.TreatmentZones)
         {
@@ -299,7 +299,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
         Assert.Equal("Zone 2 Low rate: 150 l/ha", map.Legend(null).Keys[0].Label);
-        Assert.Equal("DDI 1 (hex 0001) = 150 l/ha", ValueText.Quantity(task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0], 15_000));
+        Assert.Equal("DDI 1 (hex 0001) = 150 l/ha", ValueText.Quantity(task.TreatmentZones.Single(z => z.Code == 2).ProcessDataVariables[0], 1_500_000));
     }
 
     [Fact]

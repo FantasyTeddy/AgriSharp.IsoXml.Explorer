@@ -184,13 +184,14 @@ public static class ExampleSet
             ResponsibleWorker = taylor,
         };
         // The rates the tasks set are shown in l/ha, as the sprayer shows its own (see its device value presentation).
-        var litresPerHectare = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
+        // DDI 1 is in mm³/m² with a resolution of 0.01 (ISO 11783-11 data dictionary), so one raw unit is 0.0001 l/ha.
+        var litresPerHectare = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 0, Scale = 0.0001, NumberOfDecimals = 0, UnitDesignator = "l/ha" };
         root.ValuePresentations.Add(litresPerHectare);
 
-        // One treatment zone with the rate in the sprayer's DDI 1 (volume per area, mm³/m²): 200 l/ha.
+        // One treatment zone with the rate in the sprayer's DDI 1 (volume per area): 200 l/ha.
         fertilizing.DefaultTreatmentZoneCode = 1;
         var zone = new IsoTreatmentZone { Code = 1, Designator = "Standard rate" };
-        zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 20_000, Product = nitrogen, ValuePresentation = litresPerHectare });
+        zone.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = Raw(litresPerHectare, 200), Product = nitrogen, ValuePresentation = litresPerHectare });
         fertilizing.TreatmentZones.Add(zone);
         fertilizing.Times.Add(new IsoTime { Start = new DateTimeOffset(2027, 3, 15, 8, 0, 0, TimeSpan.FromHours(1)), Type = IsoTimeType.Planned });
         fertilizing.WorkerAllocations.Add(new IsoWorkerAllocation { Worker = taylor });
@@ -494,8 +495,8 @@ public static class ExampleSet
     }
 
     // A grid of each type over the fields' boundaries, in cells of about 33 m: zones for the fertilizing task (type 1),
-    // rates for the top dressing (type 2). The rates are in the sprayer's DDI 1 (volume per area, mm³/m²), as the
-    // fertilizing task's standard rate. All lie between 13,000 and 25,000, i.e. 130 to 250 l/ha.
+    // rates for the top dressing (type 2). The rates are in the sprayer's DDI 1 (volume per area), as the fertilizing
+    // task's standard rate, and lie between 130 and 250 l/ha.
     private const double CellNorthSize = 0.0003;
     private const double CellEastSize = 0.0005;
 
@@ -503,9 +504,9 @@ public static class ExampleSet
         TaskDataSet set, IsoTask fertilizing, IsoTask topDressing, IsoProduct nitrogen, IsoProduct tankMix, IsoValuePresentation litresPerHectare)
     {
         var low = new IsoTreatmentZone { Code = 2, Designator = "Low rate" };
-        low.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 15_000, Product = nitrogen, ValuePresentation = litresPerHectare });
+        low.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = Raw(litresPerHectare, 150), Product = nitrogen, ValuePresentation = litresPerHectare });
         var high = new IsoTreatmentZone { Code = 3, Designator = "High rate" };
-        high.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 25_000, Product = nitrogen, ValuePresentation = litresPerHectare });
+        high.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = Raw(litresPerHectare, 250), Product = nitrogen, ValuePresentation = litresPerHectare });
         fertilizing.TreatmentZones.Add(low);
         fertilizing.TreatmentZones.Add(high);
 
@@ -535,13 +536,18 @@ public static class ExampleSet
         {
             for (var column = 0; column < rates.Columns; column++)
             {
-                // Rising from west to east, with a dip in the middle rows.
-                rates.SetValues(row, column, 15_000 + (column * 10_000 / rates.Columns) - (Math.Abs(row - (rates.Rows / 2)) < 2 ? 2_000 : 0));
+                // From 150 l/ha, rising by up to 100 l/ha from west to east, with a dip of 20 l/ha in the middle rows.
+                var rate = 150 + (column * 100.0 / rates.Columns) - (Math.Abs(row - (rates.Rows / 2)) < 2 ? 20 : 0);
+                rates.SetValues(row, column, Raw(litresPerHectare, rate));
             }
         }
 
         set.SetGridCells(rates);
     }
+
+    // The raw value of a rate as presented.
+    private static int Raw(IsoValuePresentation presentation, double shown) =>
+        presentation.GetRawValue(shown) ?? throw new ArgumentOutOfRangeException(nameof(shown), shown, "The rate has no raw value.");
 
     // A grid over a boundary: from a little south-west of it, with as many cells as cover it.
     private static IsoGrid GridOver(IsoGridType type, (double East, double North)[] boundary)
@@ -797,8 +803,8 @@ public static class ExampleSet
             Designator = "Section state",
         });
         device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 30, Offset = 0, Scale = 0.0001, NumberOfDecimals = 2, UnitDesignator = "ha" });
-        // The rate in mm³/m² (see the treatment zones) as l/ha: 100 mm³/m² are 1 l/ha.
-        device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 31, Offset = 0, Scale = 0.01, NumberOfDecimals = 0, UnitDesignator = "l/ha" });
+        // The rate as l/ha: DDI 1 is in mm³/m² with a resolution of 0.01, and 100 mm³/m² are 1 l/ha.
+        device.ValuePresentations.Add(new IsoDeviceValuePresentation { ObjectId = 31, Offset = 0, Scale = 0.0001, NumberOfDecimals = 0, UnitDesignator = "l/ha" });
         return device;
     }
 

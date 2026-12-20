@@ -67,7 +67,7 @@ public class DdiNamesTests
         }
 
         var card = TaskOverview.Tasks(set, null, names)[0];
-        Assert.Contains(card.Rates, r => r.EndsWith("Made-up Rate (DDI 1, hex 0001) = 200.00 mu (data dictionary)", StringComparison.Ordinal));
+        Assert.Contains(card.Rates, r => r.EndsWith("Made-up Rate (DDI 1, hex 0001) = 20000.00 mu (data dictionary)", StringComparison.Ordinal));
 
         // The section states have no value presentation of the device: the dictionary's unit is named. Units the device
         // states are kept.
@@ -80,9 +80,9 @@ public class DdiNamesTests
         var map = await GridMap.ReadAsync(set, GridChoice.Of(set)[0].Grid, Token);
         var legend = map.Legend(names);
         Assert.Equal("zones by Made-up Rate (DDI 1, hex 0001), from the least to the most; in mu by the data dictionary", legend.Caption);
-        Assert.Equal("Zone 2 Low rate: 150.00 mu", legend.Keys[0].Label);
+        Assert.Equal("Zone 2 Low rate: 15000.00 mu", legend.Keys[0].Label);
         Assert.Same(legend, map.Legend(names));
-        Assert.EndsWith("Made-up Rate (DDI 1, hex 0001) = 150.00 mu (data dictionary)", map.Describe(0, 0, names), StringComparison.Ordinal);
+        Assert.EndsWith("Made-up Rate (DDI 1, hex 0001) = 15000.00 mu (data dictionary)", map.Describe(0, 0, names), StringComparison.Ordinal);
         Assert.Equal("zones by DDI 1 (hex 0001), from the least to the most", map.Legend(null).Caption);
     }
 
