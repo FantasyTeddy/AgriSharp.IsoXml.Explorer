@@ -18,7 +18,9 @@
     min-height: 0;
 }
 
+/* Positioned, so that texts only screen readers read stay inside it and do not make the page scroll. */
 .details-scroll {
+    position: relative;
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
@@ -109,17 +111,6 @@
     stroke: var(--map-field);
     stroke-width: 1.5px;
     stroke-linejoin: round;
-}
-
-.details-field {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.details-field .field-outline {
-    width: 2rem;
-    height: 2rem;
 }
 
 /* Bars: a track with a fill as long as the share. */
@@ -487,6 +478,185 @@
 
 .details-problems {
     margin-bottom: var(--space-3);
+}
+
+/* The task at a glance: a picture per subject in the column of the header's icon, then what the file says. */
+.summary {
+    display: grid;
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-sm);
+}
+
+.summary-row {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    padding: var(--space-2) 0;
+}
+
+.summary-row + .summary-row {
+    border-top: 1px solid var(--border);
+}
+
+.summary-pic {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.25rem;
+    color: var(--text-muted);
+}
+
+.summary-pic ::deep .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.summary-pic .field-outline {
+    width: 2.75rem;
+    height: 2.25rem;
+}
+
+.summary dd {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.summary-line {
+    display: block;
+}
+
+.summary-sub {
+    color: var(--text-muted);
+}
+
+.summary-note {
+    color: var(--text-muted);
+}
+
+/* Worked periods as a timeline: the first start, a strip with a piece per period, the last stop. */
+.worked-timeline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The times stay whole; the strip takes the room between them. */
+.worked-timeline > :not(.worked-strip) {
+    flex: none;
+    white-space: nowrap;
+}
+
+.worked-strip {
+    position: relative;
+    flex: 1;
+    min-width: 2rem;
+    height: 0.5rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--border);
+}
+
+/* A period too short to see still shows. */
+.worked-piece {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 2px;
+    border-radius: 999px;
+    background: var(--text-muted);
+}
+
+/* One of several things in a row, e.g. a product with the line below it. */
+.summary-item {
+    display: grid;
+}
+
+/* A name with links at the end of its line, e.g. to call a customer. */
+.summary-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* Their height is not part of the line's, so that the row is as high as one without them. */
+.summary-contact {
+    display: inline-flex;
+    flex: none;
+    margin-block: -0.5rem;
+    margin-left: auto;
+}
+
+/* A figure to take in at a glance: the time worked, an amount. */
+.summary-figure {
+    color: var(--text);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.summary-initials {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: var(--space-2);
+    border-radius: 50%;
+    background: var(--fill);
+    color: var(--text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+/* A device as a chip; a connected device below the one it is connected to, an elbow in the drawbar's colour from it. */
+.hitch,
+.hitch-children,
+.hitch-child {
+    display: block;
+}
+
+.device-chip {
+    display: inline-block;
+    padding: 0.125rem var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.hitch-children {
+    margin-left: 0.75rem;
+}
+
+.hitch-child {
+    position: relative;
+    padding: var(--space-1) 0 0 1.25rem;
+}
+
+.hitch-child::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1.25rem;
+    height: calc(var(--space-1) + 0.8rem);
+    border-bottom: 3px solid var(--text-muted);
+    border-left: 3px solid var(--text-muted);
+    border-bottom-left-radius: 4px;
+}
+
+/* The line on down to the next device connected to the same one. */
+.hitch-child:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-left: 3px solid var(--text-muted);
 }
 
 /* Facts: a label and one or more values beside it. */

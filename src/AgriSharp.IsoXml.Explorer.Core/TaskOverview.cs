@@ -8,7 +8,61 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <summary>A text that may lead to an element of the model tree.</summary>
 /// <param name="Text">The text, e.g. "North field".</param>
 /// <param name="Target">The element it names, if the tree shows it.</param>
-public sealed record Named(string Text, IsoElement? Target = null);
+/// <param name="Note">
+/// What the app adds about it, e.g. "responsible" for a worker, the area of a partfield or where a farm is.
+/// </param>
+public sealed record Named(string Text, IsoElement? Target = null, string? Note = null);
+
+/// <summary>A product allocated to a task.</summary>
+/// <param name="Product">The product.</param>
+/// <param name="Amount">How much, if stated, in the unit of the allocation's value presentation.</param>
+/// <param name="Mode">The transfer mode, e.g. "filling", if stated.</param>
+/// <param name="Ddi">What the amount is, as its DDI, if stated.</param>
+public sealed record ProductUse(Named Product, ProductAmount? Amount, string? Mode, DdiLabel? Ddi);
+
+/// <summary>An amount of a product.</summary>
+/// <param name="Number">The number, e.g. "1200".</param>
+/// <param name="Unit">Its unit, e.g. "l", if known.</param>
+/// <param name="ByDictionary">Whether the data dictionary scaled it, as the allocation's value presentation does not.</param>
+public sealed record ProductAmount(string Number, string? Unit, bool ByDictionary);
+
+/// <summary>When a task was worked on, short enough for one line.</summary>
+/// <param name="Text">
+/// The period with what repeats said once, e.g. "16 Mar 2027, 09:00–09:21"; the offset is left out when
+/// <paramref name="Offset"/> gives it. With several periods and no <paramref name="Timeline"/>, it says how many.
+/// </param>
+/// <param name="Offset">
+/// The offset of the times the text shows, short, e.g. "UTC+1", for a chip after them; <see langword="null"/> for none, and
+/// when words follow the times, as the text then writes the offset itself.
+/// </param>
+/// <param name="Timeline">
+/// Its periods along the time from the first start to the last stop, for two or more periods that all state a stop at
+/// or after their start, all in one offset, over a span of some length; else <see langword="null"/>.
+/// </param>
+/// <param name="Periods">How many periods it was worked in.</param>
+public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Timeline, int Periods);
+
+/// <summary>Worked periods along the time from the first start to the last stop.</summary>
+/// <param name="Dates">The day, e.g. "1 Aug 2027", or the first and last day, e.g. "1 Aug 2027 – 2 Aug 2027".</param>
+/// <param name="From">The first start's time of day, e.g. "09:30".</param>
+/// <param name="To">The last stop's time of day.</param>
+/// <param name="Pieces">The periods in the order they start.</param>
+public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
+
+/// <summary>A worked period on a timeline.</summary>
+/// <param name="From">Where it starts, as a share from 0 to 1 of the timeline.</param>
+/// <param name="To">Where it stops, as a share.</param>
+/// <param name="Times">When, e.g. "09:30–12:00", with dates when the timeline spans days.</param>
+public sealed record WorkedPiece(double From, double To, string Times);
+
+/// <summary>How to reach a customer, as the file states it; at least one is given.</summary>
+public sealed record CustomerContact(string? Phone, string? Mobile, string? EMail);
+
+/// <summary>Two devices of a task that its connections join, as positions in its list of devices.</summary>
+public sealed record DeviceLink(int First, int Second);
+
+/// <summary>A device of a task, as its position in <see cref="TaskCard.Devices"/>, with the devices connected to it.</summary>
+public sealed record DeviceNode(int Device, IReadOnlyList<DeviceNode> Connected);
 
 /// <summary>A task as a reader would describe it: what, where, for whom, when, with what.</summary>
 /// <param name="Task">The task.</param>
@@ -16,20 +70,28 @@ public sealed record Named(string Text, IsoElement? Target = null);
 /// <param name="Id">Its ID, if it has one.</param>
 /// <param name="Status">Its status.</param>
 /// <param name="Field">The partfield it is for, with its stated area.</param>
-/// <param name="Farm">The farm.</param>
-/// <param name="Customer">The customer.</param>
+/// <param name="Farm">
+/// The farm the task names, with where it is as the note if the file states it, e.g. "12345 Greenfield".
+/// </param>
+/// <param name="Customer">The customer the task names, with where they are as the note if the file states it.</param>
+/// <param name="Contact">How to reach that customer, if the file states it.</param>
 /// <param name="Planned">When it is planned to start.</param>
 /// <param name="PlannedAt">
 /// The same as a point in time, in ticks since 0001-01-01 UTC, for sorting; a time without an offset is read with the
 /// offset most times of the set state.
 /// </param>
 /// <param name="Worked">When it was worked on, as a period.</param>
+/// <param name="WorkedFor">
+/// How long it was worked on: the periods' lengths from start to stop, or else their stated durations; pauses between
+/// periods are not counted.
+/// </param>
 /// <param name="WorkedFrom">When the work started, as written.</param>
 /// <param name="WorkedAt">The same as a point in time like <paramref name="PlannedAt"/>, for sorting.</param>
 /// <param name="Rates">The values its treatment zones set, one line each.</param>
 /// <param name="Products">The products allocated to it.</param>
 /// <param name="Workers">The responsible worker and the allocated ones.</param>
 /// <param name="Devices">The allocated devices.</param>
+/// <param name="Links">The devices its connections join.</param>
 /// <param name="Grids">How many grids (e.g. a prescription map) it has.</param>
 /// <param name="TimeLogs">How many TimeLogs (recorded data) it has.</param>
 /// <param name="TimesNotRead">
@@ -48,15 +110,18 @@ public sealed record TaskCard(
     Named? Field,
     Named? Farm,
     Named? Customer,
+    CustomerContact? Contact,
     string? Planned,
     long? PlannedAt,
-    string? Worked,
+    WorkedSpan? Worked,
+    TimeSpan? WorkedFor,
     string? WorkedFrom,
     long? WorkedAt,
     IReadOnlyList<string> Rates,
-    IReadOnlyList<Named> Products,
+    IReadOnlyList<ProductUse> Products,
     IReadOnlyList<Named> Workers,
     IReadOnlyList<Named> Devices,
+    IReadOnlyList<DeviceLink> Links,
     int Grids,
     int TimeLogs,
     int TimesNotRead,
@@ -238,10 +303,11 @@ public static class TaskOverview
     {
         var field = task.Partfield?.Target is { } partfield
             ? new Named(
+                ModelTree.Name(partfield),
+                partfield,
                 marks.Of(partfield, nameof(partfield.Area)) is { } area
-                    ? $"{ModelTree.Name(partfield)} (area {ValueMarks.Describe(area)})"
-                    : $"{ModelTree.Name(partfield)} ({Area(partfield.Area)})",
-                partfield)
+                    ? $"area {ValueMarks.Describe(area)}"
+                    : Area(partfield.Area))
             : Name(task.Partfield);
 
         // A start that is missing or cannot be read holds the default (year 1), which would always come first.
@@ -250,7 +316,7 @@ public static class TaskOverview
         var workers = new List<Named>();
         if (Name(task.ResponsibleWorker) is { } responsible)
         {
-            workers.Add(responsible with { Text = $"{responsible.Text} (responsible)" });
+            workers.Add(responsible with { Note = "responsible" });
         }
 
         // A worker or device may be allocated several times, e.g. once per working period: list each once.
@@ -269,17 +335,39 @@ public static class TaskOverview
         }
 
         var devices = new List<Named>();
-        var deviceKeys = new HashSet<object>();
+        var deviceKeys = new List<object>();
         foreach (var allocation in task.DeviceAllocations)
         {
-            if (deviceKeys.Add(Key(allocation.Device) ?? allocation.ClientName))
+            var key = Key(allocation.Device) ?? allocation.ClientName;
+            if (!deviceKeys.Contains(key))
             {
+                deviceKeys.Add(key);
                 devices.Add(Name(allocation.Device) ?? new Named($"Device with client NAME {allocation.ClientName}"));
             }
         }
 
+        // A connection joins two allocated devices; one that names a device the task does not allocate is left out.
+        var links = new List<DeviceLink>();
+        foreach (var connection in task.Connections)
+        {
+            var first = Position(connection.FirstDevice);
+            var second = Position(connection.SecondDevice);
+            if (first >= 0 && second >= 0 && first != second
+                && !links.Exists(l => (l.First, l.Second) == (first, second) || (l.First, l.Second) == (second, first)))
+            {
+                links.Add(new DeviceLink(first, second));
+            }
+        }
+
         // Several allocations of one product are usual, e.g. a filling and an emptying: each is listed with its mode.
-        var products = new List<Named>();
+        // A connection names a device; an allocation may state only its client NAME.
+        int Position(Ref<IsoDevice>? device) =>
+            Key(device) is not { } key ? -1
+            : deviceKeys.IndexOf(key) is var at and >= 0 ? at
+            : device?.Target is { } target ? deviceKeys.IndexOf(target.ClientName)
+            : -1;
+
+        var products = new List<ProductUse>();
         foreach (var allocation in task.ProductAllocations)
         {
             if (Name(allocation.Product) is not { } product)
@@ -287,18 +375,17 @@ public static class TaskOverview
                 continue;
             }
 
-            var details = new List<string>();
-            if (allocation.TransferMode is { } mode)
-            {
-                details.Add(ModelTree.EnumText(mode).ToLowerInvariant());
-            }
-
+            ProductAmount? amount = null;
+            DdiLabel? label = null;
             if (allocation.QuantityDdi is { } ddi && allocation.QuantityValue is { } quantity)
             {
-                details.Add($"{ValueText.Ddi(ddi, names)} = {ValueScale.Of(allocation.ValuePresentation?.Target, ddi, names).Marked(quantity)}");
+                var scale = ValueScale.Of(allocation.ValuePresentation?.Target, ddi, names);
+                amount = new ProductAmount(scale.Number(quantity), scale.Unit, scale.Source == ValueSource.Dictionary);
+                label = ValueText.Label(ddi, names);
             }
 
-            products.Add(details.Count == 0 ? product : product with { Text = $"{product.Text}: {string.Join(", ", details)}" });
+            var mode = allocation.TransferMode is { } transfer ? ModelTree.EnumText(transfer).ToLowerInvariant() : null;
+            products.Add(new ProductUse(product, amount, mode, label));
         }
 
         var planned = Planned(times, assumed);
@@ -310,17 +397,23 @@ public static class TaskOverview
             task.Id?.ToString(),
             ModelTree.EnumText(task.Status),
             field,
-            Name(task.Farm),
-            Name(task.Customer),
+            task.Farm?.Target is { } farm ? Name(task.Farm)! with { Note = Place(farm.PostalCode, farm.City, farm.Country) } : Name(task.Farm),
+            task.Customer?.Target is { } customer
+                ? Name(task.Customer)! with { Note = Place(customer.PostalCode, customer.City, customer.Country) }
+                : Name(task.Customer),
+            task.Customer?.Target is { } reached ? Contact(reached) : null,
             planned is null ? null : Format(planned.Start),
             planned is null ? null : Instant(planned.Start, assumed),
             Worked(times, assumed),
+            // A worked period left out makes the sum too short: how long is then not known.
+            task.Times.Any(t => t.Start == default && t.Type == IsoTimeType.Effective) ? null : WorkedFor(times, assumed),
             started is null ? null : Format(started.Start),
             started is null ? null : Instant(started.Start, assumed),
             [.. zones.Select(z => $"{z.Zone}: {z.Value}")],
             products,
             workers,
             devices,
+            links,
             task.Grids.Count,
             task.TimeLogs.Count,
             task.Times.Count - times.Count,
@@ -429,8 +522,9 @@ public static class TaskOverview
 
     // The effective times: from the first start to the last stop, if every period states its stop. Otherwise the
     // stated durations: the standard does not say that start plus duration is the stop (a duration may leave out
-    // pauses), so no end is computed from them.
-    private static string? Worked(List<IsoTime> times, TimeSpan assumed)
+    // pauses), so no end is computed from them. What repeats is said once: the date of a period within a day, and an
+    // offset both ends share.
+    private static WorkedSpan? Worked(List<IsoTime> times, TimeSpan assumed)
     {
         var periods = times.Where(t => t.Type == IsoTimeType.Effective).ToList();
         if (periods.Count == 0)
@@ -439,23 +533,202 @@ public static class TaskOverview
         }
 
         var first = periods.MinBy(t => Instant(t.Start, assumed))!.Start;
-        string text;
+        string when;
+        var after = "";
+        string? offset;
+        WorkedTimeline? timeline = null;
         if (periods.All(p => p.Stop is not null))
         {
-            text = $"{Format(first)} to {Format(periods.Select(p => p.Stop!.Value).MaxBy(t => Instant(t, assumed)))}";
-        }
-        else if (periods.All(p => p.Duration is not null))
-        {
-            var total = periods.Aggregate(TimeSpan.Zero, (sum, p) => sum + p.Duration!.Value);
-            text = $"from {Format(first)}, stated duration {Duration(total)}";
+            var last = periods.Select(p => p.Stop!.Value).MaxBy(t => Instant(t, assumed));
+            if (first.Offset == last.Offset)
+            {
+                offset = Short(first.Offset);
+                when = Range(first, last);
+                // Every time in the one offset, so that the times on the timeline read as the chip says.
+                timeline = periods.Count > 1 && periods.All(p => p.Start.Offset == first.Offset && p.Stop!.Value.Offset == first.Offset)
+                    ? Timeline(periods, first, last, assumed)
+                    : null;
+            }
+            else
+            {
+                offset = null;
+                when = $"{Stated(first)} – {Stated(last)}";
+            }
         }
         else
         {
-            text = $"from {Format(first)}, not every period states its stop or duration";
+            offset = Short(first.Offset);
+            when = $"from {Moment(first)}";
+            after = periods.All(p => p.Duration is not null)
+                ? Sum(periods.Select(p => p.Duration!.Value)) is { } total ? $", stated duration {Duration(total)}" : ""
+                : ", not every period states its stop or duration";
         }
 
-        return periods.Count == 1 ? text : string.Create(CultureInfo.InvariantCulture, $"{text}, in {periods.Count} periods");
+        // The timeline shows the periods; without it, the text says how many.
+        if (timeline is null && periods.Count > 1)
+        {
+            after += string.Create(CultureInfo.InvariantCulture, $", in {periods.Count} periods");
+        }
+
+        // The chip follows the times it qualifies: with words after them, the offset is written in the text instead.
+        return after.Length == 0 || offset is null
+            ? new WorkedSpan(when + after, offset, timeline, periods.Count)
+            : new WorkedSpan($"{when} {offset}{after}", null, timeline, periods.Count);
     }
+
+    // Stated durations added up; null for a sum beyond any real time, which a file can state (TIM.C up to 136 years).
+    private static TimeSpan? Sum(IEnumerable<TimeSpan> durations)
+    {
+        try
+        {
+            return durations.Aggregate(TimeSpan.Zero, (sum, d) => sum + d);
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    // The periods along the span, each with its times; null if a stop is before its start or the span has no length.
+    private static WorkedTimeline? Timeline(List<IsoTime> periods, IsoDateTime first, IsoDateTime last, TimeSpan assumed)
+    {
+        var start = Instant(first, assumed);
+        var length = (double)(Instant(last, assumed) - start);
+        if (length <= 0 || periods.Any(p => Instant(p.Stop!.Value, assumed) < Instant(p.Start, assumed)))
+        {
+            return null;
+        }
+
+        var oneDay = first.Value.Date == last.Value.Date;
+        var pieces = periods
+            .OrderBy(p => Instant(p.Start, assumed))
+            .Select(p => new WorkedPiece(
+                (Instant(p.Start, assumed) - start) / length,
+                (Instant(p.Stop!.Value, assumed) - start) / length,
+                oneDay ? $"{Clock(p.Start)}–{Clock(p.Stop!.Value)}" : Range(p.Start, p.Stop!.Value)))
+            .ToList();
+        var dates = oneDay ? Day(first) : $"{Day(first)} – {Day(last)}";
+        return new WorkedTimeline(dates, Clock(first), Clock(last), pieces);
+    }
+
+    // A period without offsets, the date once if it is within a day, e.g. "16 Mar 2027, 09:00–09:21".
+    private static string Range(IsoDateTime from, IsoDateTime to) =>
+        from.Value.Date == to.Value.Date ? $"{Moment(from)}–{Clock(to)}" : $"{Moment(from)} – {Moment(to)}";
+
+    private static string Day(IsoDateTime time) => time.Value.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
+    private static string Clock(IsoDateTime time) => time.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    // The summary's date has the month as a word, so that it stands apart from the time and reads the same whatever
+    // order of day and month the reader is used to, e.g. "16 Mar 2027, 09:00".
+    private static string Moment(IsoDateTime time) => $"{Day(time)}, {Clock(time)}";
+
+    private static string Stated(IsoDateTime time) => Short(time.Offset) is { } offset ? $"{Moment(time)} {offset}" : Moment(time);
+
+    // An offset as short as it reads, e.g. "UTC", "UTC+1", "UTC+5:30", "UTC-3".
+    internal static string? Short(TimeSpan? offset) => offset switch
+    {
+        null => null,
+        { } o when o == TimeSpan.Zero => "UTC",
+        { } o => "UTC" + (o < TimeSpan.Zero ? "-" : "+") + ((int)Math.Abs(o.TotalHours)).ToString(CultureInfo.InvariantCulture)
+            + (o.Minutes == 0 ? "" : ":" + Math.Abs(o.Minutes).ToString("00", CultureInfo.InvariantCulture)),
+    };
+
+    private static TimeSpan? WorkedFor(List<IsoTime> times, TimeSpan assumed)
+    {
+        var periods = times.Where(t => t.Type == IsoTimeType.Effective).ToList();
+        if (periods.Count == 0)
+        {
+            return null;
+        }
+
+        if (periods.All(p => p.Stop is not null))
+        {
+            var lengths = periods.Select(p => Instant(p.Stop!.Value, assumed) - Instant(p.Start, assumed)).ToList();
+            // A stop before its start says nothing about how long; nor do lengths that add up beyond any real time.
+            if (lengths.Any(l => l < 0))
+            {
+                return null;
+            }
+
+            try
+            {
+                return TimeSpan.FromTicks(lengths.Sum());
+            }
+            catch (OverflowException)
+            {
+                return null;
+            }
+        }
+
+        return periods.All(p => p.Duration is not null)
+            ? Sum(periods.Select(p => p.Duration!.Value))
+            : null;
+    }
+
+    /// <summary>
+    /// The devices of a task as trees that its connections join: each group from the device the task lists first, the
+    /// devices connected to one below it, in the order the task lists them. A device without connections is a tree of
+    /// its own.
+    /// </summary>
+    /// <remarks>
+    /// A connection joins two devices without saying which pulls the other, so the order the task lists them decides
+    /// which stands on top. A connection that closes a circle is left out, as a tree shows each device once.
+    /// </remarks>
+    public static IReadOnlyList<DeviceNode> Hitches(TaskCard task)
+    {
+        var neighbours = new List<int>[task.Devices.Count];
+        for (var i = 0; i < neighbours.Length; i++)
+        {
+            neighbours[i] = [];
+        }
+
+        foreach (var link in task.Links)
+        {
+            neighbours[link.First].Add(link.Second);
+            neighbours[link.Second].Add(link.First);
+        }
+
+        // Breadth first, so that a device hangs under the nearest device it is connected to.
+        var children = new List<int>[task.Devices.Count];
+        var seen = new bool[task.Devices.Count];
+        var roots = new List<int>();
+        for (var root = 0; root < task.Devices.Count; root++)
+        {
+            if (seen[root])
+            {
+                continue;
+            }
+
+            roots.Add(root);
+            seen[root] = true;
+            var queue = new Queue<int>([root]);
+            while (queue.TryDequeue(out var device))
+            {
+                children[device] = [];
+                foreach (var other in neighbours[device].Distinct().Order())
+                {
+                    if (!seen[other])
+                    {
+                        seen[other] = true;
+                        children[device].Add(other);
+                        queue.Enqueue(other);
+                    }
+                }
+            }
+        }
+
+        DeviceNode Node(int device) => new(device, children[device].Select(Node).ToList());
+        return roots.Select(Node).ToList();
+    }
+
+    /// <summary>A length of time as short as it reads at a glance: "45 s", "21 min" or "1 h 05 min", to the minute.</summary>
+    public static string Glance(TimeSpan duration) =>
+        duration < TimeSpan.FromMinutes(1)
+            ? string.Create(CultureInfo.InvariantCulture, $"{(long)duration.TotalSeconds} s")
+            : Math.Round(duration.TotalMinutes, MidpointRounding.AwayFromZero) is var minutes && minutes < 60
+                ? string.Create(CultureInfo.InvariantCulture, $"{minutes} min")
+                : string.Create(CultureInfo.InvariantCulture, $"{(long)(minutes / 60)} h {minutes % 60:00} min");
 
     private static string Duration(TimeSpan duration) =>
         duration.Seconds == 0
@@ -494,6 +767,17 @@ public static class TaskOverview
     private static object? Key<T>(Ref<T>? reference)
         where T : IsoElement =>
         reference is null ? null : (object?)reference.Target ?? reference.Id?.ToString();
+
+    // Where a farm or customer is: the postal code and city, else the country; null if the file states neither.
+    private static string? Place(string? postalCode, string? city, string? country) =>
+        Given(city) is { } town ? (Given(postalCode) is { } code ? $"{code} {town}" : town) : Given(country);
+
+    private static CustomerContact? Contact(IsoCustomer customer) =>
+        Given(customer.Phone) is null && Given(customer.Mobile) is null && Given(customer.EMail) is null
+            ? null
+            : new CustomerContact(Given(customer.Phone), Given(customer.Mobile), Given(customer.EMail));
+
+    private static string? Given(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static Named? Name<T>(Ref<T>? reference)
         where T : IsoElement =>

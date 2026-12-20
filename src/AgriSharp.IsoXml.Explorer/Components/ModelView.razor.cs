@@ -408,20 +408,39 @@ public sealed partial class ModelView : IAsyncDisposable
     private static string? NotRead(TaskCard card) => card.TimesNotRead == 0 ? null :
         string.Create(CultureInfo.InvariantCulture, $"{card.TimesNotRead} (start missing or cannot be read)");
 
-    private static string? Data(TaskCard card)
+    // A worked period on the strip: where it starts and how long it is, as shares of the strip.
+    private static string Piece(WorkedPiece piece) =>
+        // At most 2px from the end, so that a period at the very end, as narrow as the 2px it is given, still shows.
+        string.Create(CultureInfo.InvariantCulture, $"left: min({piece.From * 100:0.###}%, calc(100% - 2px)); width: {(piece.To - piece.From) * 100:0.###}%");
+
+    // A number as a tel: link: the digits and a leading plus, as dialling needs them; null for text without digits,
+    // e.g. "n/a", which is shown but not linked.
+    private static string? Dial(string number)
     {
-        var parts = new List<string>();
-        if (card.Grids > 0)
-        {
-            parts.Add(Counts.Of(card.Grids, "grid (e.g. a prescription map)", "grids"));
-        }
+        var digits = new string([.. number.Where(char.IsAsciiDigit)]);
+        return digits.Length == 0 ? null : "tel:" + (number.TrimStart().StartsWith('+') ? "+" : "") + digits;
+    }
 
-        if (card.TimeLogs > 0)
-        {
-            parts.Add(Counts.Of(card.TimeLogs, "TimeLog (recorded data)", "TimeLogs (recorded data)"));
-        }
+    // An e-mail address as a mailto: link; null for text that is not one plain address, e.g. two addresses or one
+    // with characters that a mailto: link reads as headers ("?cc="), which is shown but not linked.
+    private static string? Write(string mail) =>
+        mail.Count(c => c == '@') == 1 && !mail.Any(c => char.IsWhiteSpace(c) || "?#%&;,/:<>\"".Contains(c))
+            ? "mailto:" + mail
+            : null;
 
-        return parts.Count == 0 ? null : string.Join(", ", parts);
+    // A person's initials, e.g. "RT" for "Robin Taylor": the first characters of the first and the last word, as
+    // characters are read, so that one made of two code units stays whole.
+
+    private static string Initials(string name)
+    {
+        var words = name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        static string First(string word) => StringInfo.GetNextTextElement(word);
+        return words.Length switch
+        {
+            0 => "",
+            1 => First(words[0]).ToUpperInvariant(),
+            _ => (First(words[0]) + First(words[^1])).ToUpperInvariant(),
+        };
     }
 
     // A jump from a value, e.g. to the farm of a task, moves the focus to the details of the element it leads to.

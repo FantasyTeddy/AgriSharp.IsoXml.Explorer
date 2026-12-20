@@ -18,12 +18,17 @@ public class TaskOverviewTests
         Assert.Equal("Spring fertilizing", card.Title);
         Assert.Equal("TSK1", card.Id);
         Assert.Equal("Completed", card.Status);
-        Assert.Equal(new Named("North field (5.81 ha)", root.Partfields[0]), card.Field);
-        Assert.Equal(new Named("Hillside Farm", root.Farms[0]), card.Farm);
-        Assert.Equal(new Named("Sam Miller", root.Customers[0]), card.Customer);
+        Assert.Equal(new Named("North field", root.Partfields[0], "5.81 ha"), card.Field);
+        Assert.Equal(new Named("Hillside Farm", root.Farms[0], "12345 Greenfield"), card.Farm);
+        Assert.Equal(new Named("Sam Miller", root.Customers[0], "12345 Greenfield"), card.Customer);
+        Assert.Equal(new CustomerContact("+00 000 000 001", "+00 000 000 002", "sam.miller@example.com"), card.Contact);
         Assert.Equal("2027-03-15 08:00 UTC+01:00", card.Planned);
         Assert.Equal(new DateTime(2027, 3, 15, 7, 0, 0).Ticks, card.PlannedAt);
-        Assert.Equal("2027-03-16 09:00 UTC+01:00 to 2027-03-16 09:21 UTC+01:00", card.Worked);
+        // The date and the offset that both ends share, once.
+        Assert.Equal(("16 Mar 2027, 09:00–09:21", "UTC+1", 1), (card.Worked!.Text, card.Worked.Offset, card.Worked.Periods));
+        // One period: no timeline, the text says it.
+        Assert.Null(card.Worked.Timeline);
+        Assert.Equal(new TimeSpan(0, 21, 12), card.WorkedFor);
         Assert.Equal(
             [
                 "Zone 1 Standard rate (default): Nitrogen fertilizer, DDI 1 = 200 l/ha",
@@ -32,10 +37,16 @@ public class TaskOverviewTests
             ],
             card.Rates);
         // The responsible worker is also allocated: listed once.
-        Assert.Equal([new Named("Robin Taylor (responsible)", root.Workers[0])], card.Workers);
+        Assert.Equal([new Named("Robin Taylor", root.Workers[0], "responsible")], card.Workers);
         Assert.Equal([new Named("Tractor", root.Devices[1]), new Named("Sprayer", root.Devices[0])], card.Devices);
+        // The sprayer on the tractor's hitch.
+        Assert.Equal([new DeviceLink(0, 1)], card.Links);
         // The quantity in the unit of the allocation's value presentation.
-        Assert.Equal([new Named("Nitrogen fertilizer: filling, DDI 80 = 1200 l", root.Products[0])], card.Products);
+        var use = Assert.Single(card.Products);
+        Assert.Equal(new Named("Nitrogen fertilizer", root.Products[0]), use.Product);
+        Assert.Equal(new ProductAmount("1200", "l", false), use.Amount);
+        Assert.Equal("filling", use.Mode);
+        Assert.Equal(("DDI 80", 80), (use.Ddi!.Text, use.Ddi.Number));
         Assert.Equal(1, card.Grids);
         Assert.Equal(1, card.TimeLogs);
         Assert.Equal(
@@ -129,7 +140,17 @@ public class TaskOverviewTests
 
         var card = Card(task);
 
-        Assert.Equal("2027-08-01 09:30 to 2027-08-02 16:00, in 2 periods", card.Worked);
+        // The timeline shows the two periods and the pause between them, so the text does not count them.
+        Assert.Equal("1 Aug 2027, 09:30 – 2 Aug 2027, 16:00", card.Worked!.Text);
+        Assert.Null(card.Worked.Offset);
+        Assert.Equal(2, card.Worked.Periods);
+        double[] shares = [0, 150 / 1830.0, 1710 / 1830.0, 1];
+        var timeline = card.Worked.Timeline!;
+        Assert.Equal(("1 Aug 2027 – 2 Aug 2027", "09:30", "16:00"), (timeline.Dates, timeline.From, timeline.To));
+        Assert.Equal(["1 Aug 2027, 09:30–12:00", "2 Aug 2027, 14:00–16:00"], timeline.Pieces.Select(p => p.Times));
+        Assert.Collection(
+            timeline.Pieces.SelectMany(p => new[] { p.From, p.To }).Zip(shares),
+            [.. shares.Select(_ => (Action<(double Actual, double Expected)>)(pair => Assert.Equal(pair.Expected, pair.Actual, 1e-9)))]);
         Assert.Equal("2027-08-01 09:30", card.WorkedFrom);
         Assert.Equal(new DateTime(2027, 8, 1, 9, 30, 0).Ticks, card.WorkedAt);
         Assert.Null(card.Planned);
@@ -144,7 +165,10 @@ public class TaskOverviewTests
             new IsoTime { Start = Local(2027, 8, 1, 9, 30), Duration = TimeSpan.FromMinutes(150), Type = IsoTimeType.Effective },
             new IsoTime { Start = Local(2027, 8, 2, 14, 0), Duration = TimeSpan.FromHours(2), Type = IsoTimeType.Effective });
 
-        Assert.Equal("from 2027-08-01 09:30, stated duration 4 h 30 min, in 2 periods", Card(task).Worked);
+        var worked = Card(task).Worked!;
+
+        Assert.Equal("from 1 Aug 2027, 09:30, stated duration 4 h 30 min, in 2 periods", worked.Text);
+        Assert.Null(worked.Timeline);
     }
 
     [Fact]
@@ -154,7 +178,7 @@ public class TaskOverviewTests
             new IsoTime { Start = Local(2027, 8, 1, 9, 0), Stop = Local(2027, 8, 1, 10, 0), Type = IsoTimeType.Effective },
             new IsoTime { Start = Local(2027, 8, 1, 11, 0), Type = IsoTimeType.Effective });
 
-        Assert.Equal("from 2027-08-01 09:00, not every period states its stop or duration, in 2 periods", Card(task).Worked);
+        Assert.Equal("from 1 Aug 2027, 09:00, not every period states its stop or duration, in 2 periods", Card(task).Worked!.Text);
     }
 
     [Fact]
@@ -165,9 +189,76 @@ public class TaskOverviewTests
             new IsoTime { Start = Local(2027, 8, 1, 11, 0), Duration = TimeSpan.FromSeconds(45), Type = IsoTimeType.Effective });
         var seconds = Task(new IsoTime { Start = Local(2027, 8, 1, 11, 0), Duration = TimeSpan.FromSeconds(45), Type = IsoTimeType.Effective });
 
-        Assert.Equal("from 2027-08-01 09:00, not every period states its stop or duration, in 2 periods", Card(task).Worked);
-        Assert.Equal("from 2027-08-01 11:00, stated duration 0 h 00 min 45 s", Card(seconds).Worked);
+        Assert.Equal("from 1 Aug 2027, 09:00, not every period states its stop or duration, in 2 periods", Card(task).Worked!.Text);
+        Assert.Equal("from 1 Aug 2027, 11:00, stated duration 0 h 00 min 45 s", Card(seconds).Worked!.Text);
     }
+
+    [Fact]
+    public void Counts_the_periods_in_the_text_when_no_timeline_can_show_them()
+    {
+        // A stop before its start: the periods cannot be drawn along a timeline.
+        var task = Task(
+            new IsoTime { Start = Local(2027, 8, 1, 9, 0), Stop = Local(2027, 8, 1, 10, 0), Type = IsoTimeType.Effective },
+            new IsoTime { Start = Local(2027, 8, 1, 12, 0), Stop = Local(2027, 8, 1, 11, 0), Type = IsoTimeType.Effective });
+
+        var worked = Card(task).Worked!;
+
+        Assert.Null(worked.Timeline);
+        Assert.Equal("1 Aug 2027, 09:00–11:00, in 2 periods", worked.Text);
+    }
+
+    [Fact]
+    public void Draws_periods_within_a_day_on_a_timeline()
+    {
+        var task = Task(
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T10:00:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T11:00:00+02:00"), Type = IsoTimeType.Effective },
+            new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:00:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T09:00:00+02:00"), Type = IsoTimeType.Effective });
+
+        var worked = Card(task).Worked!;
+
+        Assert.Equal(("1 Aug 2027, 08:00–11:00", "UTC+2"), (worked.Text, worked.Offset));
+        Assert.Equal(("1 Aug 2027", "08:00", "11:00"), (worked.Timeline!.Dates, worked.Timeline.From, worked.Timeline.To));
+        Assert.Equal(
+            [new WorkedPiece(0, 1 / 3.0, "08:00–09:00"), new WorkedPiece(2 / 3.0, 1, "10:00–11:00")],
+            worked.Timeline.Pieces);
+    }
+
+    [Fact]
+    public void Writes_the_offset_after_the_start_when_words_follow_it()
+    {
+        var task = Task(new IsoTime
+        {
+            Start = IsoDateTime.Parse("2027-08-01T09:30:00+02:00"), Duration = TimeSpan.FromMinutes(90), Type = IsoTimeType.Effective,
+        });
+
+        var worked = Card(task).Worked!;
+
+        Assert.Equal("from 1 Aug 2027, 09:30 UTC+2, stated duration 1 h 30 min", worked.Text);
+        Assert.Null(worked.Offset);
+    }
+
+    [Fact]
+    public void Gives_no_duration_for_stated_durations_beyond_any_real_time()
+    {
+        // TIM.C allows 4294967294 s, about 136 years, per period: enough of them add up beyond what a TimeSpan holds.
+        var times = Enumerable.Range(0, 300)
+            .Select(i => new IsoTime { Start = Local(2027, 8, 1, 9, 0), Duration = TimeSpan.FromSeconds(4294967294), Type = IsoTimeType.Effective })
+            .ToArray();
+
+        var card = Card(Task(times));
+
+        Assert.Equal("from 1 Aug 2027, 09:00, in 300 periods", card.Worked!.Text);
+        Assert.Null(card.WorkedFor);
+    }
+
+    [Theory]
+    [InlineData(0, 0, "UTC")]
+    [InlineData(1, 0, "UTC+1")]
+    [InlineData(5, 30, "UTC+5:30")]
+    [InlineData(-3, 0, "UTC-3")]
+    [InlineData(-9, -30, "UTC-9:30")]
+    public void Writes_an_offset_short(int hours, int minutes, string text) =>
+        Assert.Equal(text, TaskOverview.Short(new TimeSpan(hours, minutes, 0)));
 
     [Fact]
     public void Orders_times_by_their_offsets_and_shows_them()
@@ -182,7 +273,9 @@ public class TaskOverviewTests
         var card = Card(task);
 
         Assert.Equal("2027-08-01 08:00 UTC+02:00", card.Planned);
-        Assert.Equal("2027-08-01 08:00 UTC+02:00 to 2027-08-01 09:00 UTC, in 2 periods", card.Worked);
+        // Ends with different offsets each show theirs, and no timeline: its ends would need them too.
+        Assert.Equal("1 Aug 2027, 08:00 UTC+2 – 1 Aug 2027, 09:00 UTC, in 2 periods", card.Worked!.Text);
+        Assert.Null(card.Worked.Offset);
     }
 
     [Fact]
@@ -209,7 +302,12 @@ public class TaskOverviewTests
             new IsoTime { Start = IsoDateTime.Parse("2027-08-01T08:30:00+02:00"), Stop = IsoDateTime.Parse("2027-08-01T09:30:00"), Type = IsoTimeType.Effective },
             new IsoTime { Start = IsoDateTime.Parse("2027-08-01T05:00:00Z"), Stop = IsoDateTime.Parse("2027-08-01T08:00:00Z"), Type = IsoTimeType.Effective });
 
-        Assert.Equal("2027-08-01 05:00 UTC to 2027-08-01 08:00 UTC, in 3 periods", Card(task).Worked);
+        var worked = Card(task).Worked!;
+        // Words after the times: the offset is written after them, not as a chip at the end.
+        Assert.Equal("1 Aug 2027, 05:00–08:00 UTC, in 3 periods", worked.Text);
+        Assert.Null(worked.Offset);
+        // The periods are written in other offsets than the chip: no timeline.
+        Assert.Null(worked.Timeline);
     }
 
     [Fact]
@@ -269,7 +367,26 @@ public class TaskOverviewTests
 
         Assert.Equal("2027-08-01 08:00 UTC+02:00", card.Planned);
         Assert.Equal(1, card.TimesNotRead);
-        Assert.Equal("Field (area cannot be read: empty)", card.Field?.Text);
+        Assert.Equal(new Named("Field", loaded.TaskDataSet.TaskData.Partfields[0], "area cannot be read: empty"), card.Field);
+    }
+
+    [Fact]
+    public async Task Does_not_say_how_long_when_a_worked_period_cannot_be_read()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<TSK A=\"TSK1\" G=\"4\">"
+            + "<TIM A=\"soon\" B=\"2027-08-01T09:00:00+02:00\" D=\"4\"/>"
+            + "<TIM A=\"2027-08-01T10:00:00+02:00\" B=\"2027-08-01T10:25:00+02:00\" D=\"4\"/>"
+            + "</TSK></ISO11783_TaskData>"));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+
+        var card = Assert.Single(TaskOverview.Tasks(loaded.TaskDataSet, loaded.Diagnostics));
+
+        // The readable period alone would say 25 minutes, too short.
+        Assert.Equal(1, card.TimesNotRead);
+        Assert.Null(card.WorkedFor);
     }
 
     [Fact]
@@ -291,10 +408,105 @@ public class TaskOverviewTests
         var card = Assert.Single(TaskOverview.Tasks(set));
 
         Assert.Equal("TSK1", card.Title);
-        Assert.Equal([new Named("WKR9 (not found) (responsible)")], card.Workers);
-        Assert.Equal([new Named("Seed: filling, DDI 80 = 1000", product), new Named("Seed: emptying", product)], card.Products);
+        Assert.Equal([new Named("WKR9 (not found)", null, "responsible")], card.Workers);
+        Assert.Equal(
+            [
+                // No value presentation and no data dictionary: the raw number, without a unit.
+                new ProductUse(new Named("Seed", product), new ProductAmount("1000", null, false), "filling", ValueText.Label(new IsoDdi(0x50))),
+                new ProductUse(new Named("Seed", product), null, "emptying", null),
+            ],
+            card.Products);
         Assert.Equal([new Named("Device with client NAME A00084000E2A9B12")], card.Devices);
     }
+
+    [Fact]
+    public void Joins_the_devices_that_connections_join_once_each()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        IsoDevice Device(int number) => new() { Id = new IsoId("DVC", number), Designator = $"Device {number}", ClientName = IsoName.Parse("A00084000E2A9B12") };
+        var (tractor, sprayer, trailer) = (Device(1), Device(2), Device(3));
+        set.TaskData.Devices.Add(tractor);
+        set.TaskData.Devices.Add(sprayer);
+        set.TaskData.Devices.Add(trailer);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Running };
+        task.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = tractor.ClientName, Device = tractor });
+        task.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = sprayer.ClientName, Device = sprayer });
+        task.Connections.Add(new IsoConnection { FirstDevice = tractor, SecondDevice = sprayer });
+        // The same pair the other way round, a device the task does not allocate, and a device joined to itself.
+        task.Connections.Add(new IsoConnection { FirstDevice = sprayer, SecondDevice = tractor });
+        task.Connections.Add(new IsoConnection { FirstDevice = sprayer, SecondDevice = trailer });
+        task.Connections.Add(new IsoConnection { FirstDevice = tractor, SecondDevice = tractor });
+        set.TaskData.Tasks.Add(task);
+
+        var card = Assert.Single(TaskOverview.Tasks(set));
+
+        Assert.Equal([new DeviceLink(0, 1)], card.Links);
+    }
+
+    [Theory]
+    // A tractor listed first, with a front and a rear implement: both below the tractor.
+    [InlineData(3, "0-1 0-2", "0(1,2)")]
+    // A device without connections stands apart.
+    [InlineData(3, "0-1", "0(1)|2")]
+    // Trees in the order the task lists their first device.
+    [InlineData(3, "0-2", "0(2)|1")]
+    // A line of three: each below the one it is connected to.
+    [InlineData(3, "0-1 1-2", "0(1(2))")]
+    // Listed later than what it is connected to: still below the first listed.
+    [InlineData(3, "2-1 1-0", "0(1(2))")]
+    // A circle: each device once, the closing connection left out.
+    [InlineData(3, "0-1 1-2 2-0", "0(1,2)")]
+    public void Groups_the_devices_that_connections_join(int devices, string links, string expected)
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Running };
+        var listed = new List<IsoDevice>();
+        for (var i = 1; i <= devices; i++)
+        {
+            var device = new IsoDevice { Id = new IsoId("DVC", i), Designator = $"Device {i}", ClientName = IsoName.Parse("A00084000E2A9B12") };
+            set.TaskData.Devices.Add(device);
+            task.DeviceAllocations.Add(new IsoDeviceAllocation { ClientName = device.ClientName, Device = device });
+            listed.Add(device);
+        }
+
+        foreach (var pair in links.Split(' '))
+        {
+            var ends = pair.Split('-').Select(int.Parse).ToArray();
+            task.Connections.Add(new IsoConnection { FirstDevice = listed[ends[0]], SecondDevice = listed[ends[1]] });
+        }
+
+        set.TaskData.Tasks.Add(task);
+        var card = Assert.Single(TaskOverview.Tasks(set));
+
+        static string Tree(DeviceNode node) =>
+            node.Connected.Count == 0 ? $"{node.Device}" : $"{node.Device}({string.Join(",", node.Connected.Select(Tree))})";
+
+        Assert.Equal(expected, string.Join("|", TaskOverview.Hitches(card).Select(Tree)));
+    }
+
+    [Fact]
+    public void Sums_the_worked_periods_without_the_pauses_between_them()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Completed };
+        var day = new DateTimeOffset(2027, 5, 1, 8, 0, 0, TimeSpan.FromHours(2));
+        task.Times.Add(new IsoTime { Start = day, Stop = day.AddMinutes(50), Type = IsoTimeType.Effective });
+        task.Times.Add(new IsoTime { Start = day.AddHours(2), Stop = day.AddHours(2).AddMinutes(25), Type = IsoTimeType.Effective });
+        set.TaskData.Tasks.Add(task);
+
+        var card = Assert.Single(TaskOverview.Tasks(set));
+
+        Assert.Equal(TimeSpan.FromMinutes(75), card.WorkedFor);
+    }
+
+    [Theory]
+    [InlineData(45, "45 s")]
+    [InlineData(21 * 60, "21 min")]
+    [InlineData(21 * 60 + 30, "22 min")]
+    [InlineData(65 * 60, "1 h 05 min")]
+    [InlineData(59 * 60 + 40, "1 h 00 min")]
+    public void Writes_a_length_of_time_to_take_in_at_a_glance(int seconds, string expected) =>
+        Assert.Equal(expected, TaskOverview.Glance(TimeSpan.FromSeconds(seconds)));
 
     [Fact]
     public void Lists_the_default_zone_first()
@@ -437,6 +649,33 @@ public class TaskOverviewTests
         }
 
         return zone;
+    }
+
+    [Theory]
+    [InlineData("12345", "Greenfield", "Example Country", "12345 Greenfield")]
+    [InlineData(null, "Greenfield", "Example Country", "Greenfield")]
+    [InlineData("12345", null, "Example Country", "Example Country")]
+    [InlineData("12345", " ", null, null)]
+    public void Says_where_the_farm_and_customer_are_from_what_the_file_states(
+        string? postalCode, string? city, string? country, string? place)
+    {
+        var farm = new IsoFarm { Id = new IsoId("FRM", 1), Designator = "Farm", PostalCode = postalCode, City = city, Country = country };
+        var customer = new IsoCustomer { Id = new IsoId("CTR", 1), LastName = "Miller", PostalCode = postalCode, City = city, Country = country };
+
+        var card = Card(new IsoTask { Id = new IsoId("TSK", 1), Farm = farm, Customer = customer });
+
+        Assert.Equal(place, card.Farm?.Note);
+        Assert.Equal(place, card.Customer?.Note);
+    }
+
+    [Fact]
+    public void Gives_no_contact_when_the_customer_states_none()
+    {
+        var customer = new IsoCustomer { Id = new IsoId("CTR", 1), LastName = "Miller", Phone = " ", EMail = "" };
+        var reached = new IsoCustomer { Id = new IsoId("CTR", 2), LastName = "Brook", EMail = "brook@example.com" };
+
+        Assert.Null(Card(new IsoTask { Id = new IsoId("TSK", 1), Customer = customer }).Contact);
+        Assert.Equal(new CustomerContact(null, null, "brook@example.com"), Card(new IsoTask { Id = new IsoId("TSK", 2), Customer = reached }).Contact);
     }
 
     private static TaskCard Card(IsoTask task)

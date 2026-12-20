@@ -41,7 +41,7 @@ public class TaskTableTests
         // Worked late, though planned first: the work counts.
         var worked = Card("worked", planned: ("2027-03-15 06:00 UTC", new DateTime(2027, 3, 15, 6, 0, 0).Ticks)) with
         {
-            Worked = "2027-03-15 09:00 UTC to 2027-03-15 10:00 UTC",
+            Worked = new WorkedSpan("15 Mar 2027, 09:00–10:00", "UTC", null, 1),
             WorkedFrom = "2027-03-15 09:00 UTC",
             WorkedAt = new DateTime(2027, 3, 15, 9, 0, 0).Ticks,
         };
@@ -136,11 +136,14 @@ public class TaskTableTests
             null,
             null,
             null,
+            null,
             planned?.Text,
             planned?.At,
             null,
             null,
             null,
+            null,
+            [],
             [],
             [],
             [],

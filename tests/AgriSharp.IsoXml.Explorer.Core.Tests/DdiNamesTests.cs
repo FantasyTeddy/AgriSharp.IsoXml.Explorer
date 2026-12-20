@@ -50,6 +50,7 @@ public class DdiNamesTests
 
         Assert.Equal((ValueSource.Device, "1.5 dv", "1.5 dv"), (device.Source, device.Text(15), device.Marked(15)));
         Assert.Equal((ValueSource.Dictionary, "0.15 mu", "0.15 mu (data dictionary)"), (dictionary.Source, dictionary.Text(15), dictionary.Marked(15)));
+        Assert.Equal(("0.15", "mu"), (dictionary.Number(15), dictionary.Unit));
         Assert.Equal("; in mu by the data dictionary", dictionary.Note);
         Assert.Equal((ValueSource.Raw, "15", ""), (unreadable.Source, unreadable.Marked(15), unreadable.Note));
         Assert.Equal(ValueSource.Raw, ValueScale.Of(null, new IsoDdi(1), null).Source);
@@ -308,4 +309,15 @@ public class DdiNamesTests
             return Task.CompletedTask;
         }
     }
+
+    [Theory]
+    [InlineData("l", "L")]
+    [InlineData("l/ha", "L/ha")]
+    [InlineData("ml", "mL")]
+    [InlineData("ml/m²", "mL/m²")]
+    [InlineData("kg", "kg")]
+    [InlineData("lb", "lb")]
+    [InlineData("gal", "gal")]
+    [InlineData("L", "L")]
+    public void Writes_the_litre_as_a_capital_L(string unit, string text) => Assert.Equal(text, ValueText.LitreAsL(unit));
 }

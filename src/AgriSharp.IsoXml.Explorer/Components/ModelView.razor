@@ -115,47 +115,219 @@
                         }
                     </div>
                 }
-                <dl class="details-facts">
-                    @* An undefined status has no line: it is named as the file states it. *@
-                    @if (task.Progress is null)
+                @* The task at a glance: a small picture per subject, each row only if the file says something about
+                   it. The pictures are drawn from the data: the partfield's outline, the devices its connections join,
+                   the amounts. *@
+                <dl class="summary">
+                    @if (task.Field is { } field)
                     {
-                        @Text("Status", task.Status)
+                        <div class="summary-row">
+                            <dt>
+                                <span class="summary-pic">
+                                    @if (_outline is { } outline)
+                                    {
+                                        @Outline(outline)
+                                    }
+                                    else
+                                    {
+                                        <Icon Name="partfields" />
+                                    }
+                                </span>
+                                <span class="visually-hidden">Partfield</span>
+                            </dt>
+                            <dd>
+                                <span class="summary-line">@Link(field)@Note(field.Note)</span>
+                            </dd>
+                        </div>
                     }
-                    @if (task.Field is { } field && _outline is { } outline)
+                    @* The farm and customer the task names, which may differ from its partfield's. *@
+                    @if (task.Farm is { } farm)
                     {
-                        <div class="details-fact">
-                            <dt>Partfield</dt>
-                            <dd class="details-field">
-                                @Outline(outline)
-                                @if (field.Target is { } target)
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="farms" /></span><span class="visually-hidden">Farm</span></dt>
+                            <dd>
+                                <span class="summary-line">@Link(farm)</span>@(" ")
+                                @if (farm.Note is { } place)
                                 {
-                                    <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@field.Text</button>
-                                }
-                                else
-                                {
-                                    @field.Text
+                                    <span class="summary-sub">@place</span>
                                 }
                             </dd>
                         </div>
                     }
-                    else
+                    @if (task.Customer is { } customer)
                     {
-                        @Fact("Partfield", task.Field)
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="customers" /></span><span class="visually-hidden">Customer</span></dt>
+                            <dd>
+                                @* The ways to reach the customer as small links at the end of the name's line. *@
+                                <span class="summary-line summary-head">
+                                    @Link(customer)
+                                    @if (task.Contact is { } contact)
+                                    {
+                                        @Contact(contact)
+                                    }
+                                </span>@(" ")
+                                @if (customer.Note is { } place)
+                                {
+                                    <span class="summary-sub">@place</span>
+                                }
+                            </dd>
+                        </div>
                     }
-                    @Fact("Farm", task.Farm)
-                    @Fact("Customer", task.Customer)
-                    @* The line shows when the task was planned, unless it has no steps. *@
-                    @if (task.Progress is not { Steps.Count: > 0 })
+                    @if (task.Worked is { } worked)
                     {
-                        @Text("Planned", task.Planned)
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="clock" /></span><span class="visually-hidden">Worked</span></dt>
+                            <dd>
+                                @if (task.WorkedFor is { } length)
+                                {
+                                    <span class="summary-line"><span class="summary-figure">@TaskOverview.Glance(length)</span> worked</span>@(" ")
+                                }
+                                @if (worked.Timeline is { } timeline)
+                                {
+                                    @* Several periods as a small timeline: the day above, the first start and the last stop at
+                                       its ends, a piece per period and gaps for the pauses; a piece's times on hover. Screen
+                                       readers hear the period and each piece's times as text. *@
+                                    <span class="visually-hidden">@(worked.Text + (worked.Offset is { } zone ? " " + zone : "") + ", in " + worked.Periods.ToString(CultureInfo.InvariantCulture) + " periods: " + string.Join(", ", timeline.Pieces.Select(p => p.Times)))</span>
+                                    <span class="summary-sub" aria-hidden="true">
+                                        @timeline.Dates
+                                        @if (worked.Offset is { } offset)
+                                        {
+                                            @(" ")<code class="model-code">@offset</code>
+                                        }
+                                    </span>
+                                    <span class="worked-timeline" aria-hidden="true">
+                                        <span>@timeline.From</span>
+                                        <span class="worked-strip">
+                                            @foreach (var piece in timeline.Pieces)
+                                            {
+                                                <span class="worked-piece" style="@Piece(piece)" title="@piece.Times"></span>
+                                            }
+                                        </span>
+                                        <span>@timeline.To</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="@(task.WorkedFor is null ? "summary-line" : "summary-sub")">
+                                        @worked.Text
+                                        @if (worked.Offset is { } offset)
+                                        {
+                                            @(" ")<code class="model-code">@offset</code>
+                                        }
+                                    </span>
+                                }
+                            </dd>
+                        </div>
                     }
-                    @Text("Worked", task.Worked)
-                    @Text("Times left out", NotRead(task))
-                    @Facts("Products", task.Products)
-                    @Facts("Workers", task.Workers)
-                    @Facts("Devices", task.Devices)
-                    @Text("Data", Data(task))
+                    @if (task.Products.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="products" /></span><span class="visually-hidden">Products</span></dt>
+                            <dd>
+                                @* Like the time worked: the amount as the figure, the product below it with how the amount is
+                                   transferred and what it is, as its DDI. *@
+                                @foreach (var (use, at) in task.Products.Take(TasksShown).Select((u, i) => (u, i)))
+                                {
+                                    <span class="summary-item">
+                                        @if (use.Amount is { } amount)
+                                        {
+                                            <span class="summary-line"><span class="summary-figure">@(amount.Unit is { } unit ? amount.Number + " " + ValueText.LitreAsL(unit) : amount.Number)</span>@if (amount.ByDictionary)
+                                            {
+                                                <span class="summary-note">@(" (data dictionary)")</span>
+                                            }</span>@(" ")
+                                        }
+                                        <span class="@(use.Amount is null ? "summary-line" : "summary-sub")">
+                                            @Link(use.Product)@if (use.Mode is not null || use.Ddi is not null)
+                                            {
+                                                <span class="summary-note"><span aria-hidden="true">@(" · ")</span><span class="visually-hidden">, </span>@use.Mode@(use.Mode is not null && use.Ddi is not null ? ", " : "")@if (use.Ddi is { } ddi)
+                                                    {
+                                                        var popover = "details-product-ddi-" + at.ToString(CultureInfo.InvariantCulture);
+                                                        if (ddi.Name is { } ddiName)
+                                                        {
+                                                            <DdiInfo Id="@popover" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames">@ddiName</DdiInfo>
+                                                        }
+                                                        else
+                                                        {
+                                                            <DdiInfo Id="@popover" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
+                                                        }
+                                                    }</span>
+                                            }
+                                        </span>
+                                    </span>
+                                    @(" ")
+                                }
+                                @More(task.Products.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (task.Workers.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="workers" /></span><span class="visually-hidden">Workers</span></dt>
+                            <dd>
+                                @foreach (var worker in task.Workers.Take(TasksShown))
+                                {
+                                    <span class="summary-line">
+                                        @if (worker.Target is not null)
+                                        {
+                                            <span class="summary-initials" aria-hidden="true">@Initials(worker.Text)</span>
+                                        }
+                                        @Link(worker)@Note(worker.Note)
+                                    </span>
+                                    @(" ")
+                                }
+                                @More(task.Workers.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (task.Devices.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="devices" /></span><span class="visually-hidden">Devices</span></dt>
+                            <dd>
+                                @* Each device on a line of its own; a connected device below the one it is connected to. *@
+                                @foreach (var root in TaskOverview.Hitches(task))
+                                {
+                                    <span class="summary-line">@Hitch(task, root)</span>@(" ")
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (task.Grids + task.TimeLogs > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="grid" /></span><span class="visually-hidden">Data</span></dt>
+                            <dd>
+                                @if (task.Grids > 0)
+                                {
+                                    <span class="summary-line">@Counts.Of(task.Grids, "grid", "grids")@Note("planned values")</span>@(" ")
+                                }
+                                @if (task.TimeLogs > 0)
+                                {
+                                    <span class="summary-line">@Counts.Of(task.TimeLogs, "TimeLog", "TimeLogs")@Note("recorded values")</span>
+                                }
+                            </dd>
+                        </div>
+                    }
                 </dl>
+                @* What only some tasks have, as plain facts. *@
+                @if (task.Progress is null || (task.Progress is not { Steps.Count: > 0 } && task.Planned is not null) || NotRead(task) is not null)
+                {
+                    <dl class="details-facts">
+                        @* An undefined status has no line: it is named as the file states it. *@
+                        @if (task.Progress is null)
+                        {
+                            @Text("Status", task.Status)
+                        }
+                        @* The line shows when the task was planned, unless it has no steps. *@
+                        @if (task.Progress is not { Steps.Count: > 0 })
+                        {
+                            @Text("Planned", task.Planned)
+                        }
+                        @Text("Times left out", NotRead(task))
+                    </dl>
+                }
                 @if (task.Zones.Count > 0)
                 {
                     @ZoneBars(task.Zones)
@@ -386,6 +558,56 @@
                 <dd class="muted">@Counts.Of(values.Count - TasksShown, "more", "more")</dd>
             }
         </div>;
+
+    // A name, as a link to its element where the tree shows it.
+    private RenderFragment Link(Named value) => value.Target is { } target
+        ? @<button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@value.Text</button>
+        : @<span>@value.Text</span>;
+
+    // What the app adds about a name, after it in muted text.
+    private static RenderFragment Note(string? note) => note is null ? _ => { } :
+        @<span class="summary-note">@(" " + note)</span>;
+
+    // How to reach a customer: a link to call each number and one to write, an icon each with the number or address in
+    // its name and tooltip. Text that cannot be dialled or written to, e.g. "n/a", has no link; the Properties show it.
+    private static RenderFragment Contact(CustomerContact contact) =>
+        @<span class="summary-contact">
+            @if (contact.Phone is { } phone && Dial(phone) is { } call)
+            {
+                @Reach("call", call, "Call " + phone)
+            }
+            @if (contact.Mobile is { } mobile && Dial(mobile) is { } callMobile)
+            {
+                @Reach("mobile", callMobile, "Call the mobile " + mobile)
+            }
+            @if (contact.EMail is { } mail && Write(mail) is { } write)
+            {
+                @Reach("mail", write, "Write to " + mail)
+            }
+        </span>;
+
+    private static RenderFragment Reach(string icon, string href, string label) =>
+        @<span class="tip-wrap">
+            <a class="icon-button" href="@href" aria-label="@label"><Icon Name="@icon" /></a>
+            <span class="tip" aria-hidden="true">@label</span>
+        </span>;
+
+    // Read aloud as "Tractor connected to Sprayer and Camera".
+    private RenderFragment Hitch(TaskCard task, DeviceNode node) =>
+        @<span class="hitch">
+            <span class="device-chip">@Link(task.Devices[node.Device])</span>@if (node.Connected.Count > 0)
+            {
+                <span class="hitch-children">
+                    @for (var i = 0; i < node.Connected.Count; i++)
+                    {
+                        <span class="hitch-child"><span class="visually-hidden">@(i == 0 ? " connected to " : " and ")</span>@Hitch(task, node.Connected[i])</span>
+                    }
+                </span>
+            }
+        </span>;
+
+    private static RenderFragment More(int count) => count <= TasksShown ? _ => { } :
+        @<span class="summary-line muted">@Counts.Of(count - TasksShown, "more", "more")</span>;
 
     private static RenderFragment Text(string label, string? value) => value is null ? _ => { } :
         @<div class="details-fact"><dt>@label</dt><dd>@value</dd></div>;

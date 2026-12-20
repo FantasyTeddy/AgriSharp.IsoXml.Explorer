@@ -82,10 +82,32 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await ChooseTaskAsync("Spring fertilizing");
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
         await Expect(pane.GetByRole(AriaRole.List, new() { Name = "Status" }).Locator("[aria-current=step]")).ToContainTextAsync("Completed");
-        await Expect(pane.Locator(".details-facts")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Partfield\s*North field \(5\.81 ha\)"));
+        // The task at a glance: what each row says, its hidden labels included.
+        var summary = pane.Locator(".summary .summary-row");
+        await Expect(summary).ToHaveTextAsync(
+            [
+                new Regex(@"^\s*Partfield\s+North\s+field\s+5\.81\s+ha\s*$"),
+                new Regex(@"^\s*Farm\s+Hillside\s+Farm\s+12345\s+Greenfield\s*$"),
+                new Regex(@"^\s*Customer\s+Sam\s+Miller\s+Call\s+\+00\s+000\s+000\s+001\s+Call\s+the\s+mobile\s+\+00\s+000\s+000\s+002\s+Write\s+to\s+sam\.miller@example\.com\s+12345\s+Greenfield\s*$"),
+                new Regex(@"^\s*Worked\s+21\s+min\s+worked\s+16\s+Mar\s+2027,\s+09:00–09:21\s+UTC\+1\s*$"),
+                // The DDI's popover follows, in the page though closed.
+                new Regex(@"^\s*Products\s+1200\s+L\s+Nitrogen\s+fertilizer\s*·\s*,\s*filling,\s+DDI\s+80\s*DDI\s+80"),
+                new Regex(@"^\s*Workers\s+RT\s*Robin\s+Taylor\s+responsible\s*$"),
+                new Regex(@"^\s*Devices\s+Tractor\s+connected\s+to\s+Sprayer\s*$"),
+                new Regex(@"^\s*Data\s+1\s+grid\s+planned\s+values\s+1\s+TimeLog\s+recorded\s+values\s*$"),
+            ]);
+
+        // The DDI of a product's amount opens what is known about it, as in the device values.
+        await summary.GetByRole(AriaRole.Button, new() { Name = "DDI 80", Exact = true }).ClickAsync();
+        await Expect(summary.Locator(".ddi-popover:popover-open")).ToContainTextAsync("Load a DDI export");
+        await _page.Keyboard.PressAsync("Escape");
+
+        // The customer's contact as links that call and write.
+        await Expect(summary.GetByRole(AriaRole.Link, new() { Name = "Call +00 000 000 001" })).ToHaveAttributeAsync("href", "tel:+00000000001");
+        await Expect(summary.GetByRole(AriaRole.Link, new() { Name = "Write to sam.miller@example.com" })).ToHaveAttributeAsync("href", "mailto:sam.miller@example.com");
 
         // Its partfield, one jump away, with the focus on its name.
-        await pane.GetByRole(AriaRole.Button, new() { Name = "North field (5.81 ha)" }).ClickAsync();
+        await pane.Locator(".summary").GetByRole(AriaRole.Button, new() { Name = "North field", Exact = true }).ClickAsync();
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeFocusedAsync();
         await Expect(pane.Locator(".details-tasks li")).ToHaveTextAsync(["Spring fertilizing Status: Completed"]);
         await ChooseTaskAsync("Spring fertilizing");

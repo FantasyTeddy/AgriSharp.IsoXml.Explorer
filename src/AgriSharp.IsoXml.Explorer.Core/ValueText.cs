@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using AgriSharp.IsoXml.DataDictionary;
 using AgriSharp.IsoXml.Model;
 
@@ -96,7 +97,10 @@ public sealed class ValueScale
     public double Value(long raw) => _scale?.Invoke(raw) ?? raw;
 
     /// <summary>A value with its unit, e.g. "2.00 kg"; raw values without a unit.</summary>
-    public string Text(long raw)
+    public string Text(long raw) => _scale is null || Unit is null ? Number(raw) : $"{Number(raw)} {Unit}";
+
+    /// <summary>A value without its unit, e.g. "2.00"; the raw value for <see cref="ValueSource.Raw"/>.</summary>
+    public string Number(long raw)
     {
         if (_scale?.Invoke(raw) is not { } value)
         {
@@ -105,9 +109,8 @@ public sealed class ValueScale
 
         // Rounded first, as the library advises: halves to the even digit on every .NET. Math.Round takes at most 15
         // decimals; a file may state more than the schema's 7.
-        var number = Math.Round(value, Math.Min(Decimals, 15))
+        return Math.Round(value, Math.Min(Decimals, 15))
             .ToString("F" + Decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-        return Unit is null ? number : $"{number} {Unit}";
     }
 
     /// <summary>
@@ -148,8 +151,18 @@ public sealed record DdiLabel(IsoDdi Ddi, string? Name, string? Unit, double? Re
 }
 
 /// <summary>How the page names DDIs and shows values.</summary>
-public static class ValueText
+public static partial class ValueText
 {
+    /// <summary>
+    /// A unit with the litre written as "L", e.g. "L/ha" for "l/ha" or "mL" for "ml": the SI accepts both symbols, and
+    /// a lone l reads like a 1 or a line next to a number. Other units as they are; "lb" or "gal" are not litres.
+    /// </summary>
+    public static string LitreAsL(string unit) => Litre().Replace(unit, "$1L");
+
+    // An l that is the litre: alone or after a decimal prefix, not inside a word.
+    [GeneratedRegex(@"(?<![A-Za-z])([mcdhµ]?)l(?![A-Za-z])")]
+    private static partial Regex Litre();
+
     /// <summary>A DDI with what the data dictionary the user loaded says about it.</summary>
     public static DdiLabel Label(IsoDdi ddi, IDdiDictionary? names = null, IsoDevice? device = null) =>
         names?.Find(ddi, device) is { } entry
