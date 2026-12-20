@@ -187,7 +187,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var body = pane.Locator("#properties-body");
 
         // While nothing is chosen, the root's values.
-        await Expect(toggle).ToContainTextAsync("the set · 5 values");
+        await Expect(toggle).ToContainTextAsync("Set");
         await Expect(body).ToContainTextAsync("ManagementSoftwareManufacturer");
 
         // The arrow keys change the height; it stays when another element is chosen.
@@ -215,8 +215,23 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.Keyboard.PressAsync("End");
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "15");
         await TreeItem("Spring fertilizing").ClickAsync();
-        await Expect(toggle).ToContainTextAsync("TSK1 · 8 values");
+        await Expect(toggle).ToContainTextAsync("Task TSK1");
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "15");
+
+        // Sections that fold, a value the file leaves out in its place, and a kind of child element that lists its
+        // children.
+        var references = body.GetByRole(AriaRole.Button, new() { Name = "References" });
+        await references.ClickAsync();
+        await Expect(references).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(body).Not.ToContainTextAsync("Sam Miller");
+        await references.ClickAsync();
+        await Expect(body.Locator(".prop-unset dt").First).ToHaveTextAsync("PositionLostTreatmentZoneCode");
+        var zones = body.GetByRole(AriaRole.Button, new() { Name = "TreatmentZones" });
+        await zones.ClickAsync();
+        await Expect(body.GetByRole(AriaRole.List, new() { Name = "TreatmentZones" }).GetByRole(AriaRole.Listitem))
+            .ToHaveTextAsync(["1 · Standard rate", "2 · Low rate", "3 · High rate"]);
+        // Nothing in the Properties, e.g. a text only screen readers read, makes the page itself scroll.
+        Assert.True(await _page.EvaluateAsync<bool>("() => document.documentElement.scrollHeight <= innerHeight"));
 
         // Folded, without a separator, and still folded for the next element.
         await toggle.ClickAsync();

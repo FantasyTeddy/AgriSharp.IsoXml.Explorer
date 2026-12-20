@@ -479,7 +479,7 @@ public static class TaskOverview
     private static long Instant(IsoDateTime time, TimeSpan assumed) => time.Value.Ticks - (time.Offset ?? assumed).Ticks;
 
     // As written, with the offset the file states, if any.
-    private static string Format(IsoDateTime time)
+    internal static string Format(IsoDateTime time)
     {
         var text = time.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         return time.Offset switch

@@ -19,6 +19,13 @@ public sealed partial class ModelView : IAsyncDisposable
     private const int MinimumHeight = 15;
     private const int MaximumHeight = 85;
 
+    // The sections of the Properties folded, and the kinds of child elements open, each by name: kept while moving
+    // between elements, as an IDE's property grid keeps them. A kind lists its first children, more on request.
+    private readonly HashSet<string> _foldedSections = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _openChildren = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _childLimits = new(StringComparer.Ordinal);
+    private const int ChildrenShown = 20;
+
     // The heights a click on the separator steps through, for those who cannot drag it.
     private static readonly int[] PresetHeights = [25, 50, 75];
     private ElementReference _root;
@@ -123,9 +130,28 @@ public sealed partial class ModelView : IAsyncDisposable
         StateHasChanged();
     }
 
-    // E.g. "PFD1 · 9 values", or "the set · 8 values" for the root.
-    private string PropertiesOf(ModelDetails values) =>
-        $"{(_details is null ? "the set" : IdOf(Shown(Target!)) ?? values.Code)} · {Counts.Of(values.Fields.Count, "value", "values")}";
+    // What the Properties show: the kind, e.g. "Task", or "Set" for the root, with the ID beside it.
+    private string PropertiesKind() => _details is null ? "Set" : ModelTree.Kind(Shown(Target!));
+
+    private string? PropertiesId(ModelDetails values) => _details is null ? null : IdOf(Shown(Target!)) ?? values.Code;
+
+    private void Fold(string section)
+    {
+        if (!_foldedSections.Remove(section))
+        {
+            _foldedSections.Add(section);
+        }
+    }
+
+    private void ToggleChildren(string name)
+    {
+        if (!_openChildren.Remove(name))
+        {
+            _openChildren.Add(name);
+        }
+    }
+
+    private int ChildLimit(string name) => _childLimits.GetValueOrDefault(name, ChildrenShown);
 
     public async ValueTask DisposeAsync()
     {
@@ -261,6 +287,7 @@ public sealed partial class ModelView : IAsyncDisposable
         {
             _renaming = false;
             _problemLimit = ProblemsShown;
+            _childLimits.Clear();
         }
 
         _shownTarget = target;

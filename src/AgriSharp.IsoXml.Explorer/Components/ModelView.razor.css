@@ -76,10 +76,11 @@
 }
 
 .properties-body {
+    /* Holds the visually hidden texts in it, e.g. "Not stated", which would otherwise lengthen the page. */
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 0 var(--space-4) var(--space-4);
 }
 
 /* Inside, where the pane does not cut it off. */
@@ -531,49 +532,225 @@
     gap: var(--space-2);
 }
 
-.model-fields {
+/* The Properties as a property grid: sections that fold, each a grid of name and value with a divider between them
+   and a hairline under each row. Names are cut to one line; the full name is the row's tooltip. */
+.prop-sections {
     display: grid;
-    grid-template-columns: minmax(8rem, max-content) 1fr;
-    gap: var(--space-1) var(--space-4);
-    margin: var(--space-4) 0 0;
-}
-
-.model-fields dt {
-    min-width: 0;
-    color: var(--text-muted);
+    /* The names as wide as the longest needs, up to a little over half; one column through all sections. */
+    grid-template-columns: fit-content(55%) minmax(0, 1fr);
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
 }
 
-.model-fields dd {
+.prop-section,
+.prop-grid,
+.prop-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+.prop-section > *,
+.prop-section-body > * {
+    grid-column: 1 / -1;
+}
+
+.prop-section-body {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+/* Named with the pane, so that it wins over the details' heading margins (.model-details h4). */
+.model-details .prop-section-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     margin: 0;
+    font-size: inherit;
+}
+
+.prop-section-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    width: 100%;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-sunken);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.prop-section-toggle:hover {
+    color: var(--accent);
+}
+
+.prop-section-toggle:focus-visible,
+.prop-expander:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.prop-grid {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.prop-row {
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+/* The row under the pointer or with the focus; not a kind's row while its open list of children has them. */
+.prop-row:hover:not(:has(.prop-children:hover)),
+.prop-row:focus-within:not(:has(.prop-children:focus-within)),
+.prop-children li:hover,
+.prop-children li:focus-within {
+    background: var(--fill);
+}
+
+.prop-row > dt,
+.prop-row > .prop-name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
     min-width: 0;
+    padding: 0.1875rem var(--space-2) 0.1875rem 1.5rem;
+    border-right: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+.prop-row > dd,
+.prop-row > .prop-value {
+    min-width: 0;
+    margin: 0;
+    padding: 0.1875rem var(--space-2);
     overflow-wrap: anywhere;
 }
 
-/* A value the file lacks or that cannot be read: the model holds a default instead, which is not shown. */
-.value-problem {
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    background: var(--error-soft);
-    color: var(--error);
+/* A reference: its ID, and its name beside it, wrapping there rather than below the ID. */
+.prop-reference {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
 }
 
-.model-details h3 + .model-fields,
-.model-details h4 + .model-fields,
-.model-details .hint + .model-fields {
-    margin-top: 0;
+.prop-reference > .model-code {
+    flex: none;
 }
 
+.prop-reference > :not(.model-code) {
+    min-width: 0;
+    text-align: left;
+}
+
+/* A name cut to its column, with an ellipsis; narrow windows show it whole (below). */
+.prop-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* In a narrow window, as in the details drawer, each name above its value. */
 @media (max-width: 30rem) {
-    .model-fields {
-        grid-template-columns: 1fr;
-        gap: 0;
+    .prop-sections {
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .model-fields dd {
-        margin-bottom: var(--space-2);
+    .prop-row > dt,
+    .prop-row > .prop-name {
+        padding-bottom: 0;
+        border-right: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
+
+    .prop-row > dd,
+    .prop-row > .prop-value {
+        padding-top: 0;
+        padding-left: 1.5rem;
+    }
+
+    .prop-label {
+        overflow: visible;
+    }
+}
+
+/* A value the file leaves out, or a kind of child element it has none of: in its place, dimmed. */
+.prop-unset > dt,
+.prop-unset > .prop-name,
+.prop-unset > dd,
+.prop-unset > .prop-value {
+    color: var(--text-muted);
+}
+
+.prop-unset .model-code {
+    background: transparent;
+    color: inherit;
+}
+
+/* A kind's code at the right of the name column, so that the codes line up under one another. */
+.prop-name .model-code {
+    flex: none;
+    margin-left: auto;
+}
+
+/* A kind of child element that folds open: the chevron sits in the indent the other names leave for it. */
+.prop-row > .prop-name:has(.prop-expander) {
+    padding-left: 0.25rem;
+}
+
+.prop-expander {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.prop-expander:hover {
+    color: var(--accent);
+}
+
+.prop-children,
+.prop-more {
+    grid-column: 1 / -1;
+}
+
+.prop-children {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--surface);
+}
+
+.prop-children li {
+    padding: 0.1875rem var(--space-2) 0.1875rem 2.5rem;
+    border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+    overflow-wrap: anywhere;
+}
+
+.prop-more {
+    padding: var(--space-1) var(--space-2) var(--space-2) 2.5rem;
+    background: var(--surface);
+}
+
+.prop-hint {
+    margin: var(--space-2);
+}
+
+.prop-section .model-xml {
+    margin: var(--space-2);
 }
 
 .model-xml {
@@ -603,4 +780,12 @@
     margin-top: var(--space-3);
     margin-bottom: var(--space-3);
     font-size: var(--text-sm);
+}
+
+/* A value the file lacks or that cannot be read: the model holds a default instead, which is not shown. */
+.value-problem {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--error-soft);
+    color: var(--error);
 }

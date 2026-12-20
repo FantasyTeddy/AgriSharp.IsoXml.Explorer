@@ -333,7 +333,14 @@
                         @onclick="() => _propertiesOpen = !_propertiesOpen">
                     <Icon Name="@(_propertiesOpen ? "expanded" : "collapsed")" />
                     Properties<span class="visually-hidden">,</span>
-                    <span class="properties-of">@PropertiesOf(values)</span>
+                    <span class="properties-of">
+                        @* A space of its own: Blazor drops the one before the ID, which a screen reader would run together. *@
+                        @(PropertiesKind() + " ")
+                        @if (PropertiesId(values) is { } propertiesId)
+                        {
+                            <span class="model-code">@propertiesId</span>
+                        }
+                    </span>
                 </button>
             </h3>
             @* It scrolls: in the tab order, so that the keys scroll it even when it holds no link. *@
@@ -506,86 +513,185 @@
 }
 
 @code {
-    // The values of an element, or of the set's root, under the library's names.
+    // The values of an element, or of the set's root, under the library's names: a grid of name and value in sections
+    // that fold. A value the file leaves out keeps its row, dimmed, as in an IDE's property grid.
     private RenderFragment Values(ModelDetails details) =>
-        @<div>
-                <dl class="model-fields">
-                    @foreach (var field in details.Fields)
-                    {
-                        <dt>@field.Name</dt>
-                        <dd>
-                            @if (field.Target is { } target)
-                            {
-                                <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">
-                                    @ModelTree.Title(target)
-                                </button>
-                            }
-                            else if (field.Problem == ValueProblem.Unreadable)
-                            {
-                                @if (field.Value.Length == 0)
+        @<div class="prop-sections">
+            @Section("Values", Fields(details.Fields.Where(f => !f.IsReference).ToList()), details.Fields.Any(f => !f.IsReference))
+            @Section("References", Fields(details.Fields.Where(f => f.IsReference).ToList()), details.Fields.Any(f => f.IsReference))
+            @Section("Child elements", Children(details.Children), details.Children.Count > 0)
+            @Section("Not defined by the standard", Unknown(details), details.UnknownAttributes.Count + details.UnknownElements.Count > 0)
+        </div>;
+
+    // A section: a bar that folds it.
+    private RenderFragment Section(string title, RenderFragment body, bool shown) => !shown ? _ => { } :
+        @<section class="prop-section">
+            @{
+                var open = !_foldedSections.Contains(title);
+                var bodyId = $"prop-{title.Replace(' ', '-').ToLowerInvariant()}";
+            }
+            <h4 class="prop-section-bar">
+                <button type="button" class="prop-section-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@(open ? bodyId : null)"
+                        @onclick="() => Fold(title)">
+                    <Icon Name="@(open ? "expanded" : "collapsed")" />
+                    @title
+                </button>
+            </h4>
+            @if (open)
+            {
+                <div class="prop-section-body" id="@bodyId">@body</div>
+            }
+        </section>;
+
+    private RenderFragment Fields(IReadOnlyList<ModelField> fields) =>
+        @<dl class="prop-grid">
+            @foreach (var field in fields)
+            {
+                <div class="prop-row @(field.IsStated ? null : "prop-unset")">
+                    <dt title="@field.Name"><span class="prop-label">@field.Name</span></dt>
+                    <dd>
+                        @if (!field.IsStated)
+                        {
+                            <span aria-hidden="true">—</span><span class="visually-hidden">Not stated</span>
+                        }
+                        else if (field is { ReferenceId: { } referenceId, Problem: ValueProblem.None })
+                        {
+                            @* Every reference alike: the ID it states, then the element's name, linked where the tree
+                               shows the element; an element without a name, e.g. a value presentation, has the ID only. *@
+                            var name = field.Referenced is { } referenced ? ModelTree.NameOf(referenced) : null;
+                            <span class="prop-reference">
+                                @if (field.Target is { } target && name is null)
                                 {
-                                    <span class="value-problem">(empty)</span>
-                                    <span class="muted"> (cannot be read)</span>
+                                    @* Without a name the ID is the link, so that it is not said twice. *@
+                                    <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">
+                                        <span class="model-code">@referenceId</span>
+                                    </button>
                                 }
                                 else
                                 {
-                                    <span class="value-problem">@field.Value</span>
-                                    <span class="muted"> (as written; cannot be read)</span>
+                                    <span class="model-code">@referenceId</span>
+                                    @if (field.Referenced is null)
+                                    {
+                                        <span class="muted">not found</span>
+                                    }
+                                    else if (field.Target is { } linked)
+                                    {
+                                        <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(linked)" @onclick="() => SelectAsync(linked)">@name</button>
+                                    }
+                                    else
+                                    {
+                                        <span>@name</span>
+                                    }
                                 }
-                            }
-                            else if (field.Problem == ValueProblem.Missing)
+                            </span>
+                        }
+                        else if (field.Problem == ValueProblem.Unreadable)
+                        {
+                            @if (field.Value.Length == 0)
                             {
-                                <span class="value-problem">@field.Value</span>
-                                <span class="muted"> (required)</span>
+                                <span class="value-problem">(empty)</span>
+                                <span class="muted"> (cannot be read)</span>
                             }
                             else
                             {
-                                @field.Value
+                                <span class="value-problem">@field.Value</span>
+                                <span class="muted"> (as written; cannot be read)</span>
                             }
-                            @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
+                        }
+                        else if (field.Problem == ValueProblem.Missing)
+                        {
+                            <span class="value-problem">@field.Value</span>
+                            <span class="muted"> (required)</span>
+                        }
+                        else
+                        {
+                            @field.Value
+                        }
+                        @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
+                        {
+                            <ul class="field-problems" role="list">
+                                @foreach (var problem in nameProblems)
+                                {
+                                    <li>@problem</li>
+                                }
+                            </ul>
+                        }
+                    </dd>
+                </div>
+            }
+        </dl>;
+
+    // Each kind of child element with how many there are; a kind folds open to list its children.
+    private RenderFragment Children(IReadOnlyList<ModelChildren> kinds) =>
+        @<ul class="prop-grid" role="list">
+            @foreach (var kind in kinds)
+            {
+                var open = kind.Count > 0 && _openChildren.Contains(kind.Name);
+                var listId = $"children-{kind.Code}";
+                <li class="prop-row @(kind.Count == 0 ? "prop-unset" : null)">
+                    <span class="prop-name">
+                        @if (kind.Count > 0)
+                        {
+                            <button type="button" class="prop-expander" aria-expanded="@(open ? "true" : "false")" aria-controls="@(open ? listId : null)"
+                                    title="@kind.Name" @onclick="() => ToggleChildren(kind.Name)">
+                                <Icon Name="@(open ? "expanded" : "collapsed")" />
+                                <span class="prop-label">@kind.Name</span>@(" ")<span class="model-code">@kind.Code</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="prop-label" title="@kind.Name">@kind.Name</span>@(" ")<span class="model-code">@kind.Code</span>
+                        }
+                    </span>
+                    <span class="prop-value">@kind.Count</span>
+                    @if (open)
+                    {
+                        var limit = ChildLimit(kind.Name);
+                        <ul class="prop-children" id="@listId" role="list" aria-label="@kind.Name">
+                            @for (var i = 0; i < Math.Min(limit, kind.Count); i++)
                             {
-                                <ul class="field-problems" role="list">
-                                    @foreach (var problem in nameProblems)
+                                var child = ModelTree.Child(kind.Elements[i], i, Set.Diagnostics.Select(d => d.Diagnostic));
+                                <li>
+                                    @if (child.Target is { } target)
                                     {
-                                        <li>@problem</li>
+                                        <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@child.Label</button>
                                     }
-                                </ul>
+                                    else
+                                    {
+                                        @child.Label
+                                    }
+                                </li>
                             }
-                        </dd>
+                        </ul>
+                        @if (kind.Count > limit)
+                        {
+                            <div class="prop-more">
+                                <MoreButton Shown="limit" Total="kind.Count" What="@kind.Name" Step="ChildrenShown" OnMore="() => _childLimits[kind.Name] = limit + ChildrenShown" />
+                            </div>
+                        }
+                    }
+                </li>
+            }
+        </ul>;
+
+    private static RenderFragment Unknown(ModelDetails details) =>
+        @<div>
+            <p class="hint prop-hint">Kept as read, e.g. a manufacturer's own content.</p>
+            @if (details.UnknownAttributes.Count > 0)
+            {
+                <dl class="prop-grid">
+                    @foreach (var unknown in details.UnknownAttributes)
+                    {
+                        <div class="prop-row">
+                            <dt title="@unknown.Key"><code class="prop-label">@unknown.Key</code></dt>
+                            <dd>@unknown.Value</dd>
+                        </div>
                     }
                 </dl>
-
-                @if (details.Children.Count > 0)
-                {
-                    <h4>Child elements</h4>
-                    <dl class="model-fields">
-                        @foreach (var children in details.Children)
-                        {
-                            <dt>@children.Name <span class="model-code">@children.Code</span></dt>
-                            <dd>@children.Count</dd>
-                        }
-                    </dl>
-                }
-
-                @if (details.UnknownAttributes.Count > 0 || details.UnknownElements.Count > 0)
-                {
-                    <h4>Not defined by the standard</h4>
-                    <p class="hint">Kept as read, e.g. a manufacturer's own content.</p>
-                    @if (details.UnknownAttributes.Count > 0)
-                    {
-                        <dl class="model-fields">
-                            @foreach (var unknown in details.UnknownAttributes)
-                            {
-                                <dt><code>@unknown.Key</code></dt>
-                                <dd>@unknown.Value</dd>
-                            }
-                        </dl>
-                    }
-
-                    @foreach (var xml in details.UnknownElements)
-                    {
-                        <pre class="model-xml"><code>@xml</code></pre>
-                    }
-                }
+            }
+            @foreach (var xml in details.UnknownElements)
+            {
+                <pre class="model-xml"><code>@xml</code></pre>
+            }
         </div>;
 }
