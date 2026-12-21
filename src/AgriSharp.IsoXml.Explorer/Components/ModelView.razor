@@ -15,14 +15,8 @@
                 <div class="details-title">
                     <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@Set.Name</h2>
                 </div>
-                <p class="details-kind" id="details-kind">Set</p>
+                <p class="details-kind" id="details-kind">Set <span class="model-code">ISOXML @Set.Summary.Version</span></p>
             </div>
-            <ul class="details-stats" role="list">
-                @foreach (var (count, label) in Stats())
-                {
-                    <li><b>@count</b> <span>@label</span></li>
-                }
-            </ul>
             <p class="details-report">
                 <Icon Name="@ReportIcon(Set.Diagnostics)" />
                 <span>
@@ -33,17 +27,44 @@
                     }
                 </span>
             </p>
-            <dl class="details-facts">
-                @Text("ISOXML version", Set.Summary.Version)
-                @Text("Origin", Set.Summary.Origin)
-                @Text("Software", Set.Summary.ManagementSoftware is { Length: > 0 } software ? software : "Not stated")
-                @Text("Task controller", Set.Summary.TaskController)
-                @Text("Language", Set.Summary.Language)
-                <div class="details-fact">
-                    <dt>Files</dt>
-                    <dd><button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Files)">@Counts.Of(Set.Summary.Files.Count, "file", "files")</button></dd>
-                </div>
-            </dl>
+            @if (_setSummary is { } setSummary)
+            {
+                @* The set at a glance, as an element's summary: a row per subject, each only if the set says something. *@
+                <dl class="summary">
+                    @SummaryRow(setSummary.Origin switch { SetOrigin.Office => "farms", SetOrigin.Machine => "devices", _ => "help" }, "Written by", setSummary.Writer)
+                    @SummaryRow("tasks", "Work", setSummary.Work)
+                    @if (setSummary.Area is { } area)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="partfields" /></span><span class="visually-hidden">Fields</span></dt>
+                            <dd>
+                                <span class="summary-line"><span class="summary-figure">@area.Figure</span></span>
+                                @if (area.Note is { } fields)
+                                {
+                                    @(" ")<span class="summary-sub">@fields</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    else
+                    {
+                        @SummaryRow("partfields", "Fields", setSummary.Fields)
+                    }
+                    @SummaryRow("holds", "Also holds", setSummary.Holds)
+                    <div class="summary-row">
+                        <dt><span class="summary-pic"><Icon Name="file" /></span><span class="visually-hidden">Files</span></dt>
+                        <dd>
+                            <span class="summary-line">
+                                <button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Files)">@setSummary.Files.Text</button>
+                            </span>
+                            @if (setSummary.Files.Note is { } data)
+                            {
+                                @(" ")<span class="summary-sub">@data</span>
+                            }
+                        </dd>
+                    </div>
+                </dl>
+            }
             <p class="muted details-hint">Choose a partfield, task or other element in the navigator or on the map to see it here.</p>
         }
         else

@@ -703,6 +703,82 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_a_set_by_who_wrote_it_its_work_its_fields_what_else_it_holds_and_its_files()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+
+        var summary = TaskOverview.Summary(set, TaskDataSummary.Create(set));
+
+        Assert.Equal(SetOrigin.Office, summary.Origin);
+        Assert.Equal(new SummaryLine("ISOXML Explorer Example data 1", "written in the office"), summary.Writer);
+        // The statuses in the standard's order, the first naming the tasks; the days of the effective times below.
+        Assert.Equal(new SummaryLine("2 tasks planned, 2 completed", "16 Mar 2027 – 2 Jun 2027"), summary.Work);
+        Assert.Equal(new AreaLine("33.14 ha", "5 partfields; 2 farms, 2 customers"), summary.Area);
+        Assert.Null(summary.Fields);
+        Assert.Equal(
+            new SummaryLine("2 devices, 4 products, 2 workers", "1 attached file, 1 coded comment group, 1 coded comment, 1 crop type, 2 product groups, 2 value presentations"),
+            summary.Holds);
+        Assert.Equal(new SummaryLine("9 files", "2 TimeLogs, 2 grids, 1 link list"), summary.Files);
+    }
+
+    [Fact]
+    public void Sums_up_an_empty_set_written_on_the_machine()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Mics);
+        set.TaskData.ManagementSoftwareManufacturer = "FarmOffice";
+        set.TaskData.TaskControllerManufacturer = "TC Vendor";
+        set.TaskData.TaskControllerVersion = "2.0";
+        set.TaskData.Language = "en";
+
+        var summary = TaskOverview.Summary(set, TaskDataSummary.Create(set));
+
+        Assert.Equal(SetOrigin.Machine, summary.Origin);
+        Assert.Equal(new SummaryLine("TC Vendor 2.0", "written on the machine; farm software FarmOffice; language en"), summary.Writer);
+        Assert.Equal(new SummaryLine("No tasks", null), summary.Work);
+        Assert.Equal((null, null, null), (summary.Area, summary.Fields, summary.Holds));
+    }
+
+    [Fact]
+    public void Says_from_when_while_a_task_is_running()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Running };
+        task.Times.Add(new IsoTime { Type = IsoTimeType.Effective, Start = IsoDateTime.Parse("2027-03-16T09:00:00+01:00"), Stop = IsoDateTime.Parse("2027-03-16T10:00:00+01:00") });
+        set.TaskData.Tasks.Add(task);
+
+        Assert.Equal(new SummaryLine("1 task running", "from 16 Mar 2027"), TaskOverview.Summary(set, TaskDataSummary.Create(set)).Work);
+    }
+
+    [Fact]
+    public void Ends_a_period_after_its_duration_and_names_a_status_the_standard_does_not_define()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Completed };
+        task.Times.Add(new IsoTime { Type = IsoTimeType.Effective, Start = IsoDateTime.Parse("2027-03-16T22:00:00+01:00"), Duration = TimeSpan.FromHours(4) });
+        set.TaskData.Tasks.Add(task);
+        set.TaskData.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 2), Status = (IsoTaskStatus)7 });
+
+        Assert.Equal(
+            new SummaryLine("1 task completed, 1 with status 7 (not defined by the standard)", "16 Mar 2027 – 17 Mar 2027"),
+            TaskOverview.Summary(set, TaskDataSummary.Create(set)).Work);
+    }
+
+    [Fact]
+    public void Counts_a_field_by_its_partfields_and_says_when_only_some_have_an_area()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var field = new IsoPartfield { Id = new IsoId("PFD", 1), Designator = "Field", Area = 100_000 };
+        set.TaskData.Partfields.Add(field);
+        set.TaskData.Partfields.Add(new IsoPartfield { Id = new IsoId("PFD", 2), Designator = "North", Area = 60_000, Field = field });
+        set.TaskData.Partfields.Add(new IsoPartfield { Id = new IsoId("PFD", 3), Designator = "South", Field = field });
+
+        var summary = TaskOverview.Summary(set, TaskDataSummary.Create(set));
+
+        // The field's own 10 ha are its partfields'; South has no area.
+        Assert.Equal(new AreaLine("6 ha", "3 partfields, area of 1 of 2"), summary.Area);
+    }
+
+    [Fact]
     public void Names_what_a_partfield_holds_its_crop_and_its_tasks()
     {
         var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Early" };

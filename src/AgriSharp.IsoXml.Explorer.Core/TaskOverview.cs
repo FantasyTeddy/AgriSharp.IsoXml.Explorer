@@ -228,6 +228,40 @@ public sealed record FieldSummary(
 /// <summary>An area as a figure, e.g. "5.81 ha", with a note on how it was found or compares, e.g. "boundary 5.79 ha, matches".</summary>
 public sealed record AreaLine(string Figure, string? Note);
 
+/// <summary>Where a set was written, as its origin (the root's DataTransferOrigin) says.</summary>
+public enum SetOrigin
+{
+    /// <summary>In the office: by farm management software.</summary>
+    Office,
+
+    /// <summary>On the machine: by a task controller.</summary>
+    Machine,
+
+    /// <summary>An origin the standard does not define.</summary>
+    Undefined,
+}
+
+/// <summary>A set at a glance, for its details: a line per subject, each only if the set says something.</summary>
+/// <param name="Origin">Where it was written.</param>
+/// <param name="Writer">The software that wrote it, by name if stated; below, where, the other software and the language.</param>
+/// <param name="Work">Its tasks by status, e.g. "3 tasks planned, 1 running"; below, the days the work spans.</param>
+/// <param name="Area">
+/// The partfields' area together as the figure, e.g. "64.3 ha", each as its own summary gives it (the stated area, else
+/// the boundary's), a field whose partfields the set holds left out for them; below, its partfields, farms and
+/// customers. <see langword="null"/> if no partfield has an area.
+/// </param>
+/// <param name="Fields">Without an area: its partfields, farms and customers; <see langword="null"/> if it has none.</param>
+/// <param name="Holds">Its devices, products and workers; below, the other kinds it holds.</param>
+/// <param name="Files">How many files it has; below, the TimeLogs and grids its tasks refer to, and its link list.</param>
+public sealed record SetSummary(
+    SetOrigin Origin,
+    SummaryLine Writer,
+    SummaryLine Work,
+    AreaLine? Area,
+    SummaryLine? Fields,
+    SummaryLine? Holds,
+    SummaryLine Files);
+
 /// <summary>The tasks and fields of a set, described for reading rather than as elements.</summary>
 public static class TaskOverview
 {
@@ -394,6 +428,151 @@ public static class TaskOverview
 
     // One boundary is the usual case and reads without its count.
     private static string Counted(int count, string one, string many) => count == 1 ? one : Counts.Of(count, one, many);
+
+    /// <summary>A set at a glance.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="facts">What it holds, as <see cref="TaskDataSummary.Create"/> gives it.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set: a stated area they mark is not counted.</param>
+    /// <param name="map">The partfields as read for the map, for the area of their boundaries.</param>
+    public static SetSummary Summary(TaskDataSet set, TaskDataSummary facts, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? map = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(facts);
+        var root = set.TaskData;
+        var (origin, writer) = Writer(root);
+        var marks = ValueMarks.From(diagnostics);
+        // A field (PFD.I) whose partfields the set holds is counted by them, not twice.
+        var wholes = root.Partfields.Select(p => p.Field?.Target).OfType<IsoPartfield>().ToHashSet(ReferenceEqualityComparer.Instance);
+        var counted = root.Partfields.Where(p => !wholes.Contains(p)).ToList();
+        var areas = counted
+            .Select(p => marks.Of(p, nameof(p.Area)) is null && p.Area > 0 ? p.Area : map?.AreaOf(p))
+            .OfType<double>().ToList();
+        var partfields = Kind(root.Partfields.Count, "partfield", "partfields");
+        if (areas.Count > 0 && areas.Count < counted.Count)
+        {
+            partfields += string.Create(CultureInfo.InvariantCulture, $", area of {areas.Count} of {counted.Count}");
+        }
+
+        var fields = Joined(
+            "; ",
+            partfields,
+            Listed(Kind(root.Farms.Count, "farm", "farms"), Kind(root.Customers.Count, "customer", "customers")));
+        var counts = facts.Elements.ToDictionary(e => e.Code, e => e.Count);
+        var holds = Listed(Kinds(counts, Main));
+        var others = Listed(Kinds(counts, Others));
+        var timeLogs = root.Tasks.Sum(t => t.TimeLogs.Count);
+        var grids = root.Tasks.Sum(t => t.Grids.Count);
+        var data = Listed(
+            Kind(timeLogs, "TimeLog", "TimeLogs"),
+            Kind(grids, "grid", "grids"),
+            facts.Files.Any(f => f.Kind == SetFileKind.LinkList) ? "1 link list" : null);
+        return new SetSummary(
+            origin,
+            writer,
+            Work(set, marks),
+            areas.Count > 0 ? new AreaLine(Hectares(areas.Sum()), fields) : null,
+            areas.Count == 0 && fields is not null ? new SummaryLine(fields, null) : null,
+            holds is not null ? new SummaryLine(holds, others) : others is not null ? new SummaryLine(others, null) : null,
+            new SummaryLine(Counts.Of(facts.Files.Count, "file", "files"), data));
+    }
+
+    // The software the origin points at, by name; the kind when it is not stated.
+    private static (SetOrigin Origin, SummaryLine Writer) Writer(IsoTaskData root)
+    {
+        var office = Software(root.ManagementSoftwareManufacturer, root.ManagementSoftwareVersion);
+        var machine = Software(root.TaskControllerManufacturer, root.TaskControllerVersion);
+        var language = string.IsNullOrWhiteSpace(root.Language) ? null : $"language {root.Language}";
+        return root.DataTransferOrigin switch
+        {
+            IsoDataTransferOrigin.Fmis => (SetOrigin.Office, new SummaryLine(
+                office ?? "Farm management software",
+                Joined("; ", "written in the office", office is null ? "name not stated" : null, machine is null ? null : $"task controller {machine}", language))),
+            IsoDataTransferOrigin.Mics => (SetOrigin.Machine, new SummaryLine(
+                machine ?? "Task controller",
+                Joined("; ", "written on the machine", office is null ? null : $"farm software {office}", language))),
+            var other => (SetOrigin.Undefined, new SummaryLine(
+                "Origin not known",
+                Joined(
+                    "; ",
+                    $"origin {((int)other).ToString(CultureInfo.InvariantCulture)} (not defined by the standard)",
+                    office is null ? null : $"farm software {office}",
+                    machine is null ? null : $"task controller {machine}",
+                    language))),
+        };
+    }
+
+    private static string? Software(string? manufacturer, string? version) =>
+        string.Join(" ", new[] { manufacturer, version }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } text ? text : null;
+
+    // The tasks by status, in the standard's order, the first naming them; below, the days of their effective times,
+    // only from the first while a task is running.
+    private static SummaryLine Work(TaskDataSet set, ValueMarks marks)
+    {
+        var tasks = set.TaskData.Tasks;
+        if (tasks.Count == 0)
+        {
+            return new SummaryLine("No tasks", null);
+        }
+
+        var statuses = tasks.GroupBy(t => marks.Of(t, nameof(t.Status)) is null ? (int)t.Status : -1)
+            .OrderBy(g => g.Key < 0 ? 2 : Enum.IsDefined((IsoTaskStatus)g.Key) ? 0 : 1).ThenBy(g => g.Key).ToList();
+        var line = string.Join(", ", statuses.Select((g, i) =>
+            (i == 0 ? Counts.Of(g.Count(), "task", "tasks") : g.Count().ToString(CultureInfo.InvariantCulture))
+            + " " + StatusWords(g.Key)));
+        var assumed = AssumedOffset(set);
+        var periods = tasks.SelectMany(t => t.Times).Where(t => t.Type == IsoTimeType.Effective && t.Start != default).ToList();
+        if (periods.Count == 0)
+        {
+            return new SummaryLine(line, null);
+        }
+
+        var start = periods.MinBy(t => Instant(t.Start, assumed))!.Start;
+        if (tasks.Any(t => t.Status == IsoTaskStatus.Running))
+        {
+            return new SummaryLine(line, $"from {Day(start)}");
+        }
+
+        // A period ends at its stop, else after its stated duration, else where it starts.
+        var end = periods.Select(t => t.Stop ?? (t.Duration is { } duration ? new IsoDateTime(t.Start.Value + duration, t.Start.Offset) : t.Start))
+            .MaxBy(t => Instant(t, assumed));
+        // As written, each in its own offset: a last day that reads before the first is not shown.
+        return new SummaryLine(line, end.Value.Date > start.Value.Date ? $"{Day(start)} – {Day(end)}" : Day(start));
+    }
+
+    // A status as the line says it: by name, else as the value with what is wrong with it.
+    private static string StatusWords(int status) => status switch
+    {
+        < 0 => "with status missing or unreadable",
+        _ when Enum.IsDefined((IsoTaskStatus)status) => ((IsoTaskStatus)status).ToString().ToLowerInvariant(),
+        _ => $"with status {ModelTree.EnumText((IsoTaskStatus)status)}",
+    };
+
+    private static readonly (string Code, string One, string Many)[] Main =
+    [
+        ("DVC", "device", "devices"), ("PDT", "product", "products"), ("WKR", "worker", "workers"),
+    ];
+
+    // The kinds the other rows do not name, in the order of the set's counts.
+    private static readonly (string Code, string One, string Many)[] Others =
+    [
+        ("AFE", "attached file", "attached files"), ("BSN", "base station", "base stations"),
+        ("CCG", "coded comment group", "coded comment groups"), ("CCT", "coded comment", "coded comments"),
+        ("CLD", "colour legend", "colour legends"), ("CPC", "cultural practice", "cultural practices"),
+        ("CTP", "crop type", "crop types"), ("OTQ", "operation technique", "operation techniques"),
+        ("PGP", "product group", "product groups"), ("TCC", "task controller capability", "task controller capabilities"),
+        ("VPN", "value presentation", "value presentations"),
+    ];
+
+    private static IEnumerable<string?> Kinds(Dictionary<string, int> counts, (string Code, string One, string Many)[] kinds) =>
+        kinds.Select(k => Kind(counts.GetValueOrDefault(k.Code), k.One, k.Many));
+
+    private static string? Kind(int count, string one, string many) => count > 0 ? Counts.Of(count, one, many) : null;
+
+    // The parts stated, after one another; null if none is.
+    private static string? Listed(params IEnumerable<string?> parts) => Joined(", ", parts);
+
+    private static string? Joined(string separator, params IEnumerable<string?> parts) =>
+        string.Join(separator, parts.OfType<string>()) is { Length: > 0 } text ? text : null;
 
     /// <summary>Tasks, each with its status and the day its work began, e.g. "running, 16 Mar 2027".</summary>
     /// <param name="set">The set.</param>

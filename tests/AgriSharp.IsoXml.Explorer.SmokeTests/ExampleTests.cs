@@ -78,7 +78,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Beside the view, the set's overview until a task is chosen, then the task's facts.
         var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 2 })).ToBeVisibleAsync();
-        await Expect(pane.Locator(".details-stats li")).ToHaveTextAsync(["5 partfields", "4 tasks", "2 devices"]);
+        await Expect(pane.Locator(".details-kind")).ToHaveTextAsync("Set ISOXML 4.3");
+        await Expect(pane.Locator(".summary .summary-line")).ToHaveTextAsync(
+            ["ISOXML Explorer Example data 1", "2 tasks planned, 2 completed", "33.14 ha", "2 devices, 4 products, 2 workers", "9 files"]);
         await ChooseTaskAsync("Spring fertilizing");
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
         await Expect(pane.GetByRole(AriaRole.List, new() { Name = "Status" }).Locator("[aria-current=step]")).ToContainTextAsync("Completed");

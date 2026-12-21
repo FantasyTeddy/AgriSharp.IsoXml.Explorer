@@ -13,6 +13,8 @@ public sealed partial class ModelView : IAsyncDisposable
     // The Properties: the root's values while nothing is chosen; open or folded, and their height as a share of the
     // pane, kept while moving between elements.
     private ModelDetails? _rootDetails;
+    private SetSummary? _setSummary;
+    private object?[] _setSummaryFrom = [];
     private IReadOnlyList<DiagnosticEntry>? _rootFrom;
     private bool _propertiesOpen = true;
     private int _propertiesHeight = 40;
@@ -189,6 +191,14 @@ public sealed partial class ModelView : IAsyncDisposable
         {
             _rootFrom = Set.Diagnostics;
             _rootDetails = ModelTree.Details(Set.Set, Set.Set.TaskData, Set.Diagnostics.Select(d => d.Diagnostic));
+        }
+
+        // The set at a glance, while nothing is chosen: again once edited, validated or its map read.
+        object?[] setFrom = [Set.Summary, Set.Diagnostics, Set.EditCount, Set.Fields];
+        if (Target is null && !setFrom.SequenceEqual(_setSummaryFrom))
+        {
+            _setSummaryFrom = setFrom;
+            _setSummary = TaskOverview.Summary(Set.Set, Set.Summary, Set.Diagnostics.Select(d => d.Diagnostic), Set.Fields);
         }
 
         if (Target != _shownTarget || (Target is not null
@@ -390,16 +400,6 @@ public sealed partial class ModelView : IAsyncDisposable
     {
         await OnSelect.InvokeAsync(new ElementTarget(device, within));
         FocusDetails();
-    }
-
-    // The set's main counts, for its overview.
-    private IEnumerable<(int Count, string Label)> Stats()
-    {
-        foreach (var (code, one, many) in new[] { ("PFD", "partfield", "partfields"), ("TSK", "task", "tasks"), ("DVC", "device", "devices") })
-        {
-            var count = Set.Summary.Elements.FirstOrDefault(e => e.Code == code)?.Count ?? 0;
-            yield return (count, count == 1 ? one : many);
-        }
     }
 
     private static string ReportIcon(IEnumerable<DiagnosticEntry> entries) => DiagnosticList.Count(entries) switch
