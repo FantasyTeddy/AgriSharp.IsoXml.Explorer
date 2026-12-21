@@ -324,25 +324,37 @@ code {
     color: var(--bg);
     font-size: var(--text-xs);
     white-space: nowrap;
-    visibility: hidden;
+    /* Out of the layout while hidden: a hidden tooltip would still stick out of a card or the details pane and give
+       it a scrollbar. It fades as it comes and goes; a browser that cannot transition display keeps the first
+       transition, so the tooltip still waits before it fades in. */
+    display: none;
     opacity: 0;
-    transition: opacity 0.1s, visibility 0.1s;
+    transition: opacity 0.1s;
+    transition: opacity 0.1s, display 0.1s allow-discrete;
 }
 
 .tip-wrap:hover .tip {
-    visibility: visible;
+    display: block;
     opacity: 1;
     transition-delay: 0.4s;
 }
 
 .tip-wrap:has(:focus-visible) .tip {
-    visibility: visible;
+    display: block;
     opacity: 1;
+}
+
+/* Where a shown tooltip fades in from. */
+@starting-style {
+    .tip-wrap:hover .tip,
+    .tip-wrap:has(:focus-visible) .tip {
+        opacity: 0;
+    }
 }
 
 .tip-wrap:has([aria-expanded="true"]) .tip,
 .tip-wrap.tip-dismissed .tip {
-    visibility: hidden;
+    display: none;
     opacity: 0;
     transition-delay: 0s;
 }
