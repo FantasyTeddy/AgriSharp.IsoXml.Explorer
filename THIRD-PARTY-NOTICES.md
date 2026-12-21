@@ -29,7 +29,7 @@ Each part is updated by hand; where a script in `tools` copies a release, its se
 
 ## Lucide
 
-- Version 1.91.0 of the npm package `lucide-static` (https://lucide.dev); the handshake, phone, smartphone, mail, tag, blocks, gauge, boxes and map-pin icons from version 1.94.0.
+- Version 1.91.0 of the npm package `lucide-static` (https://lucide.dev); the handshake, phone, smartphone, mail, tag, blocks, gauge, boxes, map-pin and shapes icons from version 1.94.0.
 - Files: the paths of the icons the app uses, copied into `Components/Icon.razor` and, for the homepage, into
   `index.html`; the app's mark (`icon.svg`,
   `icon-192.png` and the mark in `Icon.razor`) uses the path of the sprout icon.

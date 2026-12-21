@@ -221,6 +221,20 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(pane.Locator(".summary .summary-line").First).ToHaveTextAsync("1 Orchard Lane, PO Box 12");
         await Expect(pane.Locator(".summary")).ToContainTextAsync("+00 000 000 003 fax");
         await Expect(pane.Locator(".summary .summary-figure")).ToHaveTextAsync("30.58 ha");
+
+        // A mixture at a glance: its parts as a list, each with its quantity as stated.
+        await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Products" }).ClickAsync();
+        await _page.Keyboard.PressAsync("ArrowRight");
+        await TreeItem("Nitrogen solution").ClickAsync();
+        await Expect(pane.Locator(".summary .summary-table").First).ToHaveTextAsync("Mixture of 2 products 1000");
+        await Expect(pane.Locator(".summary-list").GetByRole(AriaRole.Listitem)).ToHaveTextAsync(["Nitrogen fertilizer 300", "Water 700"]);
+
+        // A worker at a glance: the licence, and the tasks they are responsible for.
+        await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Workers" }).ClickAsync();
+        await _page.Keyboard.PressAsync("ArrowRight");
+        await TreeItem("Robin Taylor").ClickAsync();
+        await Expect(pane.Locator(".summary")).ToContainTextAsync("Licence EX-0001");
+        await Expect(pane.Locator(".summary")).ToContainTextAsync("completed, 16 Mar 2027, responsible");
         await NoErrorsAsync();
     }
 

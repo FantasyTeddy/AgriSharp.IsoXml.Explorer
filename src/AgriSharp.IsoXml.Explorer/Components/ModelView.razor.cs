@@ -59,6 +59,8 @@ public sealed partial class ModelView : IAsyncDisposable
     private DeviceSummary? _deviceSummary;
     private FarmSummary? _farmSummary;
     private CustomerSummary? _customerSummary;
+    private ProductSummary? _productSummary;
+    private WorkerSummary? _workerSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
@@ -311,7 +313,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _holderTasks) = (null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _holderTasks) = (null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -351,6 +353,17 @@ public sealed partial class ModelView : IAsyncDisposable
                 _customerSummary = TaskOverview.Summary(Set.Set, customer, diagnostics, Set.Fields, TasksShown);
                 _holderTasks = TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _customerSummary.Tasks.Take(TasksShown), diagnostics, Names));
                 break;
+            case IsoProduct product:
+                _productSummary = TaskOverview.Summary(Set.Set, product, Names);
+                _holderTasks = TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _productSummary.Tasks.Take(TasksShown), diagnostics, Names));
+                break;
+            case IsoWorker worker:
+                _workerSummary = TaskOverview.Summary(Set.Set, worker);
+                var responsible = _workerSummary.Responsible;
+                // Where the worker is the task's responsible one, as the note says after the status.
+                _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _workerSummary.Tasks.Take(TasksShown), diagnostics, Names))
+                    .Select(t => responsible.Contains(t.Card.Task) ? (t.Card, t.Note + ", responsible") : t)];
+                break;
             case IsoTask task:
                 _task = TaskOverview.Task(Set.Set, task, diagnostics, Names);
                 _outline = task.Partfield?.Target is { } taskField ? Set.Fields.OutlineOf(taskField) : null;
@@ -380,7 +393,9 @@ public sealed partial class ModelView : IAsyncDisposable
         var listed = new HashSet<IsoElement>(
             (_field?.Tasks ?? []).Concat(_device?.Tasks.Select(t => t.Target).OfType<IsoElement>() ?? [])
                 .Concat(_farmSummary is { } farmListed ? [.. farmListed.Partfields.All, .. farmListed.Tasks] : [])
-                .Concat(_customerSummary is { } customerListed ? [.. customerListed.AllFarms, .. customerListed.Partfields.All, .. customerListed.Tasks] : []),
+                .Concat(_customerSummary is { } customerListed ? [.. customerListed.AllFarms, .. customerListed.Partfields.All, .. customerListed.Tasks] : [])
+                .Concat(_productSummary is { } productListed ? [.. productListed.Tasks, .. productListed.PartOf.Select(u => u.Mixture.Target).OfType<IsoElement>()] : [])
+                .Concat(_workerSummary?.Tasks ?? []),
             ReferenceEqualityComparer.Instance);
         _referrers = [.. _details.ReferencedBy.Where(r => !listed.Contains(r))];
         _referrerLimit = TasksShown;

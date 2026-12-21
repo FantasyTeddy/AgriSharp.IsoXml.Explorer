@@ -852,6 +852,52 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_a_product_by_its_group_what_a_mixture_is_made_of_and_its_tasks()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+
+        var solution = TaskOverview.Summary(set, root.Products[3]);
+
+        // No link: the tree has no page for a product group.
+        Assert.Equal((new Named("Fertilizers"), false), (solution.Group, solution.CropType));
+        var mixture = Assert.IsType<MixtureParts>(solution.Mixture);
+        Assert.Equal(("Mixture", "1000", (DdiLabel?)null), (mixture.Kind, mixture.Total, mixture.Ddi));
+        Assert.Equal([new Named("Nitrogen fertilizer", root.Products[0], "300"), new Named("Water", root.Products[2], "700")], mixture.Parts);
+        // A treatment zone sets a value for it.
+        Assert.Equal(["Top dressing"], solution.Tasks.Select(t => t.Designator));
+
+        // Water: a single product, part of the mixture.
+        var water = TaskOverview.Summary(set, root.Products[2]);
+        Assert.Null(water.Mixture);
+        Assert.Equal([new MixtureUse(new Named("Nitrogen solution", root.Products[3]), "700", "1000")], water.PartOf);
+        Assert.Empty(water.Tasks);
+
+        // Wheat seed is in a crop type.
+        Assert.True(TaskOverview.Summary(set, root.Products[1]).CropType);
+        // Allocated and set by its zones: once.
+        Assert.Equal(["Spring fertilizing"], TaskOverview.Summary(set, root.Products[0]).Tasks.Select(t => t.Designator));
+    }
+
+    [Fact]
+    public async Task Sums_up_a_worker_by_their_address_how_to_reach_them_their_licence_and_their_tasks()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+
+        var robin = TaskOverview.Summary(set, root.Workers[0]);
+
+        Assert.Equal(new SummaryLine("Greenfield", null), robin.Address);
+        Assert.Equal([new ContactNumber("+00 000 000 004", NumberKind.Mobile)], robin.Numbers);
+        Assert.Equal(("robin.taylor@example.com", "EX-0001"), (robin.EMail, robin.Licence));
+        Assert.Equal(["Spring fertilizing", "Mowing", "Top dressing"], robin.Tasks.Select(t => t.Designator));
+        Assert.Equal(3, robin.Responsible.Count);
+
+        var lee = TaskOverview.Summary(set, root.Workers[1]);
+        Assert.Equal((null, 0, null, null, 0), (lee.Address, lee.Numbers.Count, lee.EMail, lee.Licence, lee.Tasks.Count));
+    }
+
+    [Fact]
     public void Names_what_a_partfield_holds_its_crop_and_its_tasks()
     {
         var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Early" };

@@ -288,6 +288,44 @@ public sealed record CustomerSummary(
     PartfieldList Partfields,
     IReadOnlyList<IsoTask> Tasks);
 
+/// <summary>What a mixture is made of, as the file states it (PDT.F, PDT.G and its PRN).</summary>
+/// <param name="Kind">"Mixture" or "Temporary mixture".</param>
+/// <param name="Total">Its recipe quantity (PDT.G), as stated.</param>
+/// <param name="Ddi">The DDI its quantities are stated in (PDT.E), if stated.</param>
+/// <param name="Parts">Its products, each with its quantity (PRN.B) as the note.</param>
+public sealed record MixtureParts(string Kind, string? Total, DdiLabel? Ddi, IReadOnlyList<Named> Parts);
+
+/// <summary>A mixture a product is part of.</summary>
+/// <param name="Mixture">The mixture.</param>
+/// <param name="Quantity">The product's quantity in it, as stated.</param>
+/// <param name="Total">The mixture's recipe quantity, if stated.</param>
+public sealed record MixtureUse(Named Mixture, string Quantity, string? Total);
+
+/// <summary>A product at a glance, for its details: a line per subject, each only if the set says something.</summary>
+/// <param name="Group">Its product group (PDT.C).</param>
+/// <param name="CropType">Whether the group is a crop type (PGP.C, version 4).</param>
+/// <param name="Mixture">For a mixture, what it is made of; <see langword="null"/> for a single product.</param>
+/// <param name="PartOf">The mixtures it is part of.</param>
+/// <param name="Tasks">The tasks that allocate it or whose treatment zones set a value for it.</param>
+public sealed record ProductSummary(Named? Group, bool CropType, MixtureParts? Mixture, IReadOnlyList<MixtureUse> PartOf, IReadOnlyList<IsoTask> Tasks);
+
+/// <summary>A worker at a glance, for their details: a line per subject, each only if the set says something.</summary>
+/// <param name="Address">
+/// Their street and PO box; below, postal code and city, state and country, which lead when there is neither.
+/// </param>
+/// <param name="Numbers">Their phone and mobile numbers, those stated.</param>
+/// <param name="EMail">Their e-mail address, if stated.</param>
+/// <param name="Licence">Their licence number (WKR.L), if stated.</param>
+/// <param name="Tasks">The tasks they are responsible for or allocated to.</param>
+/// <param name="Responsible">Of those, the ones that name them as the responsible worker (TSK.F).</param>
+public sealed record WorkerSummary(
+    SummaryLine? Address,
+    IReadOnlyList<ContactNumber> Numbers,
+    string? EMail,
+    string? Licence,
+    IReadOnlyList<IsoTask> Tasks,
+    IReadOnlySet<IsoTask> Responsible);
+
 /// <summary>Where a set was written, as its origin (the root's DataTransferOrigin) says.</summary>
 public enum SetOrigin
 {
@@ -573,6 +611,67 @@ public static class TaskOverview
             farms,
             Partfields(set, [.. root.Partfields.Where(p => ReferenceEquals(p.Customer?.Target, customer))], ValueMarks.From(diagnostics), map, shown),
             [.. root.Tasks.Where(t => ReferenceEquals(t.Customer?.Target, customer))]);
+    }
+
+    /// <summary>A product at a glance.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="product">The product.</param>
+    /// <param name="names">The DDI names loaded, if any, for the DDI of a mixture.</param>
+    public static ProductSummary Summary(TaskDataSet set, IsoProduct product, IDdiDictionary? names = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(product);
+        var root = set.TaskData;
+        var mixture = product.Type is IsoProductType.Mixture or IsoProductType.TemporaryMixture || product.ProductRelations.Count > 0
+            ? new MixtureParts(
+                product.Type == IsoProductType.TemporaryMixture ? "Temporary mixture" : "Mixture",
+                product.MixtureRecipeQuantity?.ToString(CultureInfo.InvariantCulture),
+                product.QuantityDdi is { } ddi ? ValueText.Label(ddi, names) : null,
+                [.. product.ProductRelations.Select(r => (Name(r.Product) ?? new Named("product not stated")) with
+                    { Note = r.QuantityValue.ToString(CultureInfo.InvariantCulture) })])
+            : null;
+        var partOf = root.Products
+            .SelectMany(m => m.ProductRelations.Where(r => ReferenceEquals(r.Product?.Target, product)).Select(r => new MixtureUse(
+                new Named(ModelTree.Name(m), ModelTree.Shows(m) ? m : null),
+                r.QuantityValue.ToString(CultureInfo.InvariantCulture),
+                m.MixtureRecipeQuantity?.ToString(CultureInfo.InvariantCulture))))
+            .ToList();
+        var tasks = root.Tasks.Where(t =>
+            t.ProductAllocations.Any(a => ReferenceEquals(a.Product?.Target, product))
+            || t.TreatmentZones.Any(z => Sets(z.ProcessDataVariables, product))).ToList();
+        return new ProductSummary(
+            Name(product.ProductGroup),
+            product.ProductGroup?.Target?.Type == IsoProductGroupType.CropType,
+            mixture,
+            partOf,
+            tasks);
+    }
+
+    // Whether process data, or the process data within them, set a value for the product.
+    private static bool Sets(IEnumerable<IsoProcessDataVariable> values, IsoProduct product) =>
+        values.Any(v => ReferenceEquals(v.Product?.Target, product) || Sets(v.ProcessDataVariables, product));
+
+    /// <summary>A worker at a glance.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="worker">The worker.</param>
+    public static WorkerSummary Summary(TaskDataSet set, IsoWorker worker)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(worker);
+        var root = set.TaskData;
+        var responsible = new HashSet<IsoTask>(root.Tasks.Where(t => ReferenceEquals(t.ResponsibleWorker?.Target, worker)), ReferenceEqualityComparer.Instance);
+        var tasks = root.Tasks.Where(t => responsible.Contains(t) || t.WorkerAllocations.Any(a => ReferenceEquals(a.Worker?.Target, worker))).ToList();
+        var numbers = new (string? Number, NumberKind Kind)[] { (worker.Phone, NumberKind.Phone), (worker.Mobile, NumberKind.Mobile) }
+            .Where(n => Given(n.Number) is not null)
+            .Select(n => new ContactNumber(Given(n.Number)!, n.Kind))
+            .ToList();
+        return new WorkerSummary(
+            Address(worker.Street, worker.POBox, worker.PostalCode, worker.City, worker.State, worker.Country),
+            numbers,
+            Given(worker.EMail),
+            Given(worker.LicenseNumber),
+            tasks,
+            responsible);
     }
 
     // Street and PO box first; below, postal code with city, state and country. Without the first, the second leads. A

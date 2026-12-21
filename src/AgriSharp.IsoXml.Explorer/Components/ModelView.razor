@@ -445,50 +445,7 @@
                 @* A customer at a glance: where they are, how to reach them, their farms, partfields and tasks. *@
                 <dl class="summary">
                     @SummaryRow("address", "Address", customerSummary.Address)
-                    @if (customerSummary.Numbers.Count > 0)
-                    {
-                        <div class="summary-row">
-                            <dt><span class="summary-pic"><Icon Name="call" /></span><span class="visually-hidden">Phone numbers</span></dt>
-                            <dd>
-                                @* The phone first, said by the picture; a mobile or a fax said after its number. *@
-                                @foreach (var number in customerSummary.Numbers)
-                                {
-                                    <span class="summary-line">
-                                        @if (number.Kind != NumberKind.Fax && Dial(number.Number) is { } call)
-                                        {
-                                            <a class="link-button" href="@call">@number.Number</a>
-                                        }
-                                        else
-                                        {
-                                            <span>@number.Number</span>
-                                        }
-                                        @if (number.Kind != NumberKind.Phone)
-                                        {
-                                            <span class="summary-note">@(number.Kind == NumberKind.Mobile ? " mobile" : " fax")</span>
-                                        }
-                                    </span>@(" ")
-                                }
-                            </dd>
-                        </div>
-                    }
-                    @if (customerSummary.EMail is { } mail)
-                    {
-                        <div class="summary-row">
-                            <dt><span class="summary-pic"><Icon Name="mail" /></span><span class="visually-hidden">E-mail</span></dt>
-                            <dd>
-                                <span class="summary-line">
-                                    @if (Write(mail) is { } write)
-                                    {
-                                        <a class="link-button" href="@write">@mail</a>
-                                    }
-                                    else
-                                    {
-                                        <span>@mail</span>
-                                    }
-                                </span>
-                            </dd>
-                        </div>
-                    }
+                    @ContactRows(customerSummary.Numbers, customerSummary.EMail)
                     @if (customerSummary.Farms.Count > 0)
                     {
                         <div class="summary-row">
@@ -510,6 +467,91 @@
                     }
                     @PartfieldRows(customerSummary.Partfields)
                     @TaskRows(_holderTasks, customerSummary.Tasks.Count)
+                </dl>
+            }
+            else if (_productSummary is { } productSummary)
+            {
+                @* A product at a glance: its group, what a mixture is made of, the mixtures it is part of, its tasks. *@
+                <dl class="summary">
+                    @if (productSummary.Group is { } group)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="group" /></span><span class="visually-hidden">Group</span></dt>
+                            <dd>
+                                <span class="summary-line">@Link(group)</span>
+                                @if (productSummary.CropType)
+                                {
+                                    @(" ")<span class="summary-sub">crop type</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (productSummary.Mixture is { } mixture)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="elements" /></span><span class="visually-hidden">Mixture</span></dt>
+                            <dd>
+                                @* The whole first, its recipe quantity at the right; the parts below, their numbers as stated. *@
+                                <span class="summary-line summary-table">
+                                    <span>@(mixture.Kind + " of " + Counts.Of(mixture.Parts.Count, "product", "products"))</span>
+                                    <span class="summary-number">@mixture.Total</span>
+                                </span>
+                                @if (mixture.Ddi is { } ddi)
+                                {
+                                    @(" ")<span class="summary-sub">in @if (ddi.Name is { } ddiName)
+                                        {
+                                            <DdiInfo Id="details-mixture-ddi" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames">@ddiName</DdiInfo>
+                                        }
+                                        else
+                                        {
+                                            <DdiInfo Id="details-mixture-ddi" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
+                                        }</span>
+                                }
+                                @if (mixture.Parts.Count > 0)
+                                {
+                                    @* The grid inside each item: on the item itself it would hide the bullet. *@
+                                    <ul class="summary-list" role="list">
+                                        @foreach (var part in mixture.Parts)
+                                        {
+                                            <li>
+                                                <span class="summary-table">
+                                                    <span>@Link(part)</span>
+                                                    <span class="summary-number muted">@part.Note</span>
+                                                </span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (productSummary.PartOf.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="elements" /></span><span class="visually-hidden">Part of</span></dt>
+                            <dd>
+                                <span class="summary-line">@("Part of " + Counts.Of(productSummary.PartOf.Count, "mixture", "mixtures"))</span>
+                                @foreach (var use in productSummary.PartOf)
+                                {
+                                    @(" ")<span class="summary-line summary-table">
+                                        <span>@Link(use.Mixture)</span>
+                                        <span class="summary-number muted">@(use.Total is { } total ? use.Quantity + " of " + total : use.Quantity)</span>
+                                    </span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @TaskRows(_holderTasks, productSummary.Tasks.Count)
+                </dl>
+            }
+            else if (_workerSummary is { } workerSummary)
+            {
+                @* A worker at a glance: where they are, how to reach them, their licence, their tasks. *@
+                <dl class="summary">
+                    @SummaryRow("address", "Address", workerSummary.Address)
+                    @ContactRows(workerSummary.Numbers, workerSummary.EMail)
+                    @SummaryRow("tag", "Licence", workerSummary.Licence is { } licence ? new SummaryLine("Licence " + licence, null) : null)
+                    @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
             else if (_deviceElement is { } part && Target!.Element is IsoDevice owner)
@@ -736,6 +778,56 @@
                 @More(count)
             </dd>
         </div>;
+
+    // How to reach a customer or a worker: the numbers in one row, the phone said by the picture and a mobile or a fax
+    // after its number; the e-mail in a row of its own.
+    private static RenderFragment ContactRows(IReadOnlyList<ContactNumber> numbers, string? email) =>
+        @<text>
+        @if (numbers.Count > 0)
+        {
+            <div class="summary-row">
+                <dt><span class="summary-pic"><Icon Name="call" /></span><span class="visually-hidden">Phone numbers</span></dt>
+                <dd>
+                    @* The phone first, said by the picture; a mobile or a fax said after its number. *@
+                    @foreach (var number in numbers)
+                    {
+                        <span class="summary-line">
+                            @if (number.Kind != NumberKind.Fax && Dial(number.Number) is { } call)
+                            {
+                                <a class="link-button" href="@call">@number.Number</a>
+                            }
+                            else
+                            {
+                                <span>@number.Number</span>
+                            }
+                            @if (number.Kind != NumberKind.Phone)
+                            {
+                                <span class="summary-note">@(number.Kind == NumberKind.Mobile ? " mobile" : " fax")</span>
+                            }
+                        </span>@(" ")
+                    }
+                </dd>
+            </div>
+        }
+        @if (email is { } mail)
+        {
+            <div class="summary-row">
+                <dt><span class="summary-pic"><Icon Name="mail" /></span><span class="visually-hidden">E-mail</span></dt>
+                <dd>
+                    <span class="summary-line">
+                        @if (Write(mail) is { } write)
+                        {
+                            <a class="link-button" href="@write">@mail</a>
+                        }
+                        else
+                        {
+                            <span>@mail</span>
+                        }
+                    </span>
+                </dd>
+            </div>
+        }
+        </text>;
 
     // The customer named, with the ways to reach them as small links at the end of the name's line, where they are below.
     private RenderFragment CustomerRow(Named? customer, CustomerContact? contact) => customer is null ? _ => { } :

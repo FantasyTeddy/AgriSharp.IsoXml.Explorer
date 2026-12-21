@@ -473,6 +473,27 @@
     border-top: 1px solid var(--border);
 }
 
+/* A line with a number at its right, e.g. a mixture and its recipe quantity; the numbers of the lines below align. As
+   a summary line too, it outranks that rule's block display. */
+.summary-table,
+.summary-line.summary-table {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+}
+
+.summary-number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* A list in a row, e.g. the parts of a mixture. */
+.summary-list {
+    margin: var(--space-1) 0 0;
+    padding: 0 0 0 1.1rem;
+    list-style: disc;
+}
+
 .summary-pic {
     display: grid;
     place-items: center;
