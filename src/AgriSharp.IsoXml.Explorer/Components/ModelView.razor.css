@@ -487,11 +487,21 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* A list in a row, e.g. the parts of a mixture. */
+/* Two or more things in a row, e.g. its tasks or the parts of a mixture. */
 .summary-list {
     margin: var(--space-1) 0 0;
     padding: 0 0 0 1.1rem;
     list-style: disc;
+}
+
+/* A row that starts with its list lines up with its picture, as a single item does. */
+.summary-list:first-child {
+    margin-top: 0;
+}
+
+/* The items as far apart as the lines of a row. */
+.summary-list > li + li {
+    margin-top: var(--space-1);
 }
 
 .summary-pic {

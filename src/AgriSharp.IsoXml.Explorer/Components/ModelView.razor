@@ -229,36 +229,7 @@
                             <dd>
                                 @* Like the time worked: the amount as the figure, the product below it with how the amount is
                                    transferred and what it is, as its DDI. *@
-                                @foreach (var (use, at) in task.Products.Take(TasksShown).Select((u, i) => (u, i)))
-                                {
-                                    <span class="summary-item">
-                                        @if (use.Amount is { } amount)
-                                        {
-                                            <span class="summary-line"><span class="summary-figure">@(amount.Unit is { } unit ? amount.Number + " " + ValueText.LitreAsL(unit) : amount.Number)</span>@if (amount.ByDictionary)
-                                            {
-                                                <span class="summary-note">@(" (data dictionary)")</span>
-                                            }</span>@(" ")
-                                        }
-                                        <span class="@(use.Amount is null ? "summary-line" : "summary-sub")">
-                                            @Link(use.Product)@if (use.Mode is not null || use.Ddi is not null)
-                                            {
-                                                <span class="summary-note"><span aria-hidden="true">@(" · ")</span><span class="visually-hidden">, </span>@use.Mode@(use.Mode is not null && use.Ddi is not null ? ", " : "")@if (use.Ddi is { } ddi)
-                                                    {
-                                                        var popover = "details-product-ddi-" + at.ToString(CultureInfo.InvariantCulture);
-                                                        if (ddi.Name is { } ddiName)
-                                                        {
-                                                            <DdiInfo Id="@popover" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames">@ddiName</DdiInfo>
-                                                        }
-                                                        else
-                                                        {
-                                                            <DdiInfo Id="@popover" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
-                                                        }
-                                                    }</span>
-                                            }
-                                        </span>
-                                    </span>
-                                    @(" ")
-                                }
+                                @Items([.. task.Products.Take(TasksShown).Select((u, i) => (Use: u, At: i))], ProductItem)
                                 @More(task.Products.Count)
                             </dd>
                         </div>
@@ -451,16 +422,7 @@
                         <div class="summary-row">
                             <dt><span class="summary-pic"><Icon Name="farms" /></span><span class="visually-hidden">Farms</span></dt>
                             <dd>
-                                @foreach (var farm in customerSummary.Farms)
-                                {
-                                    <span class="summary-line">
-                                        @Link(farm)
-                                        @if (farm.Note is { } place)
-                                        {
-                                            <span class="summary-note">@(" " + place)</span>
-                                        }
-                                    </span>@(" ")
-                                }
+                                @Items(customerSummary.Farms, FarmItem)
                                 @More(customerSummary.AllFarms.Count)
                             </dd>
                         </div>
@@ -507,21 +469,7 @@
                                             <DdiInfo Id="details-mixture-ddi" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
                                         }</span>
                                 }
-                                @if (mixture.Parts.Count > 0)
-                                {
-                                    @* The grid inside each item: on the item itself it would hide the bullet. *@
-                                    <ul class="summary-list" role="list">
-                                        @foreach (var part in mixture.Parts)
-                                        {
-                                            <li>
-                                                <span class="summary-table">
-                                                    <span>@Link(part)</span>
-                                                    <span class="summary-number muted">@part.Note</span>
-                                                </span>
-                                            </li>
-                                        }
-                                    </ul>
-                                }
+                                @Items(mixture.Parts, PartItem)
                             </dd>
                         </div>
                     }
@@ -531,13 +479,7 @@
                             <dt><span class="summary-pic"><Icon Name="elements" /></span><span class="visually-hidden">Part of</span></dt>
                             <dd>
                                 <span class="summary-line">@("Part of " + Counts.Of(productSummary.PartOf.Count, "mixture", "mixtures"))</span>
-                                @foreach (var use in productSummary.PartOf)
-                                {
-                                    @(" ")<span class="summary-line summary-table">
-                                        <span>@Link(use.Mixture)</span>
-                                        <span class="summary-number muted">@(use.Total is { } total ? use.Quantity + " of " + total : use.Quantity)</span>
-                                    </span>
-                                }
+                                @Items(productSummary.PartOf, MixtureItem)
                             </dd>
                         </div>
                     }
@@ -768,13 +710,7 @@
                 {
                     <span class="summary-line muted">No tasks</span>
                 }
-                @foreach (var (card, note) in tasks)
-                {
-                    <span class="summary-line">
-                        <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(card.Task)" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
-                    </span>
-                    @(" ")<span class="summary-sub">@note</span>@(" ")
-                }
+                @Items(tasks, TaskItem)
                 @More(count)
             </dd>
         </div>;
@@ -862,19 +798,87 @@
                     }
                     @(" ")
                 }
-                @foreach (var partfield in partfields.Shown)
-                {
-                    <span class="summary-line">
-                        @Link(partfield)
-                        @if (partfield.Note is { } size)
-                        {
-                            <span class="summary-note">@(" " + size)</span>
-                        }
-                    </span>@(" ")
-                }
+                @Items(partfields.Shown, PartItem)
                 @More(partfields.Count)
             </dd>
         </div>;
+
+    // A product of a task: the amount as the figure, the product below with its mode and DDI.
+    private RenderFragment ProductItem((ProductUse Use, int At) item) =>
+        @<span class="summary-item">
+            @if (item.Use.Amount is { } amount)
+            {
+                <span class="summary-line"><span class="summary-figure">@(amount.Unit is { } unit ? amount.Number + " " + ValueText.LitreAsL(unit) : amount.Number)</span>@if (amount.ByDictionary)
+                {
+                    <span class="summary-note">@(" (data dictionary)")</span>
+                }</span>@(" ")
+            }
+            <span class="@(item.Use.Amount is null ? "summary-line" : "summary-sub")">
+                @Link(item.Use.Product)@if (item.Use.Mode is not null || item.Use.Ddi is not null)
+                {
+                    <span class="summary-note"><span aria-hidden="true">@(" · ")</span><span class="visually-hidden">, </span>@item.Use.Mode@(item.Use.Mode is not null && item.Use.Ddi is not null ? ", " : "")@if (item.Use.Ddi is { } ddi)
+                        {
+                            var popover = "details-product-ddi-" + item.At.ToString(CultureInfo.InvariantCulture);
+                            if (ddi.Name is { } ddiName)
+                            {
+                                <DdiInfo Id="@popover" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames">@ddiName</DdiInfo>
+                            }
+                            else
+                            {
+                                <DdiInfo Id="@popover" Label="ddi" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
+                            }
+                        }</span>
+                }
+            </span>
+        </span>;
+
+    // A farm of a customer, its place below.
+    private RenderFragment FarmItem(Named item) =>
+        @<text>
+            <span class="summary-line">@Link(item)</span>
+            @if (item.Note is { } place)
+            {
+                @(" ")<span class="summary-sub">@place</span>
+            }
+        </text>;
+
+    // A part of a mixture or a partfield of a farm or customer, its number (quantity or area) at the right.
+    private RenderFragment PartItem(Named item) =>
+        @<span class="summary-table">
+            <span>@Link(item)</span>
+            <span class="summary-number muted">@item.Note</span>
+        </span>;
+
+    // A mixture a product is part of, with the product's quantity of the recipe's at the right.
+    private RenderFragment MixtureItem(MixtureUse item) =>
+        @<span class="summary-table">
+            <span>@Link(item.Mixture)</span>
+            <span class="summary-number muted">@(item.Total is { } total ? item.Quantity + " of " + total : item.Quantity)</span>
+        </span>;
+
+    // A task, with its status and day (and the holder's part in it) below.
+    private RenderFragment TaskItem((TaskCard Card, string Note) item) =>
+        @<text>
+            <span class="summary-line">
+                <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(item.Card.Task)" @onclick="() => SelectAsync(item.Card.Task)">@item.Card.Title</button>
+            </span>
+            @(" ")<span class="summary-sub">@item.Note</span>
+        </text>;
+
+    // Two or more things as a bulleted list; one as it is, with no lone bullet. Each item's lines go inside its list
+    // item: a grid on the item itself would hide the bullet.
+    private static RenderFragment Items<T>(IReadOnlyList<T> items, RenderFragment<T> item) => items.Count switch
+    {
+        0 => _ => { },
+        1 => item(items[0]),
+        _ => @<ul class="summary-list" role="list">
+            @foreach (var each in items)
+            {
+                @* The space keeps the items apart in copied text. *@
+                <li>@item(each)</li>@(" ")
+            }
+        </ul>,
+    };
 
     private static RenderFragment More(int count) => count <= TasksShown ? _ => { } :
         @<span class="summary-line muted">@Counts.Of(count - TasksShown, "more", "more")</span>;

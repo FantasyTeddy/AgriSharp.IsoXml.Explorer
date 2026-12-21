@@ -221,6 +221,13 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(pane.Locator(".summary .summary-line").First).ToHaveTextAsync("1 Orchard Lane, PO Box 12");
         await Expect(pane.Locator(".summary")).ToContainTextAsync("+00 000 000 003 fax");
         await Expect(pane.Locator(".summary .summary-figure")).ToHaveTextAsync("30.58 ha");
+        // Two or more things as a bulleted list, each partfield's area at its right; the one farm as a plain line, so
+        // only the partfields and the tasks are lists.
+        var lists = pane.Locator(".summary .summary-list");
+        await Expect(lists).ToHaveCountAsync(2);
+        await Expect(lists.First.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(4);
+        await Expect(lists.First.Locator(".summary-number").First).ToContainTextAsync("ha");
+        await Expect(lists.Last.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(2);
 
         // A mixture at a glance: its parts as a list, each with its quantity as stated.
         await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Products" }).ClickAsync();
