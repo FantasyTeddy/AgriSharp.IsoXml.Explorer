@@ -54,6 +54,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private TaskCard? _task;
     private FieldRow? _field;
     private FieldSummary? _fieldSummary;
+    private DeviceSummary? _deviceSummary;
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
     private DeviceElementView? _deviceElement;
@@ -296,7 +297,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
 
         _shownTarget = target;
-        (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, [], []);
+        (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -347,7 +348,8 @@ public sealed partial class ModelView : IAsyncDisposable
                 _outline = Set.Fields.OutlineOf(partfield);
                 break;
             case IsoDevice device:
-                _device = DeviceOverview.Device(Set.Set, device, diagnostics);
+                _device = DeviceOverview.Device(Set.Set, device);
+                _deviceSummary = DeviceOverview.Summary(Set.Set, _device, TaskOverview.Cards(Set.Set, _device.Tasks.Select(t => t.Target).OfType<IsoTask>().Take(TasksShown), diagnostics, Names));
                 _structure = DeviceOverview.Structure(device);
                 break;
         }

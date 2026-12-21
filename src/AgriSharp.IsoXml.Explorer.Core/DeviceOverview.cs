@@ -12,25 +12,30 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="Id">Its ID, if it has one.</param>
 /// <param name="SerialNumber">Its serial number, if stated.</param>
 /// <param name="SoftwareVersion">Its software version, if stated.</param>
-/// <param name="ClientName">
-/// Its client NAME as the file writes it, sixteen hexadecimal digits, or what the diagnostics say about it, e.g. "missing".
-/// </param>
 /// <param name="Tasks">The tasks that allocate or connect it.</param>
 /// <param name="Elements">How many device elements it has.</param>
-/// <param name="ClientNameFields">
-/// What its client NAME says, e.g. "manufacturer code 113, device class 0, function 132, identity number 695058";
-/// <see langword="null"/> if it is missing or cannot be read.
-/// </param>
 public sealed record DeviceCard(
     IsoDevice Device,
     string Title,
     string? Id,
     string? SerialNumber,
     string? SoftwareVersion,
-    string ClientName,
     IReadOnlyList<Named> Tasks,
-    int Elements,
-    string? ClientNameFields = null);
+    int Elements);
+
+/// <summary>A line of a summary, e.g. "6 sections, 1 bin", with more muted below it, e.g. "9 elements in all".</summary>
+public sealed record SummaryLine(string Text, string? Note);
+
+/// <summary>A device at a glance, for its details: a line per subject, each only if the file says something.</summary>
+/// <param name="Machine">What tells the machine apart: its serial number, its software version below.</param>
+/// <param name="Elements">Its working parts by type, e.g. "6 sections, 1 bin"; the other elements and the total below.</param>
+/// <param name="Records">Its process data and properties; below, how many it logs by default.</param>
+/// <param name="Tasks">The tasks to show that use it, each with its status and the day its work began.</param>
+public sealed record DeviceSummary(
+    SummaryLine? Machine,
+    SummaryLine? Elements,
+    SummaryLine? Records,
+    IReadOnlyList<(TaskCard Card, string Note)> Tasks);
 
 /// <summary>A device element as one line of its device's tree.</summary>
 /// <param name="Element">The element.</param>
@@ -260,14 +265,9 @@ public static class DeviceOverview
 {
     /// <summary>The devices, in the order of the set, each with the tasks that use it.</summary>
     /// <param name="set">The set.</param>
-    /// <param name="diagnostics">
-    /// The diagnostics shown for the set: values they report as missing or unreadable are described as such, not as the
-    /// default the model holds.
-    /// </param>
-    public static IReadOnlyList<DeviceCard> Devices(TaskDataSet set, IEnumerable<Diagnostic>? diagnostics = null)
+    public static IReadOnlyList<DeviceCard> Devices(TaskDataSet set)
     {
         ArgumentNullException.ThrowIfNull(set);
-        var marks = ValueMarks.From(diagnostics);
 
         // Once for all devices: a large set may have thousands of tasks.
         var tasks = new Dictionary<IsoDevice, List<IsoTask>>(ReferenceEqualityComparer.Instance);
@@ -284,19 +284,106 @@ public static class DeviceOverview
             }
         }
 
-        return [.. set.TaskData.Devices.Select(d => Card(d, tasks.TryGetValue(d, out var list) ? list : [], marks))];
+        return [.. set.TaskData.Devices.Select(d => Card(d, tasks.TryGetValue(d, out var list) ? list : []))];
     }
 
     /// <summary>One device of the set, as <see cref="Devices"/> describes it.</summary>
     /// <param name="set">The set.</param>
     /// <param name="device">The device.</param>
-    /// <param name="diagnostics">The diagnostics shown for the set (see <see cref="Devices"/>).</param>
-    public static DeviceCard Device(TaskDataSet set, IsoDevice device, IEnumerable<Diagnostic>? diagnostics = null)
+    public static DeviceCard Device(TaskDataSet set, IsoDevice device)
     {
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(device);
         var tasks = set.TaskData.Tasks.Where(t => Uses(t).Contains(device));
-        return Card(device, [.. tasks], ValueMarks.From(diagnostics));
+        return Card(device, [.. tasks]);
+    }
+
+    /// <summary>A device at a glance, from its card and the cards of the tasks to show.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="card">The device, as <see cref="Device"/> gives it.</param>
+    /// <param name="tasks">The cards of the tasks to show, as <see cref="TaskOverview.Cards"/> gives them.</param>
+    public static DeviceSummary Summary(TaskDataSet set, DeviceCard card, IEnumerable<TaskCard> tasks)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(card);
+        ArgumentNullException.ThrowIfNull(tasks);
+        var device = card.Device;
+        return new DeviceSummary(
+            Line(card.SerialNumber is { } serial ? $"Serial number {serial}" : null, card.SoftwareVersion is { } software ? $"software {software}" : null),
+            ElementsOf(device),
+            RecordsOf(device),
+            TaskOverview.Noted(set, tasks));
+    }
+
+    // A line from its two parts; with only the second, that one leads.
+    private static SummaryLine? Line(string? text, string? more) =>
+        text is not null ? new SummaryLine(text, more)
+        : more is not null ? new SummaryLine(char.ToUpperInvariant(more[0]) + more[1..], null)
+        : null;
+
+    // The parts that work, e.g. sections, first; what holds or links them, e.g. functions or connectors, below with the
+    // total. The device element itself, the root, is not counted by type.
+    private static SummaryLine? ElementsOf(IsoDevice device)
+    {
+        if (device.Elements.Count == 0)
+        {
+            return null;
+        }
+
+        var types = device.Elements.Where(e => e.Type != IsoDeviceElementType.Device).GroupBy(e => e.Type)
+            .OrderBy(g => Enum.IsDefined(g.Key) ? 0 : 1).ThenBy(g => Order(g.Key)).ToList();
+        bool Working(IsoDeviceElementType type) => type is IsoDeviceElementType.Section or IsoDeviceElementType.Bin or IsoDeviceElementType.Unit;
+        var working = string.Join(", ", types.Where(g => Working(g.Key)).Select(g => ElementCount(g.Key, g.Count())));
+        var others = string.Join(", ", types.Where(g => !Working(g.Key)).Select(g => ElementCount(g.Key, g.Count())));
+        var total = Counts.Of(device.Elements.Count, "element in all", "elements in all");
+        var more = others.Length > 0 ? $"{others}; {total}" : total;
+        return working.Length > 0 ? new SummaryLine(working, more) : new SummaryLine(others.Length > 0 ? others : total, others.Length > 0 ? total : null);
+    }
+
+    // Sections first, as they are what a summary of an implement is mostly about.
+    private static int Order(IsoDeviceElementType type) => type switch
+    {
+        IsoDeviceElementType.Section => 0,
+        IsoDeviceElementType.Bin => 1,
+        IsoDeviceElementType.Unit => 2,
+        IsoDeviceElementType.Function => 3,
+        IsoDeviceElementType.Connector => 4,
+        IsoDeviceElementType.Navigation => 5,
+        _ => 6,
+    };
+
+    private static string ElementCount(IsoDeviceElementType type, int count) => type switch
+    {
+        IsoDeviceElementType.Section => Counts.Of(count, "section", "sections"),
+        IsoDeviceElementType.Bin => Counts.Of(count, "bin", "bins"),
+        IsoDeviceElementType.Unit => Counts.Of(count, "unit", "units"),
+        IsoDeviceElementType.Function => Counts.Of(count, "function", "functions"),
+        IsoDeviceElementType.Connector => Counts.Of(count, "connector", "connectors"),
+        IsoDeviceElementType.Navigation => Counts.Of(count, "navigation element", "navigation elements"),
+        _ => Counts.Of(count, $"element of type {(byte)type}", $"elements of type {(byte)type}") + " (not defined by the standard)",
+    };
+
+    // How many of its process data are members of the default set (DPD.C).
+    private static SummaryLine? RecordsOf(IsoDevice device)
+    {
+        var parts = new List<string>();
+        if (device.ProcessData.Count > 0)
+        {
+            parts.Add(Counts.Of(device.ProcessData.Count, "process data", "process data"));
+        }
+
+        if (device.Properties.Count > 0)
+        {
+            parts.Add(Counts.Of(device.Properties.Count, "property", "properties"));
+        }
+
+        if (parts.Count == 0)
+        {
+            return null;
+        }
+
+        var logged = device.ProcessData.Count(d => d.Properties.HasFlag(IsoProcessDataProperties.DefaultSet));
+        return new SummaryLine(string.Join(", ", parts), logged > 0 ? $"{logged.ToString(CultureInfo.InvariantCulture)} logged by default" : null);
     }
 
     // The devices a task allocates or connects, each once.
@@ -309,21 +396,14 @@ public static class DeviceOverview
         return used;
     }
 
-    private static DeviceCard Card(IsoDevice device, IReadOnlyList<IsoTask> tasks, ValueMarks marks) => new(
+    private static DeviceCard Card(IsoDevice device, IReadOnlyList<IsoTask> tasks) => new(
         device,
         ModelTree.Name(device),
         device.Id?.ToString(),
         Stated(device.SerialNumber),
         Stated(device.SoftwareVersion),
-        marks.Of(device, nameof(device.ClientName)) is { } mark ? ValueMarks.Describe(mark) : device.ClientName.ToString(),
         [.. tasks.Select(t => new Named(ModelTree.Name(t), t))],
-        device.Elements.Count,
-        marks.Of(device, nameof(device.ClientName)) is null ? Fields(device.ClientName) : null);
-
-    // The fields of a NAME as the library decodes them; their positions come from implementations (see IsoName).
-    private static string Fields(IsoName name) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"manufacturer code {name.ManufacturerCode}, device class {name.DeviceClass}, function {name.Function}, identity number {name.IdentityNumber}");
+        device.Elements.Count);
 
     /// <summary>
     /// The element tree of a device, built by the library: each element with its process data and properties. Build it

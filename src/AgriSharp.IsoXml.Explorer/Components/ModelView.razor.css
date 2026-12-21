@@ -866,6 +866,13 @@
     color: inherit;
 }
 
+/* What a value says, read for a person, on its own line below it. */
+.prop-note {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
 /* A kind's code at the right of the name column, so that the codes line up under one another. */
 .prop-name .model-code {
     flex: none;

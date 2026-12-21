@@ -306,7 +306,6 @@ public static class TaskOverview
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(tasks);
         var partfield = row.Partfield;
-        var assumed = AssumedOffset(set);
         var others = new List<string>();
         if (partfield.GuidanceGroups.Sum(g => g.Patterns.Count) is var patterns and > 0)
         {
@@ -338,7 +337,7 @@ public static class TaskOverview
             Name(partfield.CropVariety),
             areas.Length > 0 ? areas : null,
             others.Count > 0 ? string.Join(", ", others) : null,
-            [.. tasks.Select(card => (card, TaskNote(card, assumed)))]);
+            Noted(set, tasks));
     }
 
     // The stated area is the figure; with none that can be compared, the boundary's.
@@ -395,6 +394,17 @@ public static class TaskOverview
 
     // One boundary is the usual case and reads without its count.
     private static string Counted(int count, string one, string many) => count == 1 ? one : Counts.Of(count, one, many);
+
+    /// <summary>Tasks, each with its status and the day its work began, e.g. "running, 16 Mar 2027".</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="tasks">The cards of the tasks, as <see cref="Cards"/> gives them.</param>
+    public static IReadOnlyList<(TaskCard Card, string Note)> Noted(TaskDataSet set, IEnumerable<TaskCard> tasks)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(tasks);
+        var assumed = AssumedOffset(set);
+        return [.. tasks.Select(card => (card, TaskNote(card, assumed)))];
+    }
 
     // The status, and the day the work began when the task says.
     private static string TaskNote(TaskCard card, TimeSpan assumed)

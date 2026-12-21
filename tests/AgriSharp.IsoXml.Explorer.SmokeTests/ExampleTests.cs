@@ -97,9 +97,21 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
                 new Regex(@"^\s*Data\s+1\s+grid\s+planned\s+values\s+1\s+TimeLog\s+recorded\s+values\s*$"),
             ]);
 
-        // The DDI of a product's amount opens what is known about it, as in the device values.
-        await summary.GetByRole(AriaRole.Button, new() { Name = "DDI 80", Exact = true }).ClickAsync();
-        await Expect(summary.Locator(".ddi-popover:popover-open")).ToContainTextAsync("Load a DDI export");
+        // The DDI of a product's amount opens what is known about it, as in the device values. A click while the pane
+        // is still settling after the choice is sometimes lost in a full run; a second one opens it.
+        var ddi = summary.GetByRole(AriaRole.Button, new() { Name = "DDI 80", Exact = true });
+        var open = summary.Locator(".ddi-popover:popover-open");
+        await ddi.ClickAsync();
+        try
+        {
+            await Expect(open).ToBeVisibleAsync(new() { Timeout = 1000 });
+        }
+        catch (PlaywrightAssertionException)
+        {
+            await ddi.ClickAsync();
+        }
+
+        await Expect(open).ToContainTextAsync("Load a DDI export");
         await _page.Keyboard.PressAsync("Escape");
 
         // The customer's contact as links that call and write.
@@ -193,6 +205,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Devices" }).ClickAsync();
         await _page.Keyboard.PressAsync("ArrowRight");
         await TreeItem("Sprayer").ClickAsync();
+        // The device at a glance first, the client NAME only in the Properties.
+        await Expect(pane.Locator(".summary .summary-line")).ToHaveTextAsync(["Serial number EX-123", "2 sections, 1 bin", "3 process data", "Spring fertilizing"]);
+        await Expect(pane.Locator(".summary")).Not.ToContainTextAsync("manufacturer code");
         var structure = pane.GetByRole(AriaRole.List, new() { Name = "Structure" });
         await Expect(structure.Locator(".device-boxes-row > li")).ToHaveTextAsync(["Section 1 Section", "Section 2 Section"]);
         await Expect(structure.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(6);

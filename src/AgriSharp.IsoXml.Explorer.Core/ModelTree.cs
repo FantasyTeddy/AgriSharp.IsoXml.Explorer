@@ -47,6 +47,9 @@ public sealed record ModelField(string Name, string Value, IsoElement? Target = 
     /// reader sees what the element could hold.
     /// </summary>
     public bool IsStated { get; init; } = true;
+
+    /// <summary>What the value says, read for a person, e.g. the fields of a client NAME; shown below it.</summary>
+    public string? Note { get; init; }
 }
 
 /// <summary>A list of child elements of one kind, possibly empty.</summary>
@@ -264,6 +267,7 @@ public static class ModelTree
                 fields.Add(nameof(d.Designator), d.Designator);
                 fields.Add(nameof(d.SoftwareVersion), d.SoftwareVersion);
                 fields.Add(nameof(d.ClientName), d.ClientName.ToString());
+                fields.Note(nameof(d.ClientName), NameFields(d.ClientName));
                 fields.Add(nameof(d.SerialNumber), d.SerialNumber);
                 fields.Add(nameof(d.StructureLabel), d.StructureLabel.ToString());
                 fields.Add(nameof(d.LocalizationLabel), d.LocalizationLabel.ToString());
@@ -469,9 +473,23 @@ public static class ModelTree
         where T : struct, Enum =>
         Enum.IsDefined(value) ? value.ToString() : $"{Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)} (not defined by the standard)";
 
+    // The fields of a NAME as the library decodes them; their positions come from implementations (see IsoName).
+    private static string NameFields(IsoName name) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"manufacturer code {name.ManufacturerCode}, device class {name.DeviceClass}, function {name.Function}, identity number {name.IdentityNumber}");
+
     private sealed class Fields(IReadOnlyDictionary<string, ModelField> marks)
     {
         public List<ModelField> List { get; } = [];
+
+        // A note for the value just added, unless the diagnostics marked it: a missing or unreadable value says nothing.
+        public void Note(string name, string note)
+        {
+            if (List is [.., { Problem: ValueProblem.None, IsStated: true } last] && last.Name == name)
+            {
+                List[^1] = last with { Note = note };
+            }
+        }
 
         public void Add(string name, string? value)
         {

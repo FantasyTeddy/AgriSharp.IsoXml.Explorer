@@ -26,13 +26,48 @@ public class DeviceOverviewTests
         Assert.Equal("DVC1", card.Id);
         Assert.Equal("EX-123", card.SerialNumber);
         Assert.Equal("1.0", card.SoftwareVersion);
-        Assert.Equal("A00084000E2A9B12", card.ClientName);
-        Assert.Equal("manufacturer code 113, device class 0, function 132, identity number 695058", card.ClientNameFields);
+        var name = Assert.Single(ModelTree.Details(set, card.Device).Fields, f => f.Name == nameof(IsoDevice.ClientName));
+        Assert.Equal(("A00084000E2A9B12", "manufacturer code 113, device class 0, function 132, identity number 695058"), (name.Value, name.Note));
         Assert.Equal([new Named("Spring fertilizing", root.Tasks[0])], card.Tasks);
         Assert.Equal(6, card.Elements);
         // The tractor pulls the sprayer and mows alone.
         Assert.Equal(["Sprayer", "Tractor"], cards.Select(c => c.Title));
         Assert.Equal([new Named("Spring fertilizing", root.Tasks[0]), new Named("Mowing", root.Tasks[1])], cards[1].Tasks);
+    }
+
+    [Fact]
+    public async Task Sums_up_a_device_by_its_machine_its_elements_what_it_records_and_its_tasks()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var cards = DeviceOverview.Devices(set);
+        var tasks = TaskOverview.Cards(set, set.TaskData.Tasks);
+
+        var sprayer = DeviceOverview.Summary(set, cards[0], tasks.Take(1));
+        Assert.Equal(new SummaryLine("Serial number EX-123", "software 1.0"), sprayer.Machine);
+        // The working parts first; the function, the connector and the device element itself only in the total.
+        Assert.Equal(new SummaryLine("2 sections, 1 bin", "1 function, 1 connector; 6 elements in all"), sprayer.Elements);
+        Assert.Equal(new SummaryLine("3 process data", "1 logged by default"), sprayer.Records);
+        Assert.Equal(["Spring fertilizing"], sprayer.Tasks.Select(t => t.Card.Title));
+
+        // Without a working part the others lead.
+        var tractor = DeviceOverview.Summary(set, cards[1], []);
+        Assert.Equal(new SummaryLine("1 connector", "2 elements in all"), tractor.Elements);
+        Assert.Empty(tractor.Tasks);
+    }
+
+    [Fact]
+    public void Leaves_out_a_line_the_device_says_nothing_for()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var device = new IsoDevice { Id = new IsoId("DVC", 1), SoftwareVersion = "4.0" };
+        set.TaskData.Devices.Add(device);
+
+        var summary = DeviceOverview.Summary(set, DeviceOverview.Devices(set)[0], []);
+
+        // Only the software: it leads the line.
+        Assert.Equal(new SummaryLine("Software 4.0", null), summary.Machine);
+        Assert.Null(summary.Elements);
+        Assert.Null(summary.Records);
     }
 
     [Fact]
@@ -317,8 +352,9 @@ public class DeviceOverviewTests
             + "</DVC></ISO11783_TaskData>"));
         var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: Token);
 
-        var card = DeviceOverview.Devices(loaded.TaskDataSet, loaded.Diagnostics)[0];
-        Assert.Equal(("missing", null), (card.ClientName, card.ClientNameFields));
+        var device = loaded.TaskDataSet.TaskData.Devices[0];
+        var name = Assert.Single(ModelTree.Details(loaded.TaskDataSet, device, loaded.Diagnostics).Fields, f => f.Name == nameof(IsoDevice.ClientName));
+        Assert.Equal((ValueProblem.Missing, null), (name.Problem, name.Note));
     }
 
     [Fact]

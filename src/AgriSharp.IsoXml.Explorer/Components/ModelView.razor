@@ -443,23 +443,7 @@
                             </dd>
                         </div>
                     }
-                    <div class="summary-row">
-                        <dt><span class="summary-pic"><Icon Name="tasks" /></span><span class="visually-hidden">Tasks</span></dt>
-                        <dd>
-                            @if (field.Tasks.Count == 0)
-                            {
-                                <span class="summary-line muted">No tasks</span>
-                            }
-                            @foreach (var (card, note) in field.Tasks)
-                            {
-                                <span class="summary-line">
-                                    <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(card.Task)" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
-                                </span>
-                                @(" ")<span class="summary-sub">@note</span>@(" ")
-                            }
-                            @More(_field!.Tasks.Count)
-                        </dd>
-                    </div>
+                    @TaskRows(field.Tasks, _field!.Tasks.Count)
                 </dl>
             }
             else if (_deviceElement is { } part && Target!.Element is IsoDevice owner)
@@ -513,23 +497,14 @@
                     </button>
                 </div>
             }
-            else if (_device is { } device)
+            else if (_device is { } device && _deviceSummary is { } deviceSummary)
             {
-                <dl class="details-facts">
-                    @Text("Serial number", device.SerialNumber)
-                    @Text("Software", device.SoftwareVersion)
-                    <div class="details-fact">
-                        <dt>Client NAME</dt>
-                        <dd>
-                            @device.ClientName
-                            @if (device.ClientNameFields is { } fields)
-                            {
-                                <span class="details-fact-note">@fields</span>
-                            }
-                        </dd>
-                    </div>
-                    @Text("Elements", device.Elements.ToString(CultureInfo.InvariantCulture))
-                    @Facts("Used by", device.Tasks)
+                @* The device at a glance, as a task's summary: a row per subject, each only if the file says something. *@
+                <dl class="summary">
+                    @SummaryRow("tag", "Machine", deviceSummary.Machine)
+                    @SummaryRow("elements", "Elements", deviceSummary.Elements)
+                    @SummaryRow("records", "Records", deviceSummary.Records)
+                    @TaskRows(deviceSummary.Tasks, device.Tasks.Count)
                 </dl>
                 @if (_structure is { Roots.Count: > 0 } structure)
                 {
@@ -616,29 +591,6 @@
 </div>
 
 @code {
-    // A long list, e.g. the tasks that use a device, shows its first values and how many more there are.
-    private RenderFragment Facts(string label, IReadOnlyList<Named> values) => values.Count == 0 ? _ => { } :
-        @<div class="details-fact">
-            <dt>@label</dt>
-            @foreach (var value in values.Take(TasksShown))
-            {
-                <dd>
-                    @if (value.Target is { } target)
-                    {
-                        <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@value.Text</button>
-                    }
-                    else
-                    {
-                        @value.Text
-                    }
-                </dd>
-            }
-            @if (values.Count > TasksShown)
-            {
-                <dd class="muted">@Counts.Of(values.Count - TasksShown, "more", "more")</dd>
-            }
-        </div>;
-
     // A name, as a link to its element where the tree shows it.
     private RenderFragment Link(Named value) => value.Target is { } target
         ? @<button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@value.Text</button>
@@ -685,6 +637,39 @@
                 </span>
             }
         </span>;
+
+    // A row of a summary with its picture: a line, and more muted below it.
+    private static RenderFragment SummaryRow(string icon, string label, SummaryLine? line) => line is null ? _ => { } :
+        @<div class="summary-row">
+            <dt><span class="summary-pic"><Icon Name="@icon" /></span><span class="visually-hidden">@label</span></dt>
+            <dd>
+                <span class="summary-line">@line.Text</span>
+                @if (line.Note is { } note)
+                {
+                    @(" ")<span class="summary-sub">@note</span>
+                }
+            </dd>
+        </div>;
+
+    // The tasks of a partfield or a device, each with its status and the day its work began.
+    private RenderFragment TaskRows(IReadOnlyList<(TaskCard Card, string Note)> tasks, int count) =>
+        @<div class="summary-row">
+            <dt><span class="summary-pic"><Icon Name="tasks" /></span><span class="visually-hidden">Tasks</span></dt>
+            <dd>
+                @if (tasks.Count == 0)
+                {
+                    <span class="summary-line muted">No tasks</span>
+                }
+                @foreach (var (card, note) in tasks)
+                {
+                    <span class="summary-line">
+                        <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(card.Task)" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
+                    </span>
+                    @(" ")<span class="summary-sub">@note</span>@(" ")
+                }
+                @More(count)
+            </dd>
+        </div>;
 
     private static RenderFragment More(int count) => count <= TasksShown ? _ => { } :
         @<span class="summary-line muted">@Counts.Of(count - TasksShown, "more", "more")</span>;
@@ -903,6 +888,10 @@
                         else
                         {
                             @field.Value
+                        }
+                        @if (field.Note is { } note)
+                        {
+                            <span class="prop-note">@note</span>
                         }
                         @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
                         {

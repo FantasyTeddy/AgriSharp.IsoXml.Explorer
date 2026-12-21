@@ -168,7 +168,7 @@
         if (!ReferenceEquals(_treesFrom, Set.Diagnostics) || _cardsEdits != Set.EditCount)
         {
             (_treesFrom, _cardsEdits) = (Set.Diagnostics, Set.EditCount);
-            _cards = DeviceOverview.Devices(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic));
+            _cards = DeviceOverview.Devices(Set.Set);
             _trees.Clear();
             narrow = true;
         }
