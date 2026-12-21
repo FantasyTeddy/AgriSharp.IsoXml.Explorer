@@ -213,6 +213,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var structure = pane.GetByRole(AriaRole.List, new() { Name = "Structure" });
         await Expect(structure.Locator(".device-boxes-row > li")).ToHaveTextAsync(["Section 1 Section", "Section 2 Section"]);
         await Expect(structure.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(6);
+
+        // A customer at a glance: the numbers in one row, the fax said after its number, the partfields' area.
+        await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Customers" }).ClickAsync();
+        await _page.Keyboard.PressAsync("ArrowRight");
+        await TreeItem("Sam Miller").ClickAsync();
+        await Expect(pane.Locator(".summary .summary-line").First).ToHaveTextAsync("1 Orchard Lane, PO Box 12");
+        await Expect(pane.Locator(".summary")).ToContainTextAsync("+00 000 000 003 fax");
+        await Expect(pane.Locator(".summary .summary-figure")).ToHaveTextAsync("30.58 ha");
         await NoErrorsAsync();
     }
 

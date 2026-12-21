@@ -175,26 +175,7 @@
                             </dd>
                         </div>
                     }
-                    @if (task.Customer is { } customer)
-                    {
-                        <div class="summary-row">
-                            <dt><span class="summary-pic"><Icon Name="customers" /></span><span class="visually-hidden">Customer</span></dt>
-                            <dd>
-                                @* The ways to reach the customer as small links at the end of the name's line. *@
-                                <span class="summary-line summary-head">
-                                    @Link(customer)
-                                    @if (task.Contact is { } contact)
-                                    {
-                                        @Contact(contact)
-                                    }
-                                </span>@(" ")
-                                @if (customer.Note is { } place)
-                                {
-                                    <span class="summary-sub">@place</span>
-                                }
-                            </dd>
-                        </div>
-                    }
+                    @CustomerRow(task.Customer, task.Contact)
                     @if (task.Worked is { } worked)
                     {
                         <div class="summary-row">
@@ -412,25 +393,7 @@
                             </dd>
                         </div>
                     }
-                    @if (field.Customer is { } customer)
-                    {
-                        <div class="summary-row">
-                            <dt><span class="summary-pic"><Icon Name="customers" /></span><span class="visually-hidden">Customer</span></dt>
-                            <dd>
-                                <span class="summary-line summary-head">
-                                    @Link(customer with { Note = null })
-                                    @if (field.Contact is { } contact)
-                                    {
-                                        @Contact(contact)
-                                    }
-                                </span>
-                                @if (customer.Note is { } customerPlace)
-                                {
-                                    @(" ")<span class="summary-sub">@customerPlace</span>
-                                }
-                            </dd>
-                        </div>
-                    }
+                    @CustomerRow(field.Customer, field.Contact)
                     @if (field.Crop is not null || field.Variety is not null)
                     {
                         <div class="summary-row">
@@ -465,6 +428,88 @@
                         </div>
                     }
                     @TaskRows(field.Tasks, _field!.Tasks.Count)
+                </dl>
+            }
+            else if (_farmSummary is { } farmSummary)
+            {
+                @* A farm at a glance: where it is, whose it is, its partfields and tasks. *@
+                <dl class="summary">
+                    @SummaryRow("address", "Address", farmSummary.Address)
+                    @CustomerRow(farmSummary.Customer, farmSummary.Contact)
+                    @PartfieldRows(farmSummary.Partfields)
+                    @TaskRows(_holderTasks, farmSummary.Tasks.Count)
+                </dl>
+            }
+            else if (_customerSummary is { } customerSummary)
+            {
+                @* A customer at a glance: where they are, how to reach them, their farms, partfields and tasks. *@
+                <dl class="summary">
+                    @SummaryRow("address", "Address", customerSummary.Address)
+                    @if (customerSummary.Numbers.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="call" /></span><span class="visually-hidden">Phone numbers</span></dt>
+                            <dd>
+                                @* The phone first, said by the picture; a mobile or a fax said after its number. *@
+                                @foreach (var number in customerSummary.Numbers)
+                                {
+                                    <span class="summary-line">
+                                        @if (number.Kind != NumberKind.Fax && Dial(number.Number) is { } call)
+                                        {
+                                            <a class="link-button" href="@call">@number.Number</a>
+                                        }
+                                        else
+                                        {
+                                            <span>@number.Number</span>
+                                        }
+                                        @if (number.Kind != NumberKind.Phone)
+                                        {
+                                            <span class="summary-note">@(number.Kind == NumberKind.Mobile ? " mobile" : " fax")</span>
+                                        }
+                                    </span>@(" ")
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (customerSummary.EMail is { } mail)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="mail" /></span><span class="visually-hidden">E-mail</span></dt>
+                            <dd>
+                                <span class="summary-line">
+                                    @if (Write(mail) is { } write)
+                                    {
+                                        <a class="link-button" href="@write">@mail</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@mail</span>
+                                    }
+                                </span>
+                            </dd>
+                        </div>
+                    }
+                    @if (customerSummary.Farms.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="farms" /></span><span class="visually-hidden">Farms</span></dt>
+                            <dd>
+                                @foreach (var farm in customerSummary.Farms)
+                                {
+                                    <span class="summary-line">
+                                        @Link(farm)
+                                        @if (farm.Note is { } place)
+                                        {
+                                            <span class="summary-note">@(" " + place)</span>
+                                        }
+                                    </span>@(" ")
+                                }
+                                @More(customerSummary.AllFarms.Count)
+                            </dd>
+                        </div>
+                    }
+                    @PartfieldRows(customerSummary.Partfields)
+                    @TaskRows(_holderTasks, customerSummary.Tasks.Count)
                 </dl>
             }
             else if (_deviceElement is { } part && Target!.Element is IsoDevice owner)
@@ -672,7 +717,7 @@
             </dd>
         </div>;
 
-    // The tasks of a partfield or a device, each with its status and the day its work began.
+    // The tasks of a partfield, device, farm or customer, each with its status and the day its work began.
     private RenderFragment TaskRows(IReadOnlyList<(TaskCard Card, string Note)> tasks, int count) =>
         @<div class="summary-row">
             <dt><span class="summary-pic"><Icon Name="tasks" /></span><span class="visually-hidden">Tasks</span></dt>
@@ -689,6 +734,53 @@
                     @(" ")<span class="summary-sub">@note</span>@(" ")
                 }
                 @More(count)
+            </dd>
+        </div>;
+
+    // The customer named, with the ways to reach them as small links at the end of the name's line, where they are below.
+    private RenderFragment CustomerRow(Named? customer, CustomerContact? contact) => customer is null ? _ => { } :
+        @<div class="summary-row">
+            <dt><span class="summary-pic"><Icon Name="customers" /></span><span class="visually-hidden">Customer</span></dt>
+            <dd>
+                <span class="summary-line summary-head">
+                    @Link(customer)
+                    @if (contact is not null)
+                    {
+                        @Contact(contact)
+                    }
+                </span>
+                @if (customer.Note is { } place)
+                {
+                    @(" ")<span class="summary-sub">@place</span>
+                }
+            </dd>
+        </div>;
+
+    // The partfields of a farm or a customer: their area together as the figure, then each with its area.
+    private RenderFragment PartfieldRows(PartfieldList partfields) => partfields.Count == 0 ? _ => { } :
+        @<div class="summary-row">
+            <dt><span class="summary-pic"><Icon Name="partfields" /></span><span class="visually-hidden">Partfields</span></dt>
+            <dd>
+                @if (partfields.Area is { } area)
+                {
+                    <span class="summary-line"><span class="summary-figure">@area.Figure</span></span>
+                    @if (area.Note is { } note)
+                    {
+                        @(" ")<span class="summary-sub">@note</span>
+                    }
+                    @(" ")
+                }
+                @foreach (var partfield in partfields.Shown)
+                {
+                    <span class="summary-line">
+                        @Link(partfield)
+                        @if (partfield.Note is { } size)
+                        {
+                            <span class="summary-note">@(" " + size)</span>
+                        }
+                    </span>@(" ")
+                }
+                @More(partfields.Count)
             </dd>
         </div>;
 

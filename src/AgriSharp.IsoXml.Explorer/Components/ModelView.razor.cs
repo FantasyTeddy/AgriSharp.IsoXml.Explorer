@@ -57,6 +57,9 @@ public sealed partial class ModelView : IAsyncDisposable
     private FieldRow? _field;
     private FieldSummary? _fieldSummary;
     private DeviceSummary? _deviceSummary;
+    private FarmSummary? _farmSummary;
+    private CustomerSummary? _customerSummary;
+    private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
     private DeviceElementView? _deviceElement;
@@ -308,6 +311,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
+        (_farmSummary, _customerSummary, _holderTasks) = (null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -339,6 +343,14 @@ public sealed partial class ModelView : IAsyncDisposable
         var diagnostics = Set.Diagnostics.Select(d => d.Diagnostic).ToList();
         switch (target.Element)
         {
+            case IsoFarm farm:
+                _farmSummary = TaskOverview.Summary(Set.Set, farm, diagnostics, Set.Fields, TasksShown);
+                _holderTasks = TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _farmSummary.Tasks.Take(TasksShown), diagnostics, Names));
+                break;
+            case IsoCustomer customer:
+                _customerSummary = TaskOverview.Summary(Set.Set, customer, diagnostics, Set.Fields, TasksShown);
+                _holderTasks = TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _customerSummary.Tasks.Take(TasksShown), diagnostics, Names));
+                break;
             case IsoTask task:
                 _task = TaskOverview.Task(Set.Set, task, diagnostics, Names);
                 _outline = task.Partfield?.Target is { } taskField ? Set.Fields.OutlineOf(taskField) : null;
@@ -364,8 +376,11 @@ public sealed partial class ModelView : IAsyncDisposable
                 break;
         }
 
+        // What the summary lists already is not listed again, all of it, not only the part it shows.
         var listed = new HashSet<IsoElement>(
-            (_field?.Tasks ?? []).Concat(_device?.Tasks.Select(t => t.Target).OfType<IsoElement>() ?? []),
+            (_field?.Tasks ?? []).Concat(_device?.Tasks.Select(t => t.Target).OfType<IsoElement>() ?? [])
+                .Concat(_farmSummary is { } farmListed ? [.. farmListed.Partfields.All, .. farmListed.Tasks] : [])
+                .Concat(_customerSummary is { } customerListed ? [.. customerListed.AllFarms, .. customerListed.Partfields.All, .. customerListed.Tasks] : []),
             ReferenceEqualityComparer.Instance);
         _referrers = [.. _details.ReferencedBy.Where(r => !listed.Contains(r))];
         _referrerLimit = TasksShown;

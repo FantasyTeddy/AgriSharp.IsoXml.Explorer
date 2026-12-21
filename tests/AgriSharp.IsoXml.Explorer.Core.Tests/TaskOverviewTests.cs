@@ -779,6 +779,79 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public void Counts_a_field_itself_when_not_all_its_partfields_are_listed()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var farm = new IsoFarm { Id = new IsoId("FRM", 1), Designator = "Farm" };
+        set.TaskData.Farms.Add(farm);
+        var field = new IsoPartfield { Id = new IsoId("PFD", 1), Designator = "Field", Area = 100_000, Farm = farm };
+        set.TaskData.Partfields.Add(field);
+        set.TaskData.Partfields.Add(new IsoPartfield { Id = new IsoId("PFD", 2), Designator = "North", Area = 30_000, Field = field, Farm = farm });
+        set.TaskData.Partfields.Add(new IsoPartfield { Id = new IsoId("PFD", 3), Designator = "South", Area = 70_000, Field = field });
+
+        // South is not the farm's, so the field counts itself: 10 ha and North's 3 ha, as listed.
+        Assert.Equal(new AreaLine("13 ha", null), TaskOverview.Summary(set, farm).Partfields.Area);
+    }
+
+    [Fact]
+    public async Task Sums_up_a_farm_by_its_address_its_customer_its_partfields_and_its_tasks()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+
+        var farm = TaskOverview.Summary(set, root.Farms[0]);
+
+        Assert.Equal(new SummaryLine("1 Orchard Lane", "12345 Greenfield, Example Country"), farm.Address);
+        Assert.Equal(new Named("Sam Miller", root.Customers[0], "12345 Greenfield"), farm.Customer);
+        Assert.Equal(new CustomerContact("+00 000 000 001", "+00 000 000 002", "sam.miller@example.com"), farm.Contact);
+        Assert.Equal(new AreaLine("30.58 ha", null), farm.Partfields.Area);
+        Assert.Equal(["North field 5.81 ha", "South field 10.02 ha", "West field 4.59 ha", "Roadside field 10.16 ha"], farm.Partfields.Shown.Select(p => $"{p.Text} {p.Note}"));
+        Assert.Equal(["Spring fertilizing", "Top dressing"], farm.Tasks.Select(t => t.Designator));
+
+        // Little known: no address, one partfield.
+        var river = TaskOverview.Summary(set, root.Farms[1]);
+        Assert.Null(river.Address);
+        Assert.Equal((new AreaLine("2.56 ha", null), 1), (river.Partfields.Area, river.Partfields.Count));
+    }
+
+    [Fact]
+    public async Task Sums_up_a_customer_by_their_address_how_to_reach_them_their_farms_partfields_and_tasks()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+
+        var customer = TaskOverview.Summary(set, root.Customers[0], shown: 2);
+
+        // The PO box is written with its words, so it is shown as written.
+        Assert.Equal(new SummaryLine("1 Orchard Lane, PO Box 12", "12345 Greenfield, Example State, Example Country"), customer.Address);
+        Assert.Equal(
+            [new ContactNumber("+00 000 000 001", NumberKind.Phone), new ContactNumber("+00 000 000 002", NumberKind.Mobile), new ContactNumber("+00 000 000 003", NumberKind.Fax)],
+            customer.Numbers);
+        Assert.Equal("sam.miller@example.com", customer.EMail);
+        Assert.Equal([new Named("Hillside Farm", root.Farms[0], "12345 Greenfield")], customer.Farms);
+        Assert.Equal([root.Farms[0]], customer.AllFarms);
+        // Two of four shown; the area of all four.
+        Assert.Equal((4, 2, "30.58 ha"), (customer.Partfields.Count, customer.Partfields.Shown.Count, customer.Partfields.Area?.Figure));
+        Assert.Equal(["Spring fertilizing", "Top dressing"], customer.Tasks.Select(t => t.Designator));
+
+        var brook = TaskOverview.Summary(set, root.Customers[1]);
+        Assert.Equal((null, 0, null), (brook.Address, brook.Numbers.Count, brook.EMail));
+    }
+
+    [Fact]
+    public void Says_a_PO_box_is_one_and_leads_with_the_place_without_a_street()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var farm = new IsoFarm { Id = new IsoId("FRM", 1), Designator = "Farm", POBox = "12A", City = "Greenfield" };
+        var other = new IsoFarm { Id = new IsoId("FRM", 2), Designator = "Other", PostalCode = "12345", Country = "Example Country" };
+        set.TaskData.Farms.Add(farm);
+        set.TaskData.Farms.Add(other);
+
+        Assert.Equal(new SummaryLine("PO box 12A", "Greenfield"), TaskOverview.Summary(set, farm).Address);
+        Assert.Equal(new SummaryLine("12345, Example Country", null), TaskOverview.Summary(set, other).Address);
+    }
+
+    [Fact]
     public void Names_what_a_partfield_holds_its_crop_and_its_tasks()
     {
         var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Early" };

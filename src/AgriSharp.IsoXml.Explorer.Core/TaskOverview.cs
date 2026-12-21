@@ -228,6 +228,66 @@ public sealed record FieldSummary(
 /// <summary>An area as a figure, e.g. "5.81 ha", with a note on how it was found or compares, e.g. "boundary 5.79 ha, matches".</summary>
 public sealed record AreaLine(string Figure, string? Note);
 
+/// <summary>The partfields that refer to a farm or a customer, with their area together.</summary>
+/// <param name="Area">
+/// Their area together as the figure, as for a set; the note says when only some have one, e.g. "area of 2 of 3";
+/// <see langword="null"/> if none has an area.
+/// </param>
+/// <param name="Shown">The first of them, each with its area as the note, as its own summary gives it.</param>
+/// <param name="All">All of them.</param>
+public sealed record PartfieldList(AreaLine? Area, IReadOnlyList<Named> Shown, IReadOnlyList<IsoPartfield> All)
+{
+    /// <summary>How many there are.</summary>
+    public int Count => All.Count;
+}
+
+/// <summary>A farm at a glance, for its details: a line per subject, each only if the set says something.</summary>
+/// <param name="Address">
+/// Its street and PO box; below, postal code and city, state and country, which lead when there is neither.
+/// </param>
+/// <param name="Customer">Its customer, with where they are as the note.</param>
+/// <param name="Contact">How to reach the customer, if the file says.</param>
+/// <param name="Partfields">The partfields that refer to it.</param>
+/// <param name="Tasks">The tasks that refer to it.</param>
+public sealed record FarmSummary(SummaryLine? Address, Named? Customer, CustomerContact? Contact, PartfieldList Partfields, IReadOnlyList<IsoTask> Tasks);
+
+/// <summary>What a customer's number is, as the file states it (CTR.J, K and L).</summary>
+public enum NumberKind
+{
+    /// <summary>A phone number.</summary>
+    Phone,
+
+    /// <summary>A mobile number.</summary>
+    Mobile,
+
+    /// <summary>A fax number.</summary>
+    Fax,
+}
+
+/// <summary>A number to reach a customer by.</summary>
+/// <param name="Number">The number, as the file states it.</param>
+/// <param name="Kind">What it is.</param>
+public sealed record ContactNumber(string Number, NumberKind Kind);
+
+/// <summary>A customer at a glance, for their details: a line per subject, each only if the set says something.</summary>
+/// <param name="Address">
+/// Their street and PO box; below, postal code and city, state and country, which lead when there is neither.
+/// </param>
+/// <param name="Numbers">Their phone, mobile and fax numbers, in that order, those stated.</param>
+/// <param name="EMail">Their e-mail address, if stated.</param>
+/// <param name="Farms">The first farms that refer to them, each with where it is as the note.</param>
+/// <param name="AllFarms">All farms that refer to them.</param>
+/// <param name="Partfields">The partfields that refer to them.</param>
+/// <param name="Tasks">The tasks that refer to them.</param>
+public sealed record CustomerSummary(
+    SummaryLine? Address,
+    IReadOnlyList<ContactNumber> Numbers,
+    string? EMail,
+    IReadOnlyList<Named> Farms,
+    IReadOnlyList<IsoFarm> AllFarms,
+    PartfieldList Partfields,
+    IReadOnlyList<IsoTask> Tasks);
+
 /// <summary>Where a set was written, as its origin (the root's DataTransferOrigin) says.</summary>
 public enum SetOrigin
 {
@@ -441,17 +501,8 @@ public static class TaskOverview
         var root = set.TaskData;
         var (origin, writer) = Writer(root);
         var marks = ValueMarks.From(diagnostics);
-        // A field (PFD.I) whose partfields the set holds is counted by them, not twice.
-        var wholes = root.Partfields.Select(p => p.Field?.Target).OfType<IsoPartfield>().ToHashSet(ReferenceEqualityComparer.Instance);
-        var counted = root.Partfields.Where(p => !wholes.Contains(p)).ToList();
-        var areas = counted
-            .Select(p => marks.Of(p, nameof(p.Area)) is null && p.Area > 0 ? p.Area : map?.AreaOf(p))
-            .OfType<double>().ToList();
-        var partfields = Kind(root.Partfields.Count, "partfield", "partfields");
-        if (areas.Count > 0 && areas.Count < counted.Count)
-        {
-            partfields += string.Create(CultureInfo.InvariantCulture, $", area of {areas.Count} of {counted.Count}");
-        }
+        var together = Together(set, root.Partfields, marks, map);
+        var partfields = Joined(", ", Kind(root.Partfields.Count, "partfield", "partfields"), together?.Note);
 
         var fields = Joined(
             "; ",
@@ -470,11 +521,104 @@ public static class TaskOverview
             origin,
             writer,
             Work(set, marks),
-            areas.Count > 0 ? new AreaLine(Hectares(areas.Sum()), fields) : null,
-            areas.Count == 0 && fields is not null ? new SummaryLine(fields, null) : null,
+            together is { } area ? new AreaLine(area.Figure, fields) : null,
+            together is null && fields is not null ? new SummaryLine(fields, null) : null,
             holds is not null ? new SummaryLine(holds, others) : others is not null ? new SummaryLine(others, null) : null,
             new SummaryLine(Counts.Of(facts.Files.Count, "file", "files"), data));
     }
+
+    /// <summary>A farm at a glance.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="farm">The farm.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set: a stated area they mark is not counted.</param>
+    /// <param name="map">The partfields as read for the map, for the area of their boundaries.</param>
+    /// <param name="shown">How many partfields to list at most.</param>
+    public static FarmSummary Summary(TaskDataSet set, IsoFarm farm, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? map = null, int shown = 50)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(farm);
+        var root = set.TaskData;
+        var customer = farm.Customer?.Target is { } owner
+            ? Name(farm.Customer)! with { Note = Place(owner.PostalCode, owner.City, owner.Country) }
+            : Name(farm.Customer);
+        return new FarmSummary(
+            Address(farm.Street, farm.POBox, farm.PostalCode, farm.City, farm.State, farm.Country),
+            customer,
+            farm.Customer?.Target is { } reached ? Contact(reached) : null,
+            Partfields(set, [.. root.Partfields.Where(p => ReferenceEquals(p.Farm?.Target, farm))], ValueMarks.From(diagnostics), map, shown),
+            [.. root.Tasks.Where(t => ReferenceEquals(t.Farm?.Target, farm))]);
+    }
+
+    /// <summary>A customer at a glance.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="customer">The customer.</param>
+    /// <param name="diagnostics">The diagnostics shown for the set: a stated area they mark is not counted.</param>
+    /// <param name="map">The partfields as read for the map, for the area of their boundaries.</param>
+    /// <param name="shown">How many farms and partfields to list at most.</param>
+    public static CustomerSummary Summary(TaskDataSet set, IsoCustomer customer, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? map = null, int shown = 50)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(customer);
+        var root = set.TaskData;
+        var numbers = new (string? Number, NumberKind Kind)[] { (customer.Phone, NumberKind.Phone), (customer.Mobile, NumberKind.Mobile), (customer.Fax, NumberKind.Fax) }
+            .Where(n => Given(n.Number) is not null)
+            .Select(n => new ContactNumber(Given(n.Number)!, n.Kind))
+            .ToList();
+        var farms = root.Farms.Where(f => ReferenceEquals(f.Customer?.Target, customer)).ToList();
+        return new CustomerSummary(
+            Address(customer.Street, customer.POBox, customer.PostalCode, customer.City, customer.State, customer.Country),
+            numbers,
+            Given(customer.EMail),
+            [.. farms.Take(shown).Select(f => new Named(ModelTree.Name(f), ModelTree.Shows(f) ? f : null, Place(f.PostalCode, f.City, f.Country)))],
+            farms,
+            Partfields(set, [.. root.Partfields.Where(p => ReferenceEquals(p.Customer?.Target, customer))], ValueMarks.From(diagnostics), map, shown),
+            [.. root.Tasks.Where(t => ReferenceEquals(t.Customer?.Target, customer))]);
+    }
+
+    // Street and PO box first; below, postal code with city, state and country. Without the first, the second leads. A
+    // PO box that says so, e.g. "PO Box 12", is shown as written; else it is said to be one, e.g. "PO box 12A".
+    private static SummaryLine? Address(string? street, string? box, string? postalCode, string? city, string? state, string? country)
+    {
+        var first = Joined(", ", Given(street), Given(box) is { } number ? (SaysBox(number) ? number : $"PO box {number}") : null);
+        var town = Given(city) is { } name ? (Given(postalCode) is { } code ? $"{code} {name}" : name) : Given(postalCode);
+        var second = Joined(", ", town, Given(state), Given(country));
+        return first is not null ? new SummaryLine(first, second) : second is not null ? new SummaryLine(second, null) : null;
+    }
+
+    private static bool SaysBox(string text) =>
+        text.Contains("box", StringComparison.OrdinalIgnoreCase)
+        || text.Contains("postfach", StringComparison.OrdinalIgnoreCase)
+        || text.StartsWith("P.O", StringComparison.OrdinalIgnoreCase);
+
+    private static PartfieldList Partfields(TaskDataSet set, IReadOnlyList<IsoPartfield> partfields, ValueMarks marks, FieldMap? map, int shown) => new(
+        Together(set, partfields, marks, map),
+        [.. partfields.Take(shown).Select(p => new Named(
+            ModelTree.Name(p),
+            ModelTree.Shows(p) ? p : null,
+            AreaOf(p, marks, map) is { } area ? Hectares(area) : null))],
+        partfields);
+
+    // The area of partfields together, each as its own summary gives it; a field (PFD.I) is counted by its partfields,
+    // not twice, when all of them that the set holds are among them. Null if none has an area.
+    private static AreaLine? Together(TaskDataSet set, IReadOnlyList<IsoPartfield> partfields, ValueMarks marks, FieldMap? map)
+    {
+        var listed = partfields.ToHashSet(ReferenceEqualityComparer.Instance);
+        var wholes = set.TaskData.Partfields
+            .Where(p => p.Field?.Target is { } whole && !ReferenceEquals(whole, p))
+            .GroupBy(p => p.Field!.Target!, ReferenceEqualityComparer.Instance)
+            .Where(g => listed.Contains(g.Key) && g.All(listed.Contains))
+            .Select(g => g.Key)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var counted = partfields.Where(p => !wholes.Contains(p)).ToList();
+        var areas = counted.Select(p => AreaOf(p, marks, map)).OfType<double>().ToList();
+        return areas.Count == 0 ? null : new AreaLine(
+            Hectares(areas.Sum()),
+            areas.Count < counted.Count ? string.Create(CultureInfo.InvariantCulture, $"area of {areas.Count} of {counted.Count}") : null);
+    }
+
+    // As a partfield's summary takes it: the stated area, unless 0 or marked, else its boundary's.
+    private static double? AreaOf(IsoPartfield partfield, ValueMarks marks, FieldMap? map) =>
+        marks.Of(partfield, nameof(partfield.Area)) is null && partfield.Area > 0 ? partfield.Area : map?.AreaOf(partfield);
 
     // The software the origin points at, by name; the kind when it is not stated.
     private static (SetOrigin Origin, SummaryLine Writer) Writer(IsoTaskData root)
