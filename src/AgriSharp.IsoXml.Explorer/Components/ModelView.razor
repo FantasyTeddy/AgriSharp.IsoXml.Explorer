@@ -333,52 +333,134 @@
                     @ZoneBars(task.Zones)
                 }
             }
-            else if (_field is { } partfield)
+            else if (_fieldSummary is { } field)
             {
-                <div class="details-visual">
-                    @if (_outline is { } outline)
+                @* The partfield at a glance, as a task's summary: a row per subject, each only if the file says something. *@
+                <dl class="summary">
+                    <div class="summary-row">
+                        <dt>
+                            <span class="summary-pic">
+                                @if (_outline is { } outline)
+                                {
+                                    @Outline(outline)
+                                }
+                                else
+                                {
+                                    <Icon Name="partfields" />
+                                }
+                            </span>
+                            <span class="visually-hidden">Area</span>
+                        </dt>
+                        <dd>
+                            <span class="summary-line summary-head">
+                                <span class="summary-figure">@field.Area.Figure</span>
+                                <HelpButton Id="areas-help" Title="About the areas">
+                                    <p>
+                                        The stated area is read as square metres, as the implementations we know write it; the
+                                        schema gives no unit. The boundary's area is computed on the WGS 84 ellipsoid.
+                                    </p>
+                                    <p>
+                                        The two match within 1 %, the limit at which validation reports a stated area as
+                                        differing. A stated area of 0 may mean not known.
+                                    </p>
+                                </HelpButton>
+                            </span>
+                            @if (field.Area.Note is { } areaNote)
+                            {
+                                @(" ")<span class="summary-sub">@areaNote</span>
+                            }
+                        </dd>
+                    </div>
+                    @if (field.Field is { } whole)
                     {
-                        @Outline(outline)
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="partfields" /></span><span class="visually-hidden">Field</span></dt>
+                            <dd><span class="summary-line"><span class="summary-note">part of </span>@Link(whole)</span></dd>
+                        </div>
                     }
-                    @* Bars only when both areas are known; a stated area of 0 may mean not known. *@
-                    <dl class="area-bars">
-                        @AreaBar("Stated area", partfield.Area, partfield.StatedSquareMetres, partfield)
-                        @AreaBar("Boundary area", partfield.BoundaryArea ?? "No boundary", partfield.BoundarySquareMetres, partfield)
-                    </dl>
-                    <HelpButton Id="areas-help" Title="About the areas">
-                        <p>
-                            The stated area is read as square metres, as the implementations we know write it; the schema
-                            gives no unit. The boundary's area is computed on the WGS 84 ellipsoid.
-                        </p>
-                        <p>The bars compare the two when both are known; a stated area of 0 may mean not known.</p>
-                    </HelpButton>
-                </div>
-                <dl class="details-facts">
-                    @Fact("Part of field", partfield.Field)
-                    @Fact("Farm", partfield.Farm)
-                    @Fact("Customer", partfield.Customer)
+                    @if (field.Farm is { } farm)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="farms" /></span><span class="visually-hidden">Farm</span></dt>
+                            <dd>
+                                <span class="summary-line">@Link(farm with { Note = null })</span>
+                                @if (farm.Note is { } farmPlace)
+                                {
+                                    @(" ")<span class="summary-sub">@farmPlace</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (field.Customer is { } customer)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="customers" /></span><span class="visually-hidden">Customer</span></dt>
+                            <dd>
+                                <span class="summary-line summary-head">
+                                    @Link(customer with { Note = null })
+                                    @if (field.Contact is { } contact)
+                                    {
+                                        @Contact(contact)
+                                    }
+                                </span>
+                                @if (customer.Note is { } customerPlace)
+                                {
+                                    @(" ")<span class="summary-sub">@customerPlace</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (field.Crop is not null || field.Variety is not null)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="crop" /></span><span class="visually-hidden">Crop</span></dt>
+                            <dd>
+                                @if (field.Crop is { } crop)
+                                {
+                                    <span class="summary-line">@Link(crop)</span>
+                                }
+                                @if (field.Variety is { } variety)
+                                {
+                                    @(" ")<span class="@(field.Crop is null ? "summary-line" : "summary-sub")">@("variety ")@Link(variety)</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (field.Areas is not null || field.Others is not null)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="layers" /></span><span class="visually-hidden">On the map</span></dt>
+                            <dd>
+                                @* The areas first; what has none, e.g. guidance patterns, muted below them. *@
+                                @if (field.Areas is { } areas)
+                                {
+                                    <span class="summary-line">@areas</span>
+                                }
+                                @if (field.Others is { } others)
+                                {
+                                    @(" ")<span class="@(field.Areas is null ? "summary-line" : "summary-sub")">@others</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    <div class="summary-row">
+                        <dt><span class="summary-pic"><Icon Name="tasks" /></span><span class="visually-hidden">Tasks</span></dt>
+                        <dd>
+                            @if (field.Tasks.Count == 0)
+                            {
+                                <span class="summary-line muted">No tasks</span>
+                            }
+                            @foreach (var (card, note) in field.Tasks)
+                            {
+                                <span class="summary-line">
+                                    <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(card.Task)" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
+                                </span>
+                                @(" ")<span class="summary-sub">@note</span>@(" ")
+                            }
+                            @More(_field!.Tasks.Count)
+                        </dd>
+                    </div>
                 </dl>
-                <h3>Tasks on this partfield</h3>
-                @if (_fieldTasks.Count == 0)
-                {
-                    <p class="muted">None.</p>
-                }
-                else
-                {
-                    <ul class="details-tasks" role="list">
-                        @foreach (var card in _fieldTasks)
-                        {
-                            <li>
-                                <button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(card.Task)" @onclick="() => SelectAsync(card.Task)">@card.Title</button>
-                                <span class="status"><span class="visually-hidden">Status: </span>@card.Status</span>
-                            </li>
-                        }
-                    </ul>
-                    @if (partfield.Tasks.Count > _fieldTasks.Count)
-                    {
-                        <p class="muted">@Counts.Of(partfield.Tasks.Count - _fieldTasks.Count, "more task", "more tasks"); the Tasks view lists all tasks.</p>
-                    }
-                }
             }
             else if (_deviceElement is { } part && Target!.Element is IsoDevice owner)
             {
@@ -534,8 +616,6 @@
 </div>
 
 @code {
-    private RenderFragment Fact(string label, Named? value) => value is null ? _ => { } : Facts(label, [value]);
-
     // A long list, e.g. the tasks that use a device, shows its first values and how many more there are.
     private RenderFragment Facts(string label, IReadOnlyList<Named> values) => values.Count == 0 ? _ => { } :
         @<div class="details-fact">
@@ -663,20 +743,6 @@
 
     private static string ViewBox(FieldOutline outline) =>
         string.Create(CultureInfo.InvariantCulture, $"-2 -2 {outline.Width + 4:0.#} {outline.Height + 4:0.#}");
-
-    // An area with a bar against the larger of the two, if it is known.
-    private static RenderFragment AreaBar(string label, string text, double? squareMetres, FieldRow row) =>
-        @<div class="area-bar">
-            <dt>@label</dt>
-            <dd>
-                @if (squareMetres is { } area && row is { StatedSquareMetres: { } stated, BoundarySquareMetres: { } boundary })
-                {
-                    var most = Math.Max(stated, boundary);
-                    <span class="bar" aria-hidden="true"><span style="@Width(area / most)"></span></span>
-                }
-                <span>@text</span>
-            </dd>
-        </div>;
 
     private static string Width(double share) =>
         string.Create(CultureInfo.InvariantCulture, $"width: {Math.Clamp(share, 0, 1) * 100:0.#}%");

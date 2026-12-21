@@ -53,6 +53,7 @@ public sealed partial class ModelView : IAsyncDisposable
     // What the details say about the element by its kind, and the problems that lead to it.
     private TaskCard? _task;
     private FieldRow? _field;
+    private FieldSummary? _fieldSummary;
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
     private DeviceElementView? _deviceElement;
@@ -295,7 +296,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
 
         _shownTarget = target;
-        (_task, _field, _fieldTasks, _device, _deviceElement, _problems, _referrers) = (null, null, [], null, null, [], []);
+        (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, [], []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -342,6 +343,7 @@ public sealed partial class ModelView : IAsyncDisposable
             case IsoPartfield partfield:
                 _field = TaskOverview.Field(Set.Set, partfield, diagnostics, Set.Fields);
                 _fieldTasks = TaskOverview.Cards(Set.Set, _field.Tasks.Take(TasksShown), diagnostics, Names);
+                _fieldSummary = TaskOverview.Summary(Set.Set, _field, _fieldTasks, Set.Fields);
                 _outline = Set.Fields.OutlineOf(partfield);
                 break;
             case IsoDevice device:

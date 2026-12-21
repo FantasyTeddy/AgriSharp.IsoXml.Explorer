@@ -202,6 +202,32 @@ public sealed record FieldRow(
     double? StatedSquareMetres,
     double? BoundarySquareMetres);
 
+/// <summary>A partfield at a glance, for its details: a line per subject, each only if the file says something.</summary>
+/// <param name="Area">The area as a figure, with how the boundary's area compares.</param>
+/// <param name="Field">The field it is part of (PFD.I), itself a partfield.</param>
+/// <param name="Farm">The farm, with where it is as its note.</param>
+/// <param name="Customer">The customer, with where they are as its note.</param>
+/// <param name="Contact">How to reach the customer, if the file says.</param>
+/// <param name="Crop">The crop type.</param>
+/// <param name="Variety">The crop variety.</param>
+/// <param name="Areas">What its polygons are, e.g. "boundary, 2 obstacles".</param>
+/// <param name="Others">What else it holds for the map, e.g. "3 guidance patterns, 4 points".</param>
+/// <param name="Tasks">Its tasks as given, each with its status and the day its work began, e.g. "running, 16 Mar 2027".</param>
+public sealed record FieldSummary(
+    AreaLine Area,
+    Named? Field,
+    Named? Farm,
+    Named? Customer,
+    CustomerContact? Contact,
+    Named? Crop,
+    Named? Variety,
+    string? Areas,
+    string? Others,
+    IReadOnlyList<(TaskCard Card, string Note)> Tasks);
+
+/// <summary>An area as a figure, e.g. "5.81 ha", with a note on how it was found or compares, e.g. "boundary 5.79 ha, matches".</summary>
+public sealed record AreaLine(string Figure, string? Note);
+
 /// <summary>The tasks and fields of a set, described for reading rather than as elements.</summary>
 public static class TaskOverview
 {
@@ -267,6 +293,115 @@ public static class TaskOverview
             [.. set.TaskData.Tasks.Where(t => ReferenceEquals(t.Partfield?.Target, partfield))],
             marks.Of(partfield, nameof(partfield.Area)) is null && partfield.Area > 0 ? partfield.Area : null,
             map?.AreaOf(partfield));
+    }
+
+    /// <summary>A partfield at a glance, from its row and the cards of the tasks to show.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="row">The partfield, as <see cref="Field"/> gives it.</param>
+    /// <param name="tasks">The cards of the tasks to show, as <see cref="Cards"/> gives them.</param>
+    /// <param name="map">The partfields as read for the map.</param>
+    public static FieldSummary Summary(TaskDataSet set, FieldRow row, IEnumerable<TaskCard> tasks, FieldMap? map = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(tasks);
+        var partfield = row.Partfield;
+        var assumed = AssumedOffset(set);
+        var others = new List<string>();
+        if (partfield.GuidanceGroups.Sum(g => g.Patterns.Count) is var patterns and > 0)
+        {
+            others.Add(Counts.Of(patterns, "guidance pattern", "guidance patterns"));
+        }
+
+        if (partfield.LineStrings.Count > 0)
+        {
+            others.Add(Counts.Of(partfield.LineStrings.Count, "line", "lines"));
+        }
+
+        if (partfield.Points.Count > 0)
+        {
+            others.Add(Counts.Of(partfield.Points.Count, "point", "points"));
+        }
+
+        // The polygons in the order the standard lists their types; types it does not define last.
+        var areas = string.Join(", ", partfield.Polygons.GroupBy(p => p.Type)
+            .OrderBy(g => Enum.IsDefined(g.Key) ? 0 : 1).ThenBy(g => g.Key).Select(g => Polygons(g.Key, g.Count())));
+        return new FieldSummary(
+            AreaOf(row, map?.CouldNotRead(partfield) == true),
+            row.Field,
+            partfield.Farm?.Target is { } farm ? row.Farm! with { Note = Place(farm.PostalCode, farm.City, farm.Country) } : row.Farm,
+            partfield.Customer?.Target is { } customer
+                ? row.Customer! with { Note = Place(customer.PostalCode, customer.City, customer.Country) }
+                : row.Customer,
+            partfield.Customer?.Target is { } reached ? Contact(reached) : null,
+            Name(partfield.CropType),
+            Name(partfield.CropVariety),
+            areas.Length > 0 ? areas : null,
+            others.Count > 0 ? string.Join(", ", others) : null,
+            [.. tasks.Select(card => (card, TaskNote(card, assumed)))]);
+    }
+
+    // The stated area is the figure; with none that can be compared, the boundary's.
+    private static AreaLine AreaOf(FieldRow row, bool unreadable)
+    {
+        const string NotRead = "boundary cannot be read (see the map)";
+        if (row.StatedSquareMetres is { } stated)
+        {
+            return new AreaLine(row.Area, row.BoundarySquareMetres is { } boundary
+                ? $"boundary {Hectares(boundary)}, {Compared(boundary, stated)}"
+                : unreadable ? NotRead : "no boundary area to compare");
+        }
+
+        if (row.BoundarySquareMetres is { } computed)
+        {
+            return new AreaLine(Hectares(computed), row.Partfield.Area == 0 && row.Area == Area(0)
+                ? "from the boundary; the file states 0"
+                : $"from the boundary; stated area {row.Area}");
+        }
+
+        // A stated area that is missing or cannot be read says so, e.g. "stated area missing".
+        return new AreaLine(row.Partfield.Area == 0 && row.Area == Area(0) ? row.Area : $"stated area {row.Area}", unreadable ? NotRead : null);
+    }
+
+    private static string Hectares(double squareMetres) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Math.Round(squareMetres) / 10_000:0.####} ha");
+
+    // As the library compares them for ISOX3004: the stated area against the boundary's, matching within 1 %; the
+    // percentage then reads as the problem gives it.
+    private static string Compared(double boundary, double stated)
+    {
+        var difference = (stated - boundary) / boundary * 100;
+        return Math.Abs(difference) <= 1
+            ? "matches"
+            : string.Create(CultureInfo.InvariantCulture, $"stated {Math.Abs(difference):0.0} % {(difference > 0 ? "more" : "less")}");
+    }
+
+    private static string Polygons(IsoPolygonType type, int count) => type switch
+    {
+        IsoPolygonType.PartfieldBoundary => Counted(count, "boundary", "boundaries"),
+        IsoPolygonType.TreatmentZone => Counts.Of(count, "treatment zone", "treatment zones"),
+        IsoPolygonType.WaterSurface => Counts.Of(count, "water surface", "water surfaces"),
+        IsoPolygonType.Building => Counts.Of(count, "building", "buildings"),
+        IsoPolygonType.Road => Counts.Of(count, "road", "roads"),
+        IsoPolygonType.Obstacle => Counts.Of(count, "obstacle", "obstacles"),
+        IsoPolygonType.Flag => Counts.Of(count, "flag", "flags"),
+        IsoPolygonType.Other => Counts.Of(count, "other area", "other areas"),
+        IsoPolygonType.Mainfield => Counts.Of(count, "main field", "main fields"),
+        IsoPolygonType.Headland => Counts.Of(count, "headland", "headlands"),
+        IsoPolygonType.BufferZone => Counts.Of(count, "buffer zone", "buffer zones"),
+        IsoPolygonType.Windbreak => Counts.Of(count, "windbreak", "windbreaks"),
+        _ => Counts.Of(count, $"area of type {(byte)type}", $"areas of type {(byte)type}") + " (not defined by the standard)",
+    };
+
+    // One boundary is the usual case and reads without its count.
+    private static string Counted(int count, string one, string many) => count == 1 ? one : Counts.Of(count, one, many);
+
+    // The status, and the day the work began when the task says.
+    private static string TaskNote(TaskCard card, TimeSpan assumed)
+    {
+        var status = card.Status.ToLowerInvariant();
+        var started = card.Task.Times.Where(t => t.Type == IsoTimeType.Effective && t.Start != default).MinBy(t => Instant(t.Start, assumed));
+        return started is null ? status : $"{status}, {Day(started.Start)}";
     }
 
     /// <summary>The stated area of a partfield and the area of its boundary, as <see cref="FieldRow"/> gives them.</summary>

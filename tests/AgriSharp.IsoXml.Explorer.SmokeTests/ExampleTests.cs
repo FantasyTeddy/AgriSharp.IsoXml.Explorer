@@ -109,7 +109,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Its partfield, one jump away, with the focus on its name.
         await pane.Locator(".summary").GetByRole(AriaRole.Button, new() { Name = "North field", Exact = true }).ClickAsync();
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "North field", Level = 2 })).ToBeFocusedAsync();
-        await Expect(pane.Locator(".details-tasks li")).ToHaveTextAsync(["Spring fertilizing Status: Completed"]);
+        await Expect(pane.Locator(".summary")).ToContainTextAsync(new Regex(@"Spring\s+fertilizing\s+completed,\s+16\s+Mar\s+2027"));
         await ChooseTaskAsync("Spring fertilizing");
 
         // The report leads to the problems, and the page's own script moves the focus there.
@@ -184,10 +184,10 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(zones.Nth(1)).ToHaveAttributeAsync("data-grid", "ramp-1");
         await Expect(zones.Nth(1)).ToContainTextAsync("Zone 2 Low rate");
 
-        // The partfield's outline beside its areas.
+        // The partfield's outline as the picture of its area.
         await TreeItem("North field").ClickAsync();
-        await Expect(pane.Locator(".details-visual .field-outline path")).ToHaveCountAsync(1);
-        await Expect(pane.Locator(".area-bars")).ToContainTextAsync("5.81 ha");
+        await Expect(pane.Locator(".summary .field-outline path")).ToHaveCountAsync(1);
+        await Expect(pane.Locator(".summary")).ToContainTextAsync("5.81 ha");
 
         // The device's elements as nested lists: the boom holds its sections.
         await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Devices" }).ClickAsync();

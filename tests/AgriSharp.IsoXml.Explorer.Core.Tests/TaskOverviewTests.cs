@@ -678,6 +678,57 @@ public class TaskOverviewTests
         Assert.Equal(new CustomerContact(null, null, "brook@example.com"), Card(new IsoTask { Id = new IsoId("TSK", 2), Customer = reached }).Contact);
     }
 
+    [Theory]
+    // Both known: the stated area, and the boundary's compared with it.
+    [InlineData(58_100u, 58_120d, "5.81 ha", "boundary 5.812 ha, matches")]
+    [InlineData(58_100u, 49_000d, "5.81 ha", "boundary 4.9 ha, stated 18.6 % more")]
+    // No boundary.
+    [InlineData(24_000u, null, "2.4 ha", "no boundary area to compare")]
+    // The library's limit: within 1 % of the boundary's area.
+    [InlineData(10_000u, 9_901d, "1 ha", "boundary 0.9901 ha, matches")]
+    [InlineData(10_000u, 9_900d, "1 ha", "boundary 0.99 ha, stated 1.0 % more")]
+    // A stated 0 may mean not known: the boundary's area instead.
+    [InlineData(0u, 57_900d, "5.79 ha", "from the boundary; the file states 0")]
+    [InlineData(0u, null, "0 ha (stated; may mean not known)", null)]
+    public void Gives_the_area_as_a_figure_with_how_the_boundary_compares(uint stated, double? boundary, string figure, string? note)
+    {
+        var partfield = new IsoPartfield { Id = new IsoId("PFD", 1), Designator = "Field", Area = stated };
+        var row = new FieldRow(partfield, "Field", TaskOverview.Area(stated), null, null, null, null, [], stated > 0 ? stated : null, boundary);
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.Partfields.Add(partfield);
+
+        var area = TaskOverview.Summary(set, row, []).Area;
+
+        Assert.Equal(new AreaLine(figure, note), area);
+    }
+
+    [Fact]
+    public void Names_what_a_partfield_holds_its_crop_and_its_tasks()
+    {
+        var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Early" };
+        var crop = new IsoCropType { Id = new IsoId("CTP", 1), Designator = "Winter wheat" };
+        crop.Varieties.Add(variety);
+        var partfield = new IsoPartfield { Id = new IsoId("PFD", 1), Designator = "Field", CropType = crop, CropVariety = variety };
+        partfield.Polygons.Add(new IsoPolygon { Type = IsoPolygonType.Obstacle });
+        partfield.Polygons.Add(new IsoPolygon { Type = IsoPolygonType.PartfieldBoundary });
+        partfield.Polygons.Add(new IsoPolygon { Type = IsoPolygonType.Obstacle });
+        partfield.Points.Add(new IsoPoint { Type = IsoPointType.Flag });
+        var day = new DateTimeOffset(2027, 3, 16, 9, 0, 0, TimeSpan.FromHours(1));
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Running, Partfield = partfield };
+        task.Times.Add(new IsoTime { Start = day, Type = IsoTimeType.Effective });
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.CropTypes.Add(crop);
+        set.TaskData.Partfields.Add(partfield);
+        set.TaskData.Tasks.Add(task);
+        var row = TaskOverview.Field(set, partfield);
+
+        var summary = TaskOverview.Summary(set, row, TaskOverview.Cards(set, row.Tasks));
+
+        Assert.Equal(("Winter wheat", "Early"), (summary.Crop?.Text, summary.Variety?.Text));
+        Assert.Equal(("boundary, 2 obstacles", "1 point"), (summary.Areas, summary.Others));
+        Assert.Equal("running, 16 Mar 2027", Assert.Single(summary.Tasks).Note);
+    }
+
     private static TaskCard Card(IsoTask task)
     {
         var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);

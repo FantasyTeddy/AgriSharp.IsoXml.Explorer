@@ -90,7 +90,7 @@
     outline-offset: -2px;
 }
 
-/* The pictures above the facts: a partfield's outline, its areas, a task's status line. */
+/* The picture above a task's summary: its status line. */
 .details-visual {
     display: flex;
     flex-wrap: wrap;
@@ -138,32 +138,6 @@
 
 .zone-rates .panel-title h3 {
     margin: 0;
-}
-
-.details-visual ::deep .help {
-    align-self: flex-start;
-}
-
-.area-bars {
-    display: grid;
-    flex: 1 1 12rem;
-    gap: var(--space-2);
-    margin: 0;
-}
-
-.area-bar dt {
-    color: var(--text-muted);
-}
-
-.area-bar dd {
-    display: grid;
-    gap: var(--space-1);
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
-.area-bar .bar > span {
-    background: var(--map-field);
 }
 
 /* The status line: steps joined by a line, the one the task is at marked. */
@@ -729,22 +703,6 @@
 
 .details-hint {
     font-size: var(--text-sm);
-}
-
-.details-tasks {
-    display: grid;
-    gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: var(--text-sm);
-}
-
-.details-tasks li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
 }
 
 /* The Properties as a property grid: sections that fold, each a grid of name and value with a divider between them
