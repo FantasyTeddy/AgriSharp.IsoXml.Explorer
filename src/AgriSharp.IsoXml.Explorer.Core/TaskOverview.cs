@@ -49,6 +49,19 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A colour legend (CLD) at a glance.</summary>
+/// <param name="Pieces">The ranges along a bar, in the order of their lowest values; none without ranges.</param>
+/// <param name="Ranges">The ranges as lines, in the same order, e.g. "0 to 300" with "colour 1".</param>
+/// <param name="Default">The default colour, with "Default" as its text, if the legend states one.</param>
+/// <param name="Presentations">The value presentations that use the legend, each by its unit as its page is headed, else by its name.</param>
+public sealed record ColourLegendSummary(IReadOnlyList<LegendPiece> Pieces, IReadOnlyList<ColourLine> Ranges, ColourLine? Default, IReadOnlyList<Named> Presentations);
+
+/// <summary>A colour of a colour legend with what it stands for.</summary>
+/// <param name="Text">What it stands for, e.g. "0 to 300" or "Default".</param>
+/// <param name="Code">Its colour code, e.g. "colour 1", or "colour 240, proprietary" for one the app cannot know.</param>
+/// <param name="Colour">Its colour as CSS, e.g. "#009900"; none for a proprietary colour code.</param>
+public sealed record ColourLine(string Text, string Code, string? Colour);
+
 /// <summary>A crop type (CTP) at a glance.</summary>
 /// <param name="Varieties">Its varieties, each with its product where it names one; varieties have no page of their own.</param>
 /// <param name="Group">Its product group, if it names one.</param>
@@ -834,6 +847,21 @@ public static class TaskOverview
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
     }
 
+    /// <summary>A colour legend at a glance: its ranges with their colours, its default colour and who uses it.</summary>
+    /// <param name="set">The set the legend is in.</param>
+    /// <param name="legend">The colour legend.</param>
+    public static ColourLegendSummary Summary(TaskDataSet set, IsoColourLegend legend)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(legend);
+        var (ranges, pieces, _, _) = Spread(legend);
+        return new ColourLegendSummary(
+            pieces,
+            [.. ranges.Select(r => Colour(string.Create(CultureInfo.InvariantCulture, $"{r.Minimum} to {r.Maximum}"), r.Colour))],
+            legend.DefaultColour is { } code ? Colour("Default", code) : null,
+            [.. set.TaskData.ValuePresentations.Where(v => ReferenceEquals(v.ColourLegend?.Target, legend)).Select(v => new Named(Given(v.UnitDesignator) is { } unit ? ValueText.LitreAsL(unit) : ModelTree.Name(v), v))]);
+    }
+
     /// <summary>A crop type at a glance: its varieties, its product group and the partfields growing it.</summary>
     /// <param name="set">The set the crop type is in.</param>
     /// <param name="crop">The crop type.</param>
@@ -965,6 +993,19 @@ public static class TaskOverview
             return new LegendBar(name, null, null, []);
         }
 
+        var (_, pieces, lowest, highest) = Spread(legend);
+        return new LegendBar(name, lowest.ToString(CultureInfo.InvariantCulture), highest.ToString(CultureInfo.InvariantCulture), pieces);
+    }
+
+    // A colour legend's ranges in the order of their lowest values and their pieces along a bar, with the lowest and the
+    // highest value; no ranges, no pieces.
+    private static (IReadOnlyList<IsoColourRange> Ranges, IReadOnlyList<LegendPiece> Pieces, long Lowest, long Highest) Spread(IsoColourLegend legend)
+    {
+        if (legend.Ranges.Count == 0)
+        {
+            return ([], [], 0, 0);
+        }
+
         var ranges = legend.Ranges.OrderBy(r => r.Minimum).ThenByDescending(r => r.Maximum).ToList();
         long lowest = ranges[0].Minimum;
         long highest = ranges.Max(r => Math.Max(r.Maximum, r.Minimum));
@@ -974,8 +1015,13 @@ public static class TaskOverview
             (Math.Max(r.Maximum, r.Minimum - 1L) + 1 - lowest) / span,
             TerminalColours.Of(r.Colour),
             string.Create(CultureInfo.InvariantCulture, $"{r.Minimum} to {r.Maximum}: colour {r.Colour}"))).ToList();
-        return new LegendBar(name, lowest.ToString(CultureInfo.InvariantCulture), highest.ToString(CultureInfo.InvariantCulture), pieces);
+        return (ranges, pieces, lowest, highest);
     }
+
+    // A colour code with what it stands for, in its colour from the app's own table; a proprietary code is said to be one.
+    private static ColourLine Colour(string text, int code) => TerminalColours.Of(code) is { } css
+        ? new ColourLine(text, string.Create(CultureInfo.InvariantCulture, $"colour {code}"), css)
+        : new ColourLine(text, string.Create(CultureInfo.InvariantCulture, $"colour {code}, proprietary"), null);
 
     // Whether process data, or the process data within them, are shown with the value presentation.
     private static bool Presents(IEnumerable<IsoProcessDataVariable> values, IsoValuePresentation presentation) =>

@@ -497,6 +497,63 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_legendSummary is { } colours)
+            {
+                @* A colour legend at a glance: its ranges, pictured by an upright bar as tall as their lines, each range as
+                   tall as its values, and each line with its colour's swatch; its default colour, pictured by the colour
+                   itself; the value presentations using it; nothing if it has none of these. *@
+                @if (colours.Ranges.Count > 0 || colours.Default is not null || colours.Presentations.Count > 0)
+                {
+                <dl class="summary">
+                    @if (colours.Ranges.Count > 0)
+                    {
+                        <div class="summary-row summary-tall">
+                            <dt>
+                                <span class="summary-pic">
+                                    <span class="legend-column" aria-hidden="true">
+                                        @foreach (var piece in colours.Pieces)
+                                        {
+                                            <span class="@(piece.Colour is null ? "legend-piece legend-proprietary" : "legend-piece")" style="@LegendColumnPiece(piece)" title="@piece.Text"></span>
+                                        }
+                                    </span>
+                                </span>
+                                <span class="visually-hidden">Ranges</span>
+                            </dt>
+                            <dd>
+                                <ul class="summary-list summary-plain" role="list">
+                                    @foreach (var range in colours.Ranges.Take(TasksShown))
+                                    {
+                                        @* The space keeps the items apart in copied text. *@
+                                        <li>@ColourItem(range)</li>@(" ")
+                                    }
+                                </ul>
+                                @More(colours.Ranges.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (colours.Default is { } fallback)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><span class="@SwatchClass(fallback, "legend-swatch legend-swatch-large")" style="@SwatchStyle(fallback)" aria-hidden="true"></span></span><span class="visually-hidden">Default colour</span></dt>
+                            <dd>
+                                <span class="summary-line">@fallback.Text</span>
+                                @(" ")<span class="summary-sub">@fallback.Code</span>
+                            </dd>
+                        </div>
+                    }
+                    @if (colours.Presentations.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="ruler" /></span><span class="visually-hidden">Value presentations</span></dt>
+                            <dd>
+                                @Items([.. colours.Presentations.Take(TasksShown)], FarmItem)
+                                @More(colours.Presentations.Count)
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                }
+            }
             else if (_cropSummary is { } crop)
             {
                 @* A crop type at a glance: its varieties, which have no page of their own, each with its product; its
@@ -981,6 +1038,13 @@
                 }
             </span>
         </span>;
+
+    // A colour of a colour legend: its swatch and what it stands for, e.g. "0 to 300", with its colour code below.
+    private static RenderFragment ColourItem(ColourLine colour) =>
+        @<text>
+            <span class="summary-line"><span class="@SwatchClass(colour, "legend-swatch")" style="@SwatchStyle(colour)" aria-hidden="true"></span>@colour.Text</span>
+            @(" ")<span class="summary-sub">@colour.Code</span>
+        </text>;
 
     // A variety of a crop type: its name, as it has no page of its own, and its product below, linked.
     private RenderFragment VarietyItem(CropVarietyLine variety) =>

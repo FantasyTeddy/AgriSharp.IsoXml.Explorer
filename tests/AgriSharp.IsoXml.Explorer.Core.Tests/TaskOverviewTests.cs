@@ -1141,6 +1141,41 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public void Sums_up_a_colour_legend_by_its_ranges_its_default_and_who_uses_it()
+    {
+        var legend = new IsoColourLegend { Id = new IsoId("CLD", 1), DefaultColour = 232 };
+        legend.Ranges.Add(new IsoColourRange { Minimum = 301, Maximum = 600, Colour = 2 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 0, Maximum = 300, Colour = 1 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 601, Maximum = 1300, Colour = 240 });
+        var litres = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 0, Scale = 0.0001, NumberOfDecimals = 4, UnitDesignator = "l/ha", ColourLegend = legend };
+        var other = new IsoValuePresentation { Id = new IsoId("VPN", 2), Offset = 0, Scale = 1, NumberOfDecimals = 0, UnitDesignator = "kg" };
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.ColourLegends.Add(legend);
+        set.TaskData.ValuePresentations.Add(litres);
+        set.TaskData.ValuePresentations.Add(other);
+
+        var summary = TaskOverview.Summary(set, legend);
+
+        // The ranges from the lowest, as lines and along the bar alike; codes the app cannot know are said to be proprietary.
+        Assert.Equal(
+            [new ColourLine("0 to 300", "colour 1", "#ffffff"), new ColourLine("301 to 600", "colour 2", "#009900"), new ColourLine("601 to 1300", "colour 240, proprietary", null)],
+            summary.Ranges);
+        Assert.Equal(["0 to 300: colour 1", "301 to 600: colour 2", "601 to 1300: colour 240"], summary.Pieces.Select(p => p.Text));
+        Assert.Equal(new ColourLine("Default", "colour 232, proprietary", null), summary.Default);
+        Assert.Equal([new Named("L/ha", litres)], summary.Presentations);
+
+        // Without ranges, nothing of them; a default colour the app knows in its colour; a value presentation without a
+        // unit by its name.
+        var bare = new IsoColourLegend { Id = new IsoId("CLD", 2), DefaultColour = 2 };
+        var unnamed = new IsoValuePresentation { Id = new IsoId("VPN", 3), Offset = 0, Scale = 1, NumberOfDecimals = 0, UnitDesignator = " ", ColourLegend = bare };
+        set.TaskData.ValuePresentations.Add(unnamed);
+        var empty = TaskOverview.Summary(set, bare);
+        Assert.Equal((0, 0), (empty.Pieces.Count, empty.Ranges.Count));
+        Assert.Equal(new ColourLine("Default", "colour 2", "#009900"), empty.Default);
+        Assert.Equal([new Named("VPN3", unnamed)], empty.Presentations);
+    }
+
+    [Fact]
     public void Keeps_every_colour_legend_range_on_its_bar()
     {
         var legend = new IsoColourLegend { Id = new IsoId("CLD", 1) };

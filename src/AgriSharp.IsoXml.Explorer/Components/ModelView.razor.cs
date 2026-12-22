@@ -66,6 +66,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private PracticeSummary? _practiceSummary;
     private AttachedFileSummary? _fileSummary;
     private CropSummary? _cropSummary;
+    private ColourLegendSummary? _legendSummary;
     private ProductGroupSummary? _groupSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
@@ -319,7 +320,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _cropSummary, _groupSummary, _holderTasks) = (null, null, null, null, null, null, null, null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _cropSummary, _groupSummary, _legendSummary, _holderTasks) = (null, null, null, null, null, null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -377,6 +378,9 @@ public sealed partial class ModelView : IAsyncDisposable
                 _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _presentationSummary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
                     .Select(t => (t.Card, t.Note + ", " + uses[t.Card.Task]))];
                 break;
+            case IsoColourLegend legend:
+                _legendSummary = TaskOverview.Summary(Set.Set, legend);
+                break;
             case IsoCropType crop:
                 _cropSummary = TaskOverview.Summary(Set.Set, crop);
                 break;
@@ -425,6 +429,7 @@ public sealed partial class ModelView : IAsyncDisposable
                 .Concat(_productSummary is { } productListed ? [.. productListed.Tasks, .. productListed.PartOf.Select(u => u.Mixture.Target).OfType<IsoElement>()] : [])
                 .Concat(_workerSummary?.Tasks ?? [])
                 .Concat(_presentationSummary is { } presentationListed ? [.. presentationListed.Tasks.Select(t => t.Task), .. presentationListed.Products.Select(p => p.Target).OfType<IsoElement>()] : [])
+                .Concat(_legendSummary is { } legendListed ? [.. legendListed.Presentations.Select(p => p.Target).OfType<IsoElement>()] : [])
                 .Concat(_cropSummary is { } cropListed ? [.. cropListed.Partfields.Select(p => p.Target).OfType<IsoElement>()] : [])
                 .Concat(_groupSummary is { } groupListed ? [.. groupListed.Products.Select(p => p.Target).OfType<IsoElement>(), .. groupListed.CropTypes.Select(c => c.Target).OfType<IsoElement>()] : [])
                 .Concat(_practiceSummary is { } practiceListed ? [.. practiceListed.Tasks.Select(t => t.Task), .. practiceListed.Related.Select(r => r.Target).OfType<IsoElement>()] : []),
@@ -493,6 +498,17 @@ public sealed partial class ModelView : IAsyncDisposable
     // its colour from the app's own table.
     private static string LegendPiece(LegendPiece piece) =>
         string.Create(CultureInfo.InvariantCulture, $"left: min({piece.From * 100:0.###}%, calc(100% - 2px)); width: {(piece.To - piece.From) * 100:0.###}%{(piece.Colour is null ? "" : "; background: " + piece.Colour)}");
+
+    // A colour legend's range on its upright bar, lowest value at the top: where it sits, at most 2px from the bottom so
+    // that a range there still shows, in its colour from the app's own table.
+    private static string LegendColumnPiece(LegendPiece piece) =>
+        string.Create(CultureInfo.InvariantCulture, $"top: min({piece.From * 100:0.###}%, calc(100% - 2px)); height: {(piece.To - piece.From) * 100:0.###}%{(piece.Colour is null ? "" : "; background: " + piece.Colour)}");
+
+    // A colour's swatch: hatched for a proprietary colour code.
+    private static string SwatchClass(ColourLine colour, string size) => colour.Colour is null ? $"{size} legend-proprietary" : size;
+
+    // A colour's swatch: in its colour from the app's own table, if it knows the code.
+    private static string? SwatchStyle(ColourLine colour) => colour.Colour is { } css ? "background: " + css : null;
 
     // A number as a tel: link: the digits and a leading plus, as dialling needs them; null for text without digits,
     // e.g. "n/a", which is shown but not linked.
