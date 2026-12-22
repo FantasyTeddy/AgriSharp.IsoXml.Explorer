@@ -20,6 +20,7 @@ public static class KindIcons
         "VPN" => "ruler",
         "CLD" => "palette",
         "AFE" => "file",
+        "BSN" => "station",
         "CCT" => "comment",
         "CCG" => "comments",
         _ => "holds",

@@ -1141,6 +1141,45 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_a_base_station_by_where_it_is_and_the_partfields_whose_patterns_name_it()
+    {
+        const string Square = """<PLN A="1"><LSG A="1"><PNT A="2" C="52.1" D="7"/><PNT A="2" C="52.1" D="7.01"/><PNT A="2" C="52.11" D="7.01"/><PNT A="2" C="52.11" D="7"/></LSG></PLN>""";
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            """<ISO11783_TaskData VersionMajor="4" VersionMinor="3" ManagementSoftwareManufacturer="Test" ManagementSoftwareVersion="1" DataTransferOrigin="1">"""
+            + """<BSN A="BSN1" B="RTK base" C="52" D="7.005" E="400"/><BSN A="BSN2" B="Far base" C="-33.8688" D="-151.2093" E="12500"/><BSN A="BSN3" B="Yard base" C="52.105" D="-0.00003" E="-400"/>"""
+            + $"""<PFD A="PFD1" C="Square" D="1">{Square}<GGP A="GGP1" B="Guidance"><GPN A="GPN1" B="AB line" C="1" L="BSN1"/><GPN A="GPN2" B="Headland" C="1" L="BSN1"/><GPN A="GPN3" B="Other" C="1"/><GPN A="GPN5" B="AB line" C="1" L="BSN1"/></GGP></PFD>"""
+            + """<PFD A="PFD2" C="Bare" D="1"><GGP A="GGP2"><GPN A="GPN4" B="Curve 1" C="1" L="BSN1"/></GGP></PFD><PFD A="PFD3" C="Unguided" D="1"/>"""
+            + "</ISO11783_TaskData>"));
+        var set = (await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken)).TaskDataSet;
+        var (near, far) = (set.TaskData.BaseStations[0], set.TaskData.BaseStations[1]);
+        var fields = await FieldMap.ReadAsync(set, TestContext.Current.CancellationToken);
+
+        // The degrees as the file gives them, the altitude from millimetres; each partfield with its distance, if it has
+        // a boundary, and the patterns naming the station.
+        var summary = TaskOverview.Summary(set, near, fields: fields);
+        Assert.Equal(("52° N, 7.005° E", "altitude 0.4 m"), (summary.Position, summary.Altitude));
+        Assert.Equal(
+            [new Named("Square", set.TaskData.Partfields[0], "11.1 km away, AB line, Headland"), new Named("Bare", set.TaskData.Partfields[1], "Curve 1")],
+            summary.Partfields);
+
+        // South and west; unused; without the boundaries, no distances.
+        var other = TaskOverview.Summary(set, far);
+        Assert.Equal(("33.8688° S, 151.2093° W", "altitude 12.5 m"), (other.Position, other.Altitude));
+        Assert.Empty(other.Partfields);
+        Assert.Equal("AB line, Headland", TaskOverview.Summary(set, near).Partfields[0].Note);
+
+        // Near the prime meridian in plain degrees; a station in the field it serves.
+        var yard = set.TaskData.BaseStations[2];
+        set.TaskData.Partfields[0].GuidanceGroups[0].Patterns[2].BaseStation = yard;
+        yard.Longitude = 7.005;
+        var inField = TaskOverview.Summary(set, yard, fields: fields);
+        Assert.Equal(("52.105° N, 7.005° E", "altitude -0.4 m", "in the field, Other"), (inField.Position, inField.Altitude, inField.Partfields[0].Note));
+        yard.Longitude = -0.00003;
+        Assert.Equal("52.105° N, 0.00003° W", TaskOverview.Summary(set, yard).Position);
+    }
+
+    [Fact]
     public async Task Sums_up_the_example_s_coded_comment_and_its_group()
     {
         var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);

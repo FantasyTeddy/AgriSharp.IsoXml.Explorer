@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AgriSharp.IsoXml.Explorer.Examples;
+using AgriSharp.IsoXml.Geometry;
 using AgriSharp.IsoXml.Storage;
 
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
@@ -197,6 +198,26 @@ public class FieldMapTests
         // Version 3 has no guidance patterns: the conversion removed them, and the revision's map shows none.
         Assert.DoesNotContain("guidance", session.Current!.Fields.Kinds);
         Assert.Contains("guidance", opened.Fields.Kinds);
+    }
+
+    [Fact]
+    public async Task Measures_how_far_a_position_lies_from_a_partfield_s_boundary()
+    {
+        var set = await LoadAsync(
+            $"""<PFD A="PFD1" C="Square" D="1"><PLN A="1">{Ring(1, 52.1, 7.0, 0.01)}</PLN></PFD><PFD A="PFD2" C="Holed" D="1"><PLN A="1">{Ring(1, 52.0, 7.0, 0.04)}{Ring(2, 52.01, 7.01, 0.02)}</PLN></PFD><PFD A="PFD3" C="Bare" D="1"/>""");
+        var (square, holed, bare) = (set.TaskData.Partfields[0], set.TaskData.Partfields[1], set.TaskData.Partfields[2]);
+
+        var map = await FieldMap.ReadAsync(set, Token);
+
+        // From the south: to the nearest edge, not a corner; a tenth of a degree north is about 11.1 km.
+        Assert.Equal(GeoMeasure.MetresPerDegreeNorth(52.0) * 0.1, map.DistanceTo(square, 52.0, 7.005)!.Value, 1);
+        // Beside it to the west: to the edge's nearest point.
+        Assert.Equal(GeoMeasure.MetresPerDegreeEast(52.105) * 0.01, map.DistanceTo(square, 52.105, 6.99)!.Value, 1);
+        // Inside it no distance; in the middle of a hole the distance to the hole's nearer edges, east and west.
+        Assert.Equal(0, map.DistanceTo(square, 52.105, 7.005));
+        Assert.Equal(GeoMeasure.MetresPerDegreeEast(52.02) * 0.01, map.DistanceTo(holed, 52.02, 7.02)!.Value, 1);
+        // Without a boundary, none.
+        Assert.Null(map.DistanceTo(bare, 52.0, 7.0));
     }
 
     private static async Task<TaskDataSet> LoadAsync(string partfields)

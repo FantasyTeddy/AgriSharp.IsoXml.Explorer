@@ -24,6 +24,7 @@ public sealed class FieldMap
 
     private readonly Dictionary<IsoPartfield, double> _areas;
     private readonly Dictionary<IsoPartfield, FieldOutline> _outlines;
+    private readonly Dictionary<IsoPartfield, IReadOnlyList<PointList>> _rings;
     private readonly HashSet<IsoPartfield> _failed;
     private readonly Dictionary<IsoPartfield, string> _addresses;
     private readonly Dictionary<IsoPartfield, string> _anyAddresses;
@@ -33,6 +34,7 @@ public sealed class FieldMap
         IReadOnlySet<string> kinds,
         Dictionary<IsoPartfield, double> areas,
         Dictionary<IsoPartfield, FieldOutline> outlines,
+        Dictionary<IsoPartfield, IReadOnlyList<PointList>> rings,
         HashSet<IsoPartfield> failed,
         Dictionary<IsoPartfield, string> addresses,
         Dictionary<IsoPartfield, string> anyAddresses,
@@ -45,13 +47,14 @@ public sealed class FieldMap
         Kinds = kinds;
         _areas = areas;
         _outlines = outlines;
+        _rings = rings;
         _failed = failed;
         Bounds = bounds;
         Failures = failures;
     }
 
     /// <summary>A map of a set without partfields.</summary>
-    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], [], null, []);
+    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], [], [], null, []);
 
     /// <summary>The features, as a GeoJSON feature collection.</summary>
     public string GeoJson { get; }
@@ -77,6 +80,46 @@ public sealed class FieldMap
     /// <see cref="AreaOf"/> is.
     /// </summary>
     public FieldOutline? OutlineOf(IsoPartfield partfield) => _outlines.TryGetValue(partfield, out var outline) ? outline : null;
+
+    /// <summary>
+    /// How far a position lies from a partfield's boundary in metres: to the nearest point of its rings, 0 inside it;
+    /// <see langword="null"/> where <see cref="AreaOf"/> is. Measured on a plane around the position, which is close
+    /// enough for the tens of kilometres it is meant for, e.g. from a base station.
+    /// </summary>
+    /// <param name="partfield">The partfield.</param>
+    /// <param name="latitude">The position's latitude in degrees.</param>
+    /// <param name="longitude">The position's longitude in degrees.</param>
+    public double? DistanceTo(IsoPartfield partfield, double latitude, double longitude)
+    {
+        if (!_rings.TryGetValue(partfield, out var rings))
+        {
+            return null;
+        }
+
+        var (east, north) = (GeoMeasure.MetresPerDegreeEast(latitude), GeoMeasure.MetresPerDegreeNorth(latitude));
+        var nearest = double.PositiveInfinity;
+        var inside = false;
+        foreach (var ring in rings)
+        {
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                // The ring's edge from b to a, in metres from the position.
+                var (ax, ay) = ((ring[i].Longitude - longitude) * east, (ring[i].Latitude - latitude) * north);
+                var (bx, by) = ((ring[j].Longitude - longitude) * east, (ring[j].Latitude - latitude) * north);
+                if ((ay > 0) != (by > 0) && 0 < ((bx - ax) * (0 - ay) / (by - ay)) + ax)
+                {
+                    inside = !inside;
+                }
+
+                var (dx, dy) = (bx - ax, by - ay);
+                var length = (dx * dx) + (dy * dy);
+                var t = length > 0 ? Math.Clamp(-((ax * dx) + (ay * dy)) / length, 0, 1) : 0;
+                nearest = Math.Min(nearest, Math.Sqrt(Math.Pow(ax + (t * dx), 2) + Math.Pow(ay + (t * dy), 2)));
+            }
+        }
+
+        return inside ? 0 : nearest;
+    }
 
     /// <summary>
     /// The address the map knows a partfield by (the features' <c>address</c>), of the partfield itself or of a task's
@@ -110,6 +153,7 @@ public sealed class FieldMap
 
         var areas = new Dictionary<IsoPartfield, double>(ReferenceEqualityComparer.Instance);
         var outlines = new Dictionary<IsoPartfield, FieldOutline>(ReferenceEqualityComparer.Instance);
+        var rings = new Dictionary<IsoPartfield, IReadOnlyList<PointList>>(ReferenceEqualityComparer.Instance);
         var failed = new HashSet<IsoPartfield>(ReferenceEqualityComparer.Instance);
         var addresses = new Dictionary<IsoPartfield, string>(ReferenceEqualityComparer.Instance);
         var anyAddresses = new Dictionary<IsoPartfield, string>(ReferenceEqualityComparer.Instance);
@@ -138,7 +182,7 @@ public sealed class FieldMap
                 var feature = new FeatureWriter(json, bounds, kinds, () => ElementAddress.Of(set, new ElementTarget(partfield, null), firstById)?.ToString(), ModelTree.Name(partfield));
                 try
                 {
-                    await WritePartfieldAsync(set, partfield, feature, areas, outlines, cancellationToken).ConfigureAwait(false);
+                    await WritePartfieldAsync(set, partfield, feature, areas, outlines, rings, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -162,7 +206,7 @@ public sealed class FieldMap
             json.WriteEndObject();
         }
 
-        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, failed, addresses, anyAddresses, bounds.Result, failures);
+        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, rings, failed, addresses, anyAddresses, bounds.Result, failures);
     }
 
     private static async Task WritePartfieldAsync(
@@ -171,6 +215,7 @@ public sealed class FieldMap
         FeatureWriter feature,
         Dictionary<IsoPartfield, double> areas,
         Dictionary<IsoPartfield, FieldOutline> outlines,
+        Dictionary<IsoPartfield, IReadOnlyList<PointList>> rings,
         CancellationToken cancellationToken)
     {
         var region = await set.ReadRegionAsync(partfield, cancellationToken).ConfigureAwait(false);
@@ -178,7 +223,8 @@ public sealed class FieldMap
         if (region.Exteriors.Any(IsArea))
         {
             areas[partfield] = GeoMeasure.Area(region);
-            outlines[partfield] = FieldOutline.Of([.. region.Exteriors.Where(IsArea), .. region.Interiors.Where(IsArea)]);
+            rings[partfield] = [.. region.Exteriors.Where(IsArea), .. region.Interiors.Where(IsArea)];
+            outlines[partfield] = FieldOutline.Of(rings[partfield]);
             feature.Field(region);
         }
 

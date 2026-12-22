@@ -497,6 +497,42 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_stationSummary is { } station)
+            {
+                @* A base station at a glance: where it is, with its altitude, and the partfields whose guidance patterns
+                   name it, each with its distance and the patterns; nothing if it says none of these. *@
+                @if (station.Position is not null || station.Altitude is not null || station.Partfields.Count > 0)
+                {
+                <dl class="summary">
+                    @if (station.Position is not null || station.Altitude is not null)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="address" /></span><span class="visually-hidden">Position</span></dt>
+                            <dd>
+                                @if (station.Position is { } where)
+                                {
+                                    <span class="summary-line">@where</span>
+                                }
+                                @if (station.Altitude is { } altitude)
+                                {
+                                    @(" ")<span class="@(station.Position is null ? "summary-line" : "summary-sub")">@altitude</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (station.Partfields.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="partfields" /></span><span class="visually-hidden">Partfields</span></dt>
+                            <dd>
+                                @Items([.. station.Partfields.Take(TasksShown)], FarmItem)
+                                @More(station.Partfields.Count)
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                }
+            }
             else if (_commentSummary is { } comment)
             {
                 @* A coded comment at a glance: its scope as the schema names it, its values, which have no page of their

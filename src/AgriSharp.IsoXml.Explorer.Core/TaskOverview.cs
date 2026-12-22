@@ -49,6 +49,18 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A base station (BSN) at a glance.</summary>
+/// <param name="Position">Where it is, e.g. "52.34424° N, 7.234353° E", the degrees as the file gives them; none if they cannot be read.</param>
+/// <param name="Altitude">
+/// Its altitude, e.g. "altitude 0.4 m", from millimetres as the implementations we know read it (the schema gives no
+/// unit); none if it cannot be read.
+/// </param>
+/// <param name="Partfields">
+/// The partfields whose guidance patterns name it, each with its distance from the station to its boundary, if it has
+/// one, and the patterns, e.g. "14.8 km away, GuidancePattern", as the note.
+/// </param>
+public sealed record StationSummary(string? Position, string? Altitude, IReadOnlyList<Named> Partfields);
+
 /// <summary>A coded comment (CCT) at a glance.</summary>
 /// <param name="Scope">Its scope as the schema names it, e.g. "Global scope"; none if it cannot be read.</param>
 /// <param name="Values">The names of its list values, which have no page of their own.</param>
@@ -859,6 +871,55 @@ public static class TaskOverview
             Bar(presentation.ColourLegend),
             tasks,
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
+    }
+
+    /// <summary>A base station at a glance: where it is and the partfields whose guidance patterns name it.</summary>
+    /// <param name="set">The set the station is in.</param>
+    /// <param name="station">The base station.</param>
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set: a value they report as missing or unreadable is not used, as the model holds a
+    /// default in its place.
+    /// </param>
+    /// <param name="fields">The partfields' boundaries as read, for the distances; none, no distances.</param>
+    public static StationSummary Summary(TaskDataSet set, IsoBaseStation station, IEnumerable<Diagnostic>? diagnostics = null, FieldMap? fields = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(station);
+        var marks = ValueMarks.From(diagnostics).Of(station);
+        var placed = !marks.ContainsKey(nameof(station.Latitude)) && !marks.ContainsKey(nameof(station.Longitude))
+            && double.IsFinite(station.Latitude) && double.IsFinite(station.Longitude);
+        var position = placed
+            ? string.Create(CultureInfo.InvariantCulture, $"{Math.Abs(station.Latitude):0.#########}° {(station.Latitude < 0 ? "S" : "N")}, {Math.Abs(station.Longitude):0.#########}° {(station.Longitude < 0 ? "W" : "E")}")
+            : null;
+        var altitude = marks.ContainsKey(nameof(station.Altitude))
+            ? null
+            : string.Create(CultureInfo.InvariantCulture, $"altitude {station.Altitude / 1000m:0.###} m");
+
+        return new StationSummary(position, altitude, [.. set.TaskData.Partfields
+            .Select(p => (Partfield: p, Patterns: p.GuidanceGroups.SelectMany(g => g.Patterns).Where(g => ReferenceEquals(g.BaseStation?.Target, station)).ToList()))
+            .Where(p => p.Patterns.Count > 0)
+            .Select(p => new Named(
+                ModelTree.Name(p.Partfield),
+                p.Partfield,
+                Joined(", ", [placed && fields?.DistanceTo(p.Partfield, station.Latitude, station.Longitude) is { } metres ? Away(metres) : null,
+                    .. p.Patterns.Select(ModelTree.Name).Distinct()])))]);
+    }
+
+    // A distance as far as it is, e.g. "800 m away" or "14.8 km away", the unit picked after rounding, so that 999.6 m
+    // is "1.0 km away"; "in the field" if it is inside it.
+    private static string Away(double metres)
+    {
+        if (metres == 0)
+        {
+            return "in the field";
+        }
+
+        var kilometres = Math.Round(metres / 100) / 10;
+        return Math.Round(metres) < 1000
+            ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, Math.Round(metres)):0} m away")
+            : kilometres < 100
+                ? string.Create(CultureInfo.InvariantCulture, $"{kilometres:0.0} km away")
+                : string.Create(CultureInfo.InvariantCulture, $"{metres / 1000:0} km away");
     }
 
     /// <summary>A coded comment at a glance: its scope, its values, its group and the tasks that use it.</summary>
