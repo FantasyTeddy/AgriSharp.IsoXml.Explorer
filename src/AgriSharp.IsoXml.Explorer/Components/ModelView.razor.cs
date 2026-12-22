@@ -65,6 +65,8 @@ public sealed partial class ModelView : IAsyncDisposable
     private PresentationSummary? _presentationSummary;
     private PracticeSummary? _practiceSummary;
     private AttachedFileSummary? _fileSummary;
+    private CropSummary? _cropSummary;
+    private ProductGroupSummary? _groupSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
@@ -317,7 +319,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _holderTasks) = (null, null, null, null, null, null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _cropSummary, _groupSummary, _holderTasks) = (null, null, null, null, null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -375,6 +377,12 @@ public sealed partial class ModelView : IAsyncDisposable
                 _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _presentationSummary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
                     .Select(t => (t.Card, t.Note + ", " + uses[t.Card.Task]))];
                 break;
+            case IsoCropType crop:
+                _cropSummary = TaskOverview.Summary(Set.Set, crop);
+                break;
+            case IsoProductGroup group:
+                _groupSummary = TaskOverview.Summary(Set.Set, group);
+                break;
             case IsoAttachedFile file:
                 _fileSummary = TaskOverview.Summary(Set.Set, file, diagnostics);
                 break;
@@ -417,6 +425,8 @@ public sealed partial class ModelView : IAsyncDisposable
                 .Concat(_productSummary is { } productListed ? [.. productListed.Tasks, .. productListed.PartOf.Select(u => u.Mixture.Target).OfType<IsoElement>()] : [])
                 .Concat(_workerSummary?.Tasks ?? [])
                 .Concat(_presentationSummary is { } presentationListed ? [.. presentationListed.Tasks.Select(t => t.Task), .. presentationListed.Products.Select(p => p.Target).OfType<IsoElement>()] : [])
+                .Concat(_cropSummary is { } cropListed ? [.. cropListed.Partfields.Select(p => p.Target).OfType<IsoElement>()] : [])
+                .Concat(_groupSummary is { } groupListed ? [.. groupListed.Products.Select(p => p.Target).OfType<IsoElement>(), .. groupListed.CropTypes.Select(c => c.Target).OfType<IsoElement>()] : [])
                 .Concat(_practiceSummary is { } practiceListed ? [.. practiceListed.Tasks.Select(t => t.Task), .. practiceListed.Related.Select(r => r.Target).OfType<IsoElement>()] : []),
             ReferenceEqualityComparer.Instance);
         _referrers = [.. _details.ReferencedBy.Where(r => !listed.Contains(r))];

@@ -970,6 +970,51 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_the_example_s_crop_type_and_product_groups_by_what_they_hold_and_who_uses_them()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+        var (fertilizers, cereals, wheat) = (root.ProductGroups[0], root.ProductGroups[1], root.CropTypes[0]);
+
+        // The crop type: its variety with its product, its group, the partfield growing it with the variety below.
+        var crop = TaskOverview.Summary(set, wheat);
+        Assert.Equal([new CropVarietyLine("Example variety", new Named("Wheat seed", root.Products[1]))], crop.Varieties);
+        Assert.Equal(new Named("Cereals", cereals), crop.Group);
+        Assert.Equal([new Named("North field", root.Partfields[0], "variety Example variety")], crop.Partfields);
+
+        // The groups: their products, and the crop types in them.
+        var products = TaskOverview.Summary(set, fertilizers);
+        Assert.Contains(new Named("Nitrogen fertilizer", root.Products[0]), products.Products);
+        Assert.Empty(products.CropTypes);
+        var crops = TaskOverview.Summary(set, cereals);
+        Assert.Equal([new Named("Wheat seed", root.Products[1])], crops.Products);
+        Assert.Equal([new Named("Winter wheat", wheat)], crops.CropTypes);
+    }
+
+    [Fact]
+    public void Sums_up_a_crop_type_with_varieties_the_file_leaves_bare_or_lacks()
+    {
+        var crop = new IsoCropType { Id = new IsoId("CTP", 1), Designator = "Corn" };
+        crop.Varieties.Add(new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "PopCorn" });
+        crop.Varieties.Add(new IsoCropVariety { Id = new IsoId("CVT", 2), Designator = "Golden Bantam", Product = Ref.Unresolved<IsoProduct>(new IsoId("PDT", 9)) });
+        var other = new IsoPartfield { Id = new IsoId("PFD", 3), Designator = "Wheat field", Area = 1, CropType = new IsoCropType { Id = new IsoId("CTP", 2), Designator = "Wheat" } };
+        var field = new IsoPartfield { Id = new IsoId("PFD", 1), Designator = "Near the Highway", Area = 1, CropType = crop, CropVariety = Ref.Unresolved<IsoCropVariety>(new IsoId("CVT", 9)) };
+        var bare = new IsoPartfield { Id = new IsoId("PFD", 2), Designator = "Subfield", Area = 1, CropType = crop };
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.CropTypes.Add(crop);
+        set.TaskData.Partfields.Add(field);
+        set.TaskData.Partfields.Add(bare);
+        set.TaskData.Partfields.Add(other);
+
+        // A variety without a product, one with a product the file lacks; a partfield naming a variety the file lacks,
+        // one naming none; a partfield of another crop type not at all.
+        var summary = TaskOverview.Summary(set, crop);
+        Assert.Equal([new CropVarietyLine("PopCorn", null), new CropVarietyLine("Golden Bantam", new Named("PDT9 (not found)"))], summary.Varieties);
+        Assert.Null(summary.Group);
+        Assert.Equal([new Named("Near the Highway", field, "variety CVT9 (not found)"), new Named("Subfield", bare)], summary.Partfields);
+    }
+
+    [Fact]
     public async Task Sums_up_an_attached_file_by_what_it_is_and_whether_it_is_kept()
     {
         var store = new MemoryTaskDataStore();

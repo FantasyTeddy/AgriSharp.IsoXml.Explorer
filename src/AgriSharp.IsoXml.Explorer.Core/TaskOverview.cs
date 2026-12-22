@@ -49,6 +49,22 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A crop type (CTP) at a glance.</summary>
+/// <param name="Varieties">Its varieties, each with its product where it names one; varieties have no page of their own.</param>
+/// <param name="Group">Its product group, if it names one.</param>
+/// <param name="Partfields">The partfields growing it, each with its variety, if named, as the note, e.g. "variety PopCorn".</param>
+public sealed record CropSummary(IReadOnlyList<CropVarietyLine> Varieties, Named? Group, IReadOnlyList<Named> Partfields);
+
+/// <summary>A variety of a crop type.</summary>
+/// <param name="Name">Its name, e.g. "PopCorn".</param>
+/// <param name="Product">Its product, if it names one.</param>
+public sealed record CropVarietyLine(string Name, Named? Product);
+
+/// <summary>A product group (PGP) at a glance.</summary>
+/// <param name="Products">The products in it.</param>
+/// <param name="CropTypes">The crop types in it.</param>
+public sealed record ProductGroupSummary(IReadOnlyList<Named> Products, IReadOnlyList<Named> CropTypes);
+
 /// <summary>An attached file (AFE) at a glance.</summary>
 /// <param name="Holds">
 /// What the file is: "Link list" with its groups and links, e.g. "2 groups, 4 links", "empty" or "could not be read";
@@ -816,6 +832,33 @@ public static class TaskOverview
             Bar(presentation.ColourLegend),
             tasks,
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
+    }
+
+    /// <summary>A crop type at a glance: its varieties, its product group and the partfields growing it.</summary>
+    /// <param name="set">The set the crop type is in.</param>
+    /// <param name="crop">The crop type.</param>
+    public static CropSummary Summary(TaskDataSet set, IsoCropType crop)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(crop);
+        return new CropSummary(
+            [.. crop.Varieties.Select(v => new CropVarietyLine(ModelTree.Name(v), Name(v.Product)))],
+            Name(crop.ProductGroup),
+            [.. set.TaskData.Partfields
+                .Where(p => ReferenceEquals(p.CropType?.Target, crop))
+                .Select(p => new Named(ModelTree.Name(p), p, Name(p.CropVariety) is { } variety ? "variety " + variety.Text : null))]);
+    }
+
+    /// <summary>A product group at a glance: the products and the crop types in it.</summary>
+    /// <param name="set">The set the group is in.</param>
+    /// <param name="group">The product group.</param>
+    public static ProductGroupSummary Summary(TaskDataSet set, IsoProductGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(group);
+        return new ProductGroupSummary(
+            [.. set.TaskData.Products.Where(p => ReferenceEquals(p.ProductGroup?.Target, group)).Select(p => new Named(ModelTree.Name(p), p))],
+            [.. set.TaskData.CropTypes.Where(c => ReferenceEquals(c.ProductGroup?.Target, group)).Select(c => new Named(ModelTree.Name(c), c))]);
     }
 
     /// <summary>An attached file at a glance: what the file is and whether the task controller keeps it.</summary>

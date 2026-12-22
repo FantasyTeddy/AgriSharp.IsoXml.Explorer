@@ -497,6 +497,72 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_cropSummary is { } crop)
+            {
+                @* A crop type at a glance: its varieties, which have no page of their own, each with its product; its
+                   product group; the partfields growing it, each with its variety; nothing if it has none of these. *@
+                @if (crop.Varieties.Count > 0 || crop.Group is not null || crop.Partfields.Count > 0)
+                {
+                <dl class="summary">
+                    @if (crop.Varieties.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="variety" /></span><span class="visually-hidden">Varieties</span></dt>
+                            <dd>
+                                @Items([.. crop.Varieties.Take(TasksShown)], VarietyItem)
+                                @More(crop.Varieties.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (crop.Group is { } cropGroup)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="group" /></span><span class="visually-hidden">Product group</span></dt>
+                            <dd><span class="summary-line">@Link(cropGroup)</span></dd>
+                        </div>
+                    }
+                    @if (crop.Partfields.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="partfields" /></span><span class="visually-hidden">Partfields</span></dt>
+                            <dd>
+                                @Items([.. crop.Partfields.Take(TasksShown)], FarmItem)
+                                @More(crop.Partfields.Count)
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                }
+            }
+            else if (_groupSummary is { } group)
+            {
+                @* A product group at a glance: the products and the crop types in it; nothing if it has none. *@
+                @if (group.Products.Count > 0 || group.CropTypes.Count > 0)
+                {
+                <dl class="summary">
+                    @if (group.Products.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="products" /></span><span class="visually-hidden">Products</span></dt>
+                            <dd>
+                                @Items([.. group.Products.Take(TasksShown)], FarmItem)
+                                @More(group.Products.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (group.CropTypes.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="crop" /></span><span class="visually-hidden">Crop types</span></dt>
+                            <dd>
+                                @Items([.. group.CropTypes.Take(TasksShown)], FarmItem)
+                                @More(group.CropTypes.Count)
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                }
+            }
             else if (_fileSummary is { } attached)
             {
                 @* An attached file at a glance: what the file is, whether the task controller keeps it. *@
@@ -915,6 +981,16 @@
                 }
             </span>
         </span>;
+
+    // A variety of a crop type: its name, as it has no page of its own, and its product below, linked.
+    private RenderFragment VarietyItem(CropVarietyLine variety) =>
+        @<text>
+            <span class="summary-line">@variety.Name</span>
+            @if (variety.Product is { } product)
+            {
+                @(" ")<span class="summary-sub">product @Link(product)</span>
+            }
+        </text>;
 
     // A named element with its note below, e.g. a farm of a customer with its place.
     private RenderFragment FarmItem(Named item) =>

@@ -570,8 +570,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=CTP1&scope=PFD1$"));
         await Expect(_page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).Locator("[aria-selected=true]")).ToHaveCountAsync(0);
 
-        // What refers to it leads back.
-        await _page.Locator(".model-references").GetByRole(AriaRole.Button, new() { Name = "PFD1 · North field" }).ClickAsync();
+        // The partfield growing it, in its summary with the variety, leads back.
+        await Expect(_page.Locator(".model-details .summary")).ToContainTextAsync("variety Example variety");
+        await _page.Locator(".model-details .summary").GetByRole(AriaRole.Button, new() { Name = "North field" }).ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("North field");
 
         // An address may name one; the views are not narrowed to it.
