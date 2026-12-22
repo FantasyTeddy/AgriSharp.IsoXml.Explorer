@@ -49,6 +49,23 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A task controller's capabilities (TCC) at a glance.</summary>
+/// <param name="Stage">
+/// The stage of ISO 11783-10 it follows, said as what its label stands for, e.g. "Second edition", with
+/// the label below, e.g. "of ISO 11783-10 (E2.FDIS)"; none if it cannot be read or the schema does not label it.
+/// </param>
+/// <param name="Capabilities">The capabilities it announces, each with its bit; empty if none; null if they cannot be read.</param>
+/// <param name="SectionControl">
+/// Its booms and sections for section control, e.g. "6 booms, 254 sections", with its control channels below, as
+/// written; none if none of them can be read.
+/// </param>
+public sealed record ControllerSummary(SummaryLine? Stage, IReadOnlyList<Capability>? Capabilities, SummaryLine? SectionControl);
+
+/// <summary>A capability a task controller announces.</summary>
+/// <param name="Name">Its name, e.g. "Documentation", or "Reserved".</param>
+/// <param name="Bit">Its bit, 0 to 7.</param>
+public sealed record Capability(string Name, int Bit);
+
 /// <summary>A base station (BSN) at a glance.</summary>
 /// <param name="Position">Where it is, e.g. "52.34424° N, 7.234353° E", the degrees as the file gives them; none if they cannot be read.</param>
 /// <param name="Altitude">
@@ -871,6 +888,53 @@ public static class TaskOverview
             Bar(presentation.ColourLegend),
             tasks,
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
+    }
+
+    // The capabilities by bit. The schema gives TCC.D no meaning; isoxml-go calls it the bit field of the functions the
+    // task controller announces on the bus, and AgIsoStack++ names the bits of that announcement as here, the last
+    // three reserved.
+    private static readonly string[] CapabilityNames =
+    [
+        "Documentation", "TC-GEO without position-based control", "TC-GEO with position-based control",
+        "Peer control assignment", "Implement section control", "Reserved", "Reserved", "Reserved",
+    ];
+
+    /// <summary>
+    /// A task controller's capabilities at a glance: the stage of ISO 11783-10 it follows, the capabilities it announces
+    /// and what it offers for section control.
+    /// </summary>
+    /// <param name="capabilities">The task controller's capabilities.</param>
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set: a value they report as missing or unreadable is not used, as the model holds a
+    /// default in its place.
+    /// </param>
+    public static ControllerSummary Summary(IsoTaskControllerCapabilities capabilities, IEnumerable<Diagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(capabilities);
+        var marks = ValueMarks.From(diagnostics).Of(capabilities);
+        bool Read(string name) => !marks.ContainsKey(name);
+
+        // The schema's labels name stages of the standard; FDIS.2 and E2.FDIS stand for the published editions, as
+        // AgIsoStack++ reads them.
+        var stage = !Read(nameof(capabilities.VersionNumber)) ? null : capabilities.VersionNumber switch
+        {
+            IsoTaskControllerVersion.Dis1 => new SummaryLine("First edition, draft", "of ISO 11783-10 (DIS.1)"),
+            IsoTaskControllerVersion.Fdis1 => new SummaryLine("First edition, final draft", "of ISO 11783-10 (FDIS.1)"),
+            IsoTaskControllerVersion.Fdis2 => new SummaryLine("First edition", "of ISO 11783-10 (FDIS.2)"),
+            IsoTaskControllerVersion.E2Dis => new SummaryLine("Second edition, draft", "of ISO 11783-10 (E2.DIS)"),
+            IsoTaskControllerVersion.E2Fdis => new SummaryLine("Second edition", "of ISO 11783-10 (E2.FDIS)"),
+            _ => null,
+        };
+        IReadOnlyList<Capability>? provided = Read(nameof(capabilities.ProvidedCapabilities))
+            ? [.. Enumerable.Range(0, 8).Where(bit => (capabilities.ProvidedCapabilities >> bit & 1) == 1).Select(bit => new Capability(CapabilityNames[bit], bit))]
+            : null;
+        var booms = Read(nameof(capabilities.NumberOfBoomsSectionControl)) ? Counts.Of(capabilities.NumberOfBoomsSectionControl, "boom", "booms") : null;
+        var sections = Read(nameof(capabilities.NumberOfSectionsSectionControl)) ? Counts.Of(capabilities.NumberOfSectionsSectionControl, "section", "sections") : null;
+        var channels = Read(nameof(capabilities.NumberOfControlChannels)) ? Counts.Of(capabilities.NumberOfControlChannels, "control channel", "control channels") : null;
+        var sectionControl = Joined(", ", booms, sections) is { } counts
+            ? new SummaryLine(counts, channels)
+            : channels is null ? null : new SummaryLine(channels, null);
+        return new ControllerSummary(stage, provided, sectionControl);
     }
 
     /// <summary>A base station at a glance: where it is and the partfields whose guidance patterns name it.</summary>

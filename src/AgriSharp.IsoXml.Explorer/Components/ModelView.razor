@@ -497,6 +497,35 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_controllerSummary is { } controller)
+            {
+                @* A task controller's capabilities at a glance: the stage of the standard it follows, the capabilities it
+                   announces with their bits at the right, its booms, sections and control channels; nothing if none of
+                   these can be read. *@
+                @if (controller.Stage is not null || controller.Capabilities is not null || controller.SectionControl is not null)
+                {
+                <dl class="summary">
+                    @SummaryRow("info", "Stage of the standard", controller.Stage)
+                    @if (controller.Capabilities is { } provided)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="check" /></span><span class="visually-hidden">Capabilities</span></dt>
+                            <dd>
+                                @if (provided.Count == 0)
+                                {
+                                    <span class="summary-line muted">No capabilities</span>
+                                }
+                                else
+                                {
+                                    @Items(provided, CapabilityItem)
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @SummaryRow("grid", "Section control", controller.SectionControl)
+                </dl>
+                }
+            }
             else if (_stationSummary is { } station)
             {
                 @* A base station at a glance: where it is, with its altitude, and the partfields whose guidance patterns
@@ -1127,6 +1156,13 @@
                         }</span>
                 }
             </span>
+        </span>;
+
+    // A capability a task controller announces, its bit at the right.
+    private static RenderFragment CapabilityItem(Capability capability) =>
+        @<span class="summary-table">
+            <span>@capability.Name</span>
+            <span class="summary-number muted">bit @capability.Bit</span>
         </span>;
 
     // A text without a page, e.g. a coded comment's value.

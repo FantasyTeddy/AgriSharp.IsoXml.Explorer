@@ -21,6 +21,7 @@ public static class KindIcons
         "CLD" => "palette",
         "AFE" => "file",
         "BSN" => "station",
+        "TCC" => "monitor",
         "CCT" => "comment",
         "CCG" => "comments",
         _ => "holds",

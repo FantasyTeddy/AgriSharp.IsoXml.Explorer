@@ -1141,6 +1141,65 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public void Sums_up_a_task_controller_s_capabilities_by_stage_what_it_announces_and_section_control()
+    {
+        // As Topcon's X25 writes them (deutz_export): every named capability but peer control assignment, and bit 5.
+        var topcon = new IsoTaskControllerCapabilities
+        {
+            ControlFunctionName = IsoName.Parse("A00082001CE00014"),
+            Designator = "X25*Topcon Precision Agriculture*X25",
+            VersionNumber = IsoTaskControllerVersion.E2Dis,
+            ProvidedCapabilities = 55,
+            NumberOfBoomsSectionControl = 6,
+            NumberOfSectionsSectionControl = 254,
+            NumberOfControlChannels = 2,
+        };
+
+        var summary = TaskOverview.Summary(topcon);
+
+        Assert.Equal(new SummaryLine("Second edition, draft", "of ISO 11783-10 (E2.DIS)"), summary.Stage);
+        Assert.Equal(
+            [new Capability("Documentation", 0), new Capability("TC-GEO without position-based control", 1), new Capability("TC-GEO with position-based control", 2),
+                new Capability("Implement section control", 4), new Capability("Reserved", 5)],
+            summary.Capabilities);
+        Assert.Equal(new SummaryLine("6 booms, 254 sections", "2 control channels"), summary.SectionControl);
+
+        // None announced, one of each, a stage the schema does not label; beyond the schema's range, the last bits too.
+        topcon.ProvidedCapabilities = 0;
+        topcon.NumberOfBoomsSectionControl = topcon.NumberOfSectionsSectionControl = topcon.NumberOfControlChannels = 1;
+        topcon.VersionNumber = (IsoTaskControllerVersion)9;
+        var bare = TaskOverview.Summary(topcon);
+        Assert.Equal((null, 0), (bare.Stage, bare.Capabilities!.Count));
+        Assert.Equal(new SummaryLine("1 boom, 1 section", "1 control channel"), bare.SectionControl);
+        topcon.ProvidedCapabilities = 0xC8;
+        Assert.Equal([3, 6, 7], TaskOverview.Summary(topcon).Capabilities!.Select(c => c.Bit));
+    }
+
+    [Fact]
+    public async Task Leaves_out_a_task_controller_s_values_the_file_does_not_give()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            """<ISO11783_TaskData VersionMajor="4" VersionMinor="3" ManagementSoftwareManufacturer="Test" ManagementSoftwareVersion="1" DataTransferOrigin="2">"""
+            + """<TCC A="A00086000C20011A" B="Without booms" C="4" F="16" G="16"/><TCC A="A00086000C20011A" B="Only channels" C="x" D="x" G="2"/>"""
+            + """<TCC A="A00086000C20011A" B="Nothing readable" C="x" D="x" E="x" F="x" G="x"/></ISO11783_TaskData>"""));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+
+        var summary = TaskOverview.Summary(loaded.TaskDataSet.TaskData.TaskControllerCapabilities[0], loaded.Diagnostics);
+
+        // Missing capabilities and booms are not read as none.
+        Assert.Null(summary.Capabilities);
+        Assert.Equal(new SummaryLine("16 sections", "16 control channels"), summary.SectionControl);
+        Assert.Equal(new SummaryLine("Second edition", "of ISO 11783-10 (E2.FDIS)"), summary.Stage);
+
+        // An unreadable stage is none; without booms and sections the channels lead; nothing readable, nothing at all.
+        var channels = TaskOverview.Summary(loaded.TaskDataSet.TaskData.TaskControllerCapabilities[1], loaded.Diagnostics);
+        Assert.Equal((null, null, new SummaryLine("2 control channels", null)), (channels.Stage, channels.Capabilities, channels.SectionControl));
+        var nothing = TaskOverview.Summary(loaded.TaskDataSet.TaskData.TaskControllerCapabilities[2], loaded.Diagnostics);
+        Assert.Equal((null, null, null), (nothing.Stage, nothing.Capabilities, nothing.SectionControl));
+    }
+
+    [Fact]
     public async Task Sums_up_a_base_station_by_where_it_is_and_the_partfields_whose_patterns_name_it()
     {
         const string Square = """<PLN A="1"><LSG A="1"><PNT A="2" C="52.1" D="7"/><PNT A="2" C="52.1" D="7.01"/><PNT A="2" C="52.11" D="7.01"/><PNT A="2" C="52.11" D="7"/></LSG></PLN>""";
