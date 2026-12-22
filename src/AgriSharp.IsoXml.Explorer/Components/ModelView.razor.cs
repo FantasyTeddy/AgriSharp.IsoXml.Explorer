@@ -1,5 +1,6 @@
 using System.Globalization;
 using AgriSharp.IsoXml.DataDictionary;
+using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Explorer.Core;
 using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
@@ -62,6 +63,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private ProductSummary? _productSummary;
     private WorkerSummary? _workerSummary;
     private PresentationSummary? _presentationSummary;
+    private PracticeSummary? _practiceSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
@@ -314,7 +316,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _holderTasks) = (null, null, null, null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _holderTasks) = (null, null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -372,6 +374,12 @@ public sealed partial class ModelView : IAsyncDisposable
                 _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _presentationSummary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
                     .Select(t => (t.Card, t.Note + ", " + uses[t.Card.Task]))];
                 break;
+            case IsoCulturalPractice practice:
+                ShowPractice(TaskOverview.Summary(Set.Set, practice), diagnostics);
+                break;
+            case IsoOperationTechnique technique:
+                ShowPractice(TaskOverview.Summary(Set.Set, technique), diagnostics);
+                break;
             case IsoTask task:
                 _task = TaskOverview.Task(Set.Set, task, diagnostics, Names);
                 _outline = task.Partfield?.Target is { } taskField ? Set.Fields.OutlineOf(taskField) : null;
@@ -404,7 +412,8 @@ public sealed partial class ModelView : IAsyncDisposable
                 .Concat(_customerSummary is { } customerListed ? [.. customerListed.AllFarms, .. customerListed.Partfields.All, .. customerListed.Tasks] : [])
                 .Concat(_productSummary is { } productListed ? [.. productListed.Tasks, .. productListed.PartOf.Select(u => u.Mixture.Target).OfType<IsoElement>()] : [])
                 .Concat(_workerSummary?.Tasks ?? [])
-                .Concat(_presentationSummary is { } presentationListed ? [.. presentationListed.Tasks.Select(t => t.Task), .. presentationListed.Products.Select(p => p.Target).OfType<IsoElement>()] : []),
+                .Concat(_presentationSummary is { } presentationListed ? [.. presentationListed.Tasks.Select(t => t.Task), .. presentationListed.Products.Select(p => p.Target).OfType<IsoElement>()] : [])
+                .Concat(_practiceSummary is { } practiceListed ? [.. practiceListed.Tasks.Select(t => t.Task), .. practiceListed.Related.Select(r => r.Target).OfType<IsoElement>()] : []),
             ReferenceEqualityComparer.Instance);
         _referrers = [.. _details.ReferencedBy.Where(r => !listed.Contains(r))];
         _referrerLimit = TasksShown;
@@ -455,6 +464,16 @@ public sealed partial class ModelView : IAsyncDisposable
     private static string Piece(WorkedPiece piece) =>
         // At most 2px from the end, so that a period at the very end, as narrow as the 2px it is given, still shows.
         string.Create(CultureInfo.InvariantCulture, $"left: min({piece.From * 100:0.###}%, calc(100% - 2px)); width: {(piece.To - piece.From) * 100:0.###}%");
+
+    // A cultural practice's or an operation technique's summary, its tasks with the other half they name after the
+    // task's status and day.
+    private void ShowPractice(PracticeSummary summary, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        _practiceSummary = summary;
+        var with = summary.Tasks.ToDictionary(t => (object)t.Task, t => t.With, ReferenceEqualityComparer.Instance);
+        _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, summary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
+            .Select(t => with[t.Card.Task] is { } other ? (t.Card, t.Note + ", " + other) : t)];
+    }
 
     // A colour legend's range on its bar: where it sits, at most 2px from the end so that a range there still shows, in
     // its colour from the app's own table.

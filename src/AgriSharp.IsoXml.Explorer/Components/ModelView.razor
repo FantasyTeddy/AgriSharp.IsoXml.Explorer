@@ -497,6 +497,30 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_practiceSummary is { } practice)
+            {
+                @* A cultural practice or an operation technique at a glance: the other kind it goes with, the tasks that
+                   name it; nothing if it has neither. *@
+                @if (practice.Related.Count > 0 || practice.Tasks.Count > 0)
+                {
+                <dl class="summary">
+                    @if (practice.Related.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="holds" /></span><span class="visually-hidden">@practice.RelatedKind</span></dt>
+                            <dd>
+                                @Items([.. practice.Related.Take(TasksShown)], FarmItem)
+                                @More(practice.Related.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (practice.Tasks.Count > 0)
+                    {
+                        @TaskRows(_holderTasks, practice.Tasks.Count)
+                    }
+                </dl>
+                }
+            }
             else if (_presentationSummary is { } presentation)
             {
                 @* A value presentation at a glance: how a stored value is calculated and how it is written, its colour

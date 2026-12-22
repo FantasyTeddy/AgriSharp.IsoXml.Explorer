@@ -970,6 +970,63 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public void Sums_up_a_cultural_practice_and_an_operation_technique_by_each_other_and_their_tasks()
+    {
+        var deep = new IsoOperationTechnique { Id = new IsoId("OTQ", 1), Designator = "Deep Drilling" };
+        var shallow = new IsoOperationTechnique { Id = new IsoId("OTQ", 2), Designator = "Shallow Drilling" };
+        var drilling = new IsoCulturalPractice { Id = new IsoId("CPC", 1), Designator = "Drilling" };
+        drilling.OperationTechniqueReferences.Add(new IsoOperationTechniqueReference { OperationTechnique = deep });
+        drilling.OperationTechniqueReferences.Add(new IsoOperationTechniqueReference { OperationTechnique = shallow });
+        var rolling = new IsoCulturalPractice { Id = new IsoId("CPC", 2), Designator = "Care work" };
+        rolling.OperationTechniqueReferences.Add(new IsoOperationTechniqueReference { OperationTechnique = deep });
+        var named = new IsoTask { Id = new IsoId("TSK", 1), Designator = "Sowing", Status = IsoTaskStatus.Planned };
+        named.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = drilling, OperationTechnique = deep });
+        var bare = new IsoTask { Id = new IsoId("TSK", 2), Designator = "Sowing again", Status = IsoTaskStatus.Planned };
+        bare.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = drilling });
+        var other = new IsoTask { Id = new IsoId("TSK", 3), Designator = "Rolling", Status = IsoTaskStatus.Planned };
+        other.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = rolling });
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.OperationTechniques.Add(deep);
+        set.TaskData.OperationTechniques.Add(shallow);
+        set.TaskData.CulturalPractices.Add(drilling);
+        set.TaskData.CulturalPractices.Add(rolling);
+        set.TaskData.Tasks.Add(named);
+        set.TaskData.Tasks.Add(bare);
+        set.TaskData.Tasks.Add(other);
+
+        // A practice: its techniques, then the tasks that name it, with the technique where the task names one.
+        var practice = TaskOverview.Summary(set, drilling);
+        Assert.Equal("Operation techniques", practice.RelatedKind);
+        Assert.Equal([new Named("Deep Drilling", deep), new Named("Shallow Drilling", shallow)], practice.Related);
+        Assert.Equal([(named, "with Deep Drilling"), (bare, (string?)null)], practice.Tasks);
+
+        // A technique: the practices it belongs to, then the tasks that name it, with their practice.
+        var technique = TaskOverview.Summary(set, deep);
+        Assert.Equal("Cultural practices", technique.RelatedKind);
+        Assert.Equal([new Named("Drilling", drilling), new Named("Care work", rolling)], technique.Related);
+        Assert.Equal([(named, (string?)"for Drilling")], technique.Tasks);
+
+        // A technique listed twice once; one the file lacks by its ID, not linked. A task naming the practice twice, with
+        // two techniques, names both; a practice the file lacks by its ID.
+        drilling.OperationTechniqueReferences.Add(new IsoOperationTechniqueReference { OperationTechnique = deep });
+        drilling.OperationTechniqueReferences.Add(new IsoOperationTechniqueReference { OperationTechnique = Ref.Unresolved<IsoOperationTechnique>(new IsoId("OTQ", 9)) });
+        bare.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = drilling, OperationTechnique = shallow });
+        bare.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = drilling, OperationTechnique = deep });
+        other.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = Ref.Unresolved<IsoCulturalPractice>(new IsoId("CPC", 9)), OperationTechnique = deep });
+        Assert.Equal(
+            [new Named("Deep Drilling", deep), new Named("Shallow Drilling", shallow), new Named("OTQ9 (not found)")],
+            TaskOverview.Summary(set, drilling).Related);
+        Assert.Equal((bare, (string?)"with Shallow Drilling, Deep Drilling"), TaskOverview.Summary(set, drilling).Tasks[1]);
+        Assert.Equal(
+            [(named, (string?)"for Drilling"), (bare, "for Drilling"), (other, "for CPC9 (not found)")],
+            TaskOverview.Summary(set, deep).Tasks);
+
+        // A technique no practice lists and no task names says nothing.
+        var unused = TaskOverview.Summary(set, new IsoOperationTechnique { Id = new IsoId("OTQ", 3), Designator = "Roling" });
+        Assert.Equal((0, 0), (unused.Related.Count, unused.Tasks.Count));
+    }
+
+    [Fact]
     public void Keeps_every_colour_legend_range_on_its_bar()
     {
         var legend = new IsoColourLegend { Id = new IsoId("CLD", 1) };

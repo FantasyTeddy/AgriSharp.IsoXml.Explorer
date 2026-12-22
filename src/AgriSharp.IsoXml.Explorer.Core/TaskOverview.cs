@@ -49,6 +49,15 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A cultural practice (CPC) or an operation technique (OTQ) at a glance.</summary>
+/// <param name="RelatedKind">What <paramref name="Related"/> lists: "Operation techniques" or "Cultural practices".</param>
+/// <param name="Related">A practice's operation techniques, or the practices a technique belongs to.</param>
+/// <param name="Tasks">
+/// The tasks that name it, each with the other half where the task names it, e.g. "with Deep Drilling" for a practice or
+/// "for Drilling" for a technique.
+/// </param>
+public sealed record PracticeSummary(string RelatedKind, IReadOnlyList<Named> Related, IReadOnlyList<(IsoTask Task, string? With)> Tasks);
+
 /// <summary>A colour legend with its ranges along a bar from the lowest value to the highest.</summary>
 /// <param name="Legend">The colour legend.</param>
 /// <param name="From">The lowest value of its ranges, as the file states it, e.g. "0"; none without ranges.</param>
@@ -798,6 +807,54 @@ public static class TaskOverview
             Bar(presentation.ColourLegend),
             tasks,
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
+    }
+
+    /// <summary>A cultural practice at a glance: its operation techniques, each once, and the tasks that name it.</summary>
+    /// <param name="set">The set the practice is in.</param>
+    /// <param name="practice">The cultural practice.</param>
+    public static PracticeSummary Summary(TaskDataSet set, IsoCulturalPractice practice)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(practice);
+        return new PracticeSummary(
+            "Operation techniques",
+            [.. practice.OperationTechniqueReferences.Select(r => Name(r.OperationTechnique)).OfType<Named>().Distinct()],
+            Naming(set, o => ReferenceEquals(o.CulturalPractice?.Target, practice), o => o.OperationTechnique, "with "));
+    }
+
+    /// <summary>An operation technique at a glance: the cultural practices it belongs to and the tasks that name it.</summary>
+    /// <param name="set">The set the technique is in.</param>
+    /// <param name="technique">The operation technique.</param>
+    public static PracticeSummary Summary(TaskDataSet set, IsoOperationTechnique technique)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(technique);
+        return new PracticeSummary(
+            "Cultural practices",
+            [.. set.TaskData.CulturalPractices
+                .Where(c => c.OperationTechniqueReferences.Any(r => ReferenceEquals(r.OperationTechnique?.Target, technique)))
+                .Select(c => new Named(ModelTree.Name(c), c))],
+            Naming(set, o => ReferenceEquals(o.OperationTechnique?.Target, technique), o => o.CulturalPractice, "for "));
+    }
+
+    // The tasks with a practice and technique (OTP) that names the element, each with the other half they name, e.g.
+    // "with Deep Drilling"; none where they name none.
+    private static List<(IsoTask, string?)> Naming<T>(
+        TaskDataSet set, Func<IsoOperationTechniquePractice, bool> names, Func<IsoOperationTechniquePractice, Ref<T>?> other, string lead)
+        where T : IsoElement
+    {
+        var tasks = new List<(IsoTask, string?)>();
+        foreach (var task in set.TaskData.Tasks)
+        {
+            var practices = task.OperationTechniquePractices.Where(names).ToList();
+            if (practices.Count > 0)
+            {
+                var others = practices.Select(o => Name(other(o))?.Text).OfType<string>().Distinct().ToList();
+                tasks.Add((task, others.Count == 0 ? null : lead + string.Join(", ", others)));
+            }
+        }
+
+        return tasks;
     }
 
     // A colour legend's ranges along a bar, each as wide as the values it covers; a range's highest value covers up to
