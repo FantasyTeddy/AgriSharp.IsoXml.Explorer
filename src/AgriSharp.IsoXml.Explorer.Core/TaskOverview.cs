@@ -49,6 +49,20 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A colour legend with its ranges along a bar from the lowest value to the highest.</summary>
+/// <param name="Legend">The colour legend.</param>
+/// <param name="From">The lowest value of its ranges, as the file states it, e.g. "0"; none without ranges.</param>
+/// <param name="To">The highest value, e.g. "1300".</param>
+/// <param name="Pieces">The ranges in the order of their lowest values; none without ranges, e.g. if the legend is not found.</param>
+public sealed record LegendBar(Named Legend, string? From, string? To, IReadOnlyList<LegendPiece> Pieces);
+
+/// <summary>A range of a colour legend on its bar.</summary>
+/// <param name="From">Where it starts, as a share from 0 to 1 of the bar.</param>
+/// <param name="To">Where it stops, as a share.</param>
+/// <param name="Colour">Its colour as CSS, e.g. "#009900"; none for a proprietary colour code.</param>
+/// <param name="Text">What it says, e.g. "301 to 600: colour 2".</param>
+public sealed record LegendPiece(double From, double To, string? Colour, string Text);
+
 /// <summary>A worked period on a timeline.</summary>
 /// <param name="From">Where it starts, as a share from 0 to 1 of the timeline.</param>
 /// <param name="To">Where it stops, as a share.</param>
@@ -325,6 +339,29 @@ public sealed record WorkerSummary(
     string? Licence,
     IReadOnlyList<IsoTask> Tasks,
     IReadOnlySet<IsoTask> Responsible);
+
+/// <summary>A value presentation (VPN) at a glance.</summary>
+/// <param name="Unit">Its unit as the page writes it, e.g. "L/ha", if stated.</param>
+/// <param name="Steps">
+/// How a stored value is calculated: what one step is worth, e.g. "Steps of 0.001 kg"; below, only with an offset,
+/// where zero is stored, e.g. "stored 5 → 0.00 kg". None if the scale or offset is missing or cannot be read, or the
+/// scale is not positive.
+/// </param>
+/// <param name="Shown">
+/// How a value is written: its decimals, e.g. "Shown with 2 decimals"; below, an example, e.g. "e.g. stored 1005 →
+/// 1.00 kg", unless it would show 0 or need a stored value no file can hold. None without <paramref name="Steps"/> or
+/// if the decimals are missing or cannot be read.
+/// </param>
+/// <param name="Legend">Its colour legend, if it names one, with its ranges as a bar.</param>
+/// <param name="Tasks">The tasks that use it, each with what in it does, e.g. "setpoints in 3 treatment zones".</param>
+/// <param name="Products">The products whose quantities it shows.</param>
+public sealed record PresentationSummary(
+    string? Unit,
+    SummaryLine? Steps,
+    SummaryLine? Shown,
+    LegendBar? Legend,
+    IReadOnlyList<(IsoTask Task, string Uses)> Tasks,
+    IReadOnlyList<Named> Products);
 
 /// <summary>Where a set was written, as its origin (the root's DataTransferOrigin) says.</summary>
 public enum SetOrigin
@@ -673,6 +710,127 @@ public static class TaskOverview
             tasks,
             responsible);
     }
+
+    /// <summary>A value presentation at a glance.</summary>
+    /// <param name="set">The set.</param>
+    /// <param name="presentation">The value presentation.</param>
+    /// <param name="diagnostics">
+    /// The diagnostics shown for the set: a value they report as missing or unreadable is not used, as the model holds a
+    /// default in its place.
+    /// </param>
+    public static PresentationSummary Summary(TaskDataSet set, IsoValuePresentation presentation, IEnumerable<Diagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(presentation);
+        var marks = ValueMarks.From(diagnostics).Of(presentation);
+        var unit = marks.ContainsKey(nameof(presentation.UnitDesignator)) ? null : Given(presentation.UnitDesignator) is { } given ? ValueText.LitreAsL(given) : null;
+
+        // Shown = (stored + offset) × scale, rounded to the decimals (ISO 11783-10, D.25).
+        // The calculation (scale and offset) and how a value is written (decimals) apart; the offset and the example
+        // alike as a stored value and what it shows, rounded as the app rounds every value.
+        SummaryLine? steps = null;
+        SummaryLine? shown = null;
+        if (!marks.ContainsKey(nameof(presentation.Scale)) && !marks.ContainsKey(nameof(presentation.Offset))
+            && presentation.GetDisplayValue(0) is not null && double.IsFinite(presentation.Scale))
+        {
+            var scale = ValueScale.Of(presentation, null, null);
+
+            // A stored value as a file can hold it, a 32-bit integer, with what it shows; none outside that range.
+            string? Shows(long stored) => stored is < int.MinValue or > int.MaxValue
+                ? null
+                : string.Create(CultureInfo.InvariantCulture, $"stored {stored} → {scale.Number(stored)}{(unit is null ? "" : " " + unit)}");
+
+            // Exactly as stated, to 15 significant digits without an exponent; a scale too small for that, which loading
+            // reports, as the shortest text that reads back the same.
+            var size = presentation.Scale >= 1e-15
+                ? decimal.Parse(presentation.Scale.ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)
+                : presentation.Scale.ToString("R", CultureInfo.InvariantCulture);
+            steps = new SummaryLine(unit is null ? $"Steps of {size}" : $"Steps of {size} {unit}", presentation.Offset == 0 ? null : Shows(-(long)presentation.Offset));
+
+            if (!marks.ContainsKey(nameof(presentation.NumberOfDecimals)))
+            {
+                // The stored value that shows as one unit, or as one step where no whole number of steps makes a unit.
+                // An example that shows 0 at the decimals, e.g. one step of 0.3 as a whole number, is left out.
+                var perUnit = 1 / presentation.Scale;
+                var whole = Math.Round(perUnit);
+                var count = presentation.Scale <= 1 && perUnit <= int.MaxValue && Math.Abs(perUnit - whole) < 1e-9 * perUnit ? (long)whole : 1;
+                var stored = count - presentation.Offset;
+                var example = Math.Round(scale.Value(stored), Math.Min((int)presentation.NumberOfDecimals, 15)) == 0 ? null : Shows(stored);
+                shown = new SummaryLine(
+                    presentation.NumberOfDecimals == 0 ? "Shown as whole numbers" : "Shown with " + Counts.Of(presentation.NumberOfDecimals, "decimal", "decimals"),
+                    example is null ? null : "e.g. " + example);
+            }
+        }
+
+        var root = set.TaskData;
+        var tasks = new List<(IsoTask, string)>();
+        foreach (var task in root.Tasks)
+        {
+            var uses = new List<string>();
+            var zones = task.TreatmentZones.Count(z => Presents(z.ProcessDataVariables, presentation));
+            if (zones > 0)
+            {
+                uses.Add("setpoints in " + Counts.Of(zones, "treatment zone", "treatment zones"));
+            }
+
+            var allocations = task.ProductAllocations.Count(a => ReferenceEquals(a.ValuePresentation?.Target, presentation));
+            if (allocations > 0)
+            {
+                uses.Add(allocations == 1 ? "quantity of 1 product allocation" : $"quantities of {allocations} product allocations");
+            }
+
+            var triggers = task.DataLogTriggers.Count(t => ReferenceEquals(t.ValuePresentation?.Target, presentation));
+            if (triggers > 0)
+            {
+                uses.Add("values of " + Counts.Of(triggers, "log trigger", "log triggers"));
+            }
+
+            if (uses.Count > 0)
+            {
+                tasks.Add((task, string.Join(", ", uses)));
+            }
+        }
+
+        return new PresentationSummary(
+            unit,
+            steps,
+            shown,
+            Bar(presentation.ColourLegend),
+            tasks,
+            [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
+    }
+
+    // A colour legend's ranges along a bar, each as wide as the values it covers; a range's highest value covers up to
+    // the next, so that ranges that follow on, e.g. 0 to 300 and 301 to 600, meet. A range whose highest value is below
+    // its lowest has no width, at its lowest value. Of ranges that start together the wider comes first, so that the
+    // narrower, drawn over it, still shows.
+    private static LegendBar? Bar(Ref<IsoColourLegend>? reference)
+    {
+        if (Name(reference) is not { } name)
+        {
+            return null;
+        }
+
+        if (reference?.Target is not { Ranges.Count: > 0 } legend)
+        {
+            return new LegendBar(name, null, null, []);
+        }
+
+        var ranges = legend.Ranges.OrderBy(r => r.Minimum).ThenByDescending(r => r.Maximum).ToList();
+        long lowest = ranges[0].Minimum;
+        long highest = ranges.Max(r => Math.Max(r.Maximum, r.Minimum));
+        double span = highest + 1 - lowest;
+        var pieces = ranges.Select(r => new LegendPiece(
+            (r.Minimum - lowest) / span,
+            (Math.Max(r.Maximum, r.Minimum - 1L) + 1 - lowest) / span,
+            TerminalColours.Of(r.Colour),
+            string.Create(CultureInfo.InvariantCulture, $"{r.Minimum} to {r.Maximum}: colour {r.Colour}"))).ToList();
+        return new LegendBar(name, lowest.ToString(CultureInfo.InvariantCulture), highest.ToString(CultureInfo.InvariantCulture), pieces);
+    }
+
+    // Whether process data, or the process data within them, are shown with the value presentation.
+    private static bool Presents(IEnumerable<IsoProcessDataVariable> values, IsoValuePresentation presentation) =>
+        values.Any(v => ReferenceEquals(v.ValuePresentation?.Target, presentation) || Presents(v.ProcessDataVariables, presentation));
 
     // Street and PO box first; below, postal code with city, state and country. Without the first, the second leads. A
     // PO box that says so, e.g. "PO Box 12", is shown as written; else it is said to be one, e.g. "PO box 12A".

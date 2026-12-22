@@ -541,6 +541,44 @@
     color: var(--text-muted);
 }
 
+/* A colour legend's ranges as a bar: the lowest value, a strip with a piece per range in its colour, the highest. */
+.legend-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.legend-bar > :not(.legend-strip) {
+    flex: none;
+    white-space: nowrap;
+}
+
+/* Outlined, so that a white or black range shows in both colour schemes; values no range covers in grey. */
+.legend-strip {
+    position: relative;
+    flex: 1;
+    min-width: 2rem;
+    height: 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--border);
+}
+
+.legend-piece {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 2px;
+}
+
+/* A proprietary colour code: hatched, as the app cannot know its colour. */
+.legend-proprietary {
+    background: repeating-linear-gradient(135deg, var(--text-muted) 0 1px, transparent 2px 5px);
+}
+
 /* Worked periods as a timeline: the first start, a strip with a piece per period, the last stop. */
 .worked-timeline {
     display: flex;

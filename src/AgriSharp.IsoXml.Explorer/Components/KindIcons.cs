@@ -17,6 +17,8 @@ public static class KindIcons
         "WKR" => "workers",
         "CTP" => "crop",
         "PGP" => "group",
+        "VPN" => "ruler",
+        "CLD" => "palette",
         "AFE" => "file",
         _ => "holds",
     };

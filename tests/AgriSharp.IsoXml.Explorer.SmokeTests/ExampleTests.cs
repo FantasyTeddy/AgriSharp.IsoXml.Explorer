@@ -578,7 +578,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GotoAsync("about:blank");
         await _page.GotoAsync(site.Address + "#select=VPN1&scope=CTP1");
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
-        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("VPN1");
+        // A value presentation is headed by its unit and sums up what a stored step is worth.
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("L/ha");
+        await Expect(_page.Locator(".model-details .summary")).ToContainTextAsync("Steps of 0.0001 L/ha");
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=VPN1$"));
         await Expect(_page.Locator(".nav-scope")).ToHaveCountAsync(0);
         await NoErrorsAsync();

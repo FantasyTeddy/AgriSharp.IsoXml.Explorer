@@ -61,6 +61,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private CustomerSummary? _customerSummary;
     private ProductSummary? _productSummary;
     private WorkerSummary? _workerSummary;
+    private PresentationSummary? _presentationSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
@@ -313,7 +314,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _holderTasks) = (null, null, null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _holderTasks) = (null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -364,6 +365,13 @@ public sealed partial class ModelView : IAsyncDisposable
                 _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _workerSummary.Tasks.Take(TasksShown), diagnostics, Names))
                     .Select(t => responsible.Contains(t.Card.Task) ? (t.Card, t.Note + ", responsible") : t)];
                 break;
+            case IsoValuePresentation presentation:
+                _presentationSummary = TaskOverview.Summary(Set.Set, presentation, diagnostics);
+                var uses = _presentationSummary.Tasks.ToDictionary(t => (object)t.Task, t => t.Uses, ReferenceEqualityComparer.Instance);
+                // What in the task takes it, after the task's status and day.
+                _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _presentationSummary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
+                    .Select(t => (t.Card, t.Note + ", " + uses[t.Card.Task]))];
+                break;
             case IsoTask task:
                 _task = TaskOverview.Task(Set.Set, task, diagnostics, Names);
                 _outline = task.Partfield?.Target is { } taskField ? Set.Fields.OutlineOf(taskField) : null;
@@ -395,7 +403,8 @@ public sealed partial class ModelView : IAsyncDisposable
                 .Concat(_farmSummary is { } farmListed ? [.. farmListed.Partfields.All, .. farmListed.Tasks] : [])
                 .Concat(_customerSummary is { } customerListed ? [.. customerListed.AllFarms, .. customerListed.Partfields.All, .. customerListed.Tasks] : [])
                 .Concat(_productSummary is { } productListed ? [.. productListed.Tasks, .. productListed.PartOf.Select(u => u.Mixture.Target).OfType<IsoElement>()] : [])
-                .Concat(_workerSummary?.Tasks ?? []),
+                .Concat(_workerSummary?.Tasks ?? [])
+                .Concat(_presentationSummary is { } presentationListed ? [.. presentationListed.Tasks.Select(t => t.Task), .. presentationListed.Products.Select(p => p.Target).OfType<IsoElement>()] : []),
             ReferenceEqualityComparer.Instance);
         _referrers = [.. _details.ReferencedBy.Where(r => !listed.Contains(r))];
         _referrerLimit = TasksShown;
@@ -446,6 +455,11 @@ public sealed partial class ModelView : IAsyncDisposable
     private static string Piece(WorkedPiece piece) =>
         // At most 2px from the end, so that a period at the very end, as narrow as the 2px it is given, still shows.
         string.Create(CultureInfo.InvariantCulture, $"left: min({piece.From * 100:0.###}%, calc(100% - 2px)); width: {(piece.To - piece.From) * 100:0.###}%");
+
+    // A colour legend's range on its bar: where it sits, at most 2px from the end so that a range there still shows, in
+    // its colour from the app's own table.
+    private static string LegendPiece(LegendPiece piece) =>
+        string.Create(CultureInfo.InvariantCulture, $"left: min({piece.From * 100:0.###}%, calc(100% - 2px)); width: {(piece.To - piece.From) * 100:0.###}%{(piece.Colour is null ? "" : "; background: " + piece.Colour)}");
 
     // A number as a tel: link: the digits and a leading plus, as dialling needs them; null for text without digits,
     // e.g. "n/a", which is shown but not linked.

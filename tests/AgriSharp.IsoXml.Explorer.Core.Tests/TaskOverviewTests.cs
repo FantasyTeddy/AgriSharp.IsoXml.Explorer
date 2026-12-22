@@ -897,6 +897,187 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_a_value_presentation_by_its_steps_and_what_uses_it()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+
+        var litresPerHectare = TaskOverview.Summary(set, root.ValuePresentations[0]);
+
+        // No offset: the steps alone; the example is the stored value that shows as one unit.
+        Assert.Equal(
+            ("L/ha", new SummaryLine("Steps of 0.0001 L/ha", null), new SummaryLine("Shown as whole numbers", "e.g. stored 10000 → 1 L/ha")),
+            (litresPerHectare.Unit, litresPerHectare.Steps, litresPerHectare.Shown));
+        Assert.Null(litresPerHectare.Legend);
+        Assert.Equal(
+            [("Spring fertilizing", "setpoints in 3 treatment zones"), ("Top dressing", "setpoints in 1 treatment zone")],
+            litresPerHectare.Tasks.Select(t => (t.Task.Designator, t.Uses)));
+        Assert.Equal("quantity of 1 product allocation", Assert.Single(TaskOverview.Summary(set, root.ValuePresentations[1]).Tasks).Uses);
+    }
+
+    [Fact]
+    public void Sums_up_a_value_presentation_with_an_offset_a_legend_and_products()
+    {
+        var legend = new IsoColourLegend { Id = new IsoId("CLD", 1) };
+        var kilograms = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = -5, Scale = 0.001, NumberOfDecimals = 2, UnitDesignator = "kg", ColourLegend = legend };
+        var seed = new IsoProduct { Id = new IsoId("PDT", 1), Designator = "Seed", ValuePresentation = kilograms };
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Planned };
+        task.DataLogTriggers.Add(new IsoDataLogTrigger { Ddi = IsoDdi.Parse("0001"), ValuePresentation = kilograms });
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.ColourLegends.Add(legend);
+        set.TaskData.ValuePresentations.Add(kilograms);
+        set.TaskData.Products.Add(seed);
+        set.TaskData.Tasks.Add(task);
+
+        var summary = TaskOverview.Summary(set, kilograms);
+
+        // The offset as where zero is stored; the example makes up for it, so that it still shows one unit.
+        Assert.Equal(new SummaryLine("Steps of 0.001 kg", "stored 5 → 0.00 kg"), summary.Steps);
+        Assert.Equal(new SummaryLine("Shown with 2 decimals", "e.g. stored 1005 → 1.00 kg"), summary.Shown);
+        // A legend without ranges has no bar.
+        Assert.Equal((new Named("CLD1", legend), null, null), (summary.Legend?.Legend, summary.Legend?.From, summary.Legend?.To));
+        Assert.Empty(summary.Legend!.Pieces);
+        Assert.Equal("values of 1 log trigger", Assert.Single(summary.Tasks).Uses);
+        Assert.Equal([new Named("Seed", seed, "quantities")], summary.Products);
+    }
+
+    [Fact]
+    public void Draws_a_colour_legend_s_ranges_as_a_bar_in_the_terminal_s_colours()
+    {
+        var legend = new IsoColourLegend { Id = new IsoId("CLD", 1), DefaultColour = 1 };
+        legend.Ranges.Add(new IsoColourRange { Minimum = 301, Maximum = 600, Colour = 2 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 0, Maximum = 300, Colour = 1 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 601, Maximum = 999, Colour = 240 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 900, Maximum = 800, Colour = 16 });
+        var presentation = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 0, Scale = 0.0001, NumberOfDecimals = 4, UnitDesignator = "l/ha", ColourLegend = legend };
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.ColourLegends.Add(legend);
+        set.TaskData.ValuePresentations.Add(presentation);
+
+        var bar = TaskOverview.Summary(set, presentation).Legend!;
+
+        // In the order of their lowest values, each as wide as its values, ranges that follow on meeting; a proprietary
+        // code without a colour; a range whose highest value is below its lowest without width.
+        Assert.Equal(("0", "999"), (bar.From, bar.To));
+        Assert.Equal(
+            [
+                new LegendPiece(0, 0.301, "#ffffff", "0 to 300: colour 1"),
+                new LegendPiece(0.301, 0.601, "#009900", "301 to 600: colour 2"),
+                new LegendPiece(0.601, 1, null, "601 to 999: colour 240"),
+                new LegendPiece(0.9, 0.9, "#000000", "900 to 800: colour 16"),
+            ],
+            bar.Pieces.Select(p => p with { From = Math.Round(p.From, 6), To = Math.Round(p.To, 6) }));
+    }
+
+    [Fact]
+    public void Keeps_every_colour_legend_range_on_its_bar()
+    {
+        var legend = new IsoColourLegend { Id = new IsoId("CLD", 1) };
+        legend.Ranges.Add(new IsoColourRange { Minimum = 0, Maximum = 99, Colour = 1 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 0, Maximum = 199, Colour = 2 });
+        legend.Ranges.Add(new IsoColourRange { Minimum = 399, Maximum = 300, Colour = 3 });
+        var presentation = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 0, Scale = 1, NumberOfDecimals = 0, ColourLegend = legend };
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.ColourLegends.Add(legend);
+        set.TaskData.ValuePresentations.Add(presentation);
+
+        var bar = TaskOverview.Summary(set, presentation).Legend!;
+
+        // The wider of two ranges that start together first, the narrower over it; a range whose highest value is below
+        // its lowest, the highest of all, still on the bar, at its end.
+        Assert.Equal(("0", "399"), (bar.From, bar.To));
+        Assert.Equal(
+            [(0.0, 0.5, "#009900"), (0.0, 0.25, "#ffffff"), (0.9975, 0.9975, "#009999")],
+            bar.Pieces.Select(p => (Math.Round(p.From, 6), Math.Round(p.To, 6), p.Colour)));
+    }
+
+    [Theory]
+    [InlineData(0, "#000000")]
+    [InlineData(15, "#000099")]
+    [InlineData(16, "#000000")]
+    [InlineData(17, "#000033")]
+    [InlineData(52, "#330000")]
+    [InlineData(231, "#ffffff")]
+    [InlineData(232, null)]
+    [InlineData(254, null)]
+    public void Gives_a_colour_code_its_terminal_colour(int code, string? colour) =>
+        Assert.Equal(colour, TerminalColours.Of(code));
+
+    [Fact]
+    public void Writes_a_value_presentation_s_steps_as_its_values_allow()
+    {
+        var bare = new IsoValuePresentation { Id = new IsoId("VPN", 1), Offset = 1, Scale = 0.000000001, NumberOfDecimals = 0 };
+        var large = new IsoValuePresentation { Id = new IsoId("VPN", 2), Offset = -1, Scale = 100000000, NumberOfDecimals = 1, UnitDesignator = " " };
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Planned };
+        // Only a value nested in another uses it; two allocations use the other.
+        var zone = new IsoTreatmentZone { Code = 1 };
+        var outer = new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 1 };
+        outer.ProcessDataVariables.Add(new IsoProcessDataVariable { Ddi = IsoDdi.Parse("0001"), Value = 1, ValuePresentation = bare });
+        zone.ProcessDataVariables.Add(outer);
+        task.TreatmentZones.Add(zone);
+        task.ProductAllocations.Add(new IsoProductAllocation { ValuePresentation = large });
+        task.ProductAllocations.Add(new IsoProductAllocation { ValuePresentation = large });
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.ValuePresentations.Add(bare);
+        set.TaskData.ValuePresentations.Add(large);
+        set.TaskData.Tasks.Add(task);
+
+        var small = TaskOverview.Summary(set, bare);
+        var big = TaskOverview.Summary(set, large);
+
+        Assert.Equal(
+            (null, new SummaryLine("Steps of 0.000000001", "stored -1 → 0"), new SummaryLine("Shown as whole numbers", "e.g. stored 999999999 → 1")),
+            (small.Unit, small.Steps, small.Shown));
+        Assert.Equal("setpoints in 1 treatment zone", Assert.Single(small.Tasks).Uses);
+        // A step larger than the unit: the example is one step.
+        Assert.Equal(
+            (null, new SummaryLine("Steps of 100000000", "stored 1 → 0.0"), new SummaryLine("Shown with 1 decimal", "e.g. stored 2 → 100000000.0")),
+            (big.Unit, big.Steps, big.Shown));
+        Assert.Equal("quantities of 2 product allocations", Assert.Single(big.Tasks).Uses);
+
+        // No whole number of steps makes a unit: the example is one step.
+        var thirds = new IsoValuePresentation { Id = new IsoId("VPN", 4), Offset = 0, Scale = 0.3, NumberOfDecimals = 1, UnitDesignator = "kg" };
+        Assert.Equal(new SummaryLine("Shown with 1 decimal", "e.g. stored 1 → 0.3 kg"), TaskOverview.Summary(set, thirds).Shown);
+
+        // A scale with more than 9 decimals, as stated.
+        var fine = new IsoValuePresentation { Id = new IsoId("VPN", 5), Offset = 0, Scale = 0.1234567891, NumberOfDecimals = 2 };
+        Assert.Equal("Steps of 0.1234567891", TaskOverview.Summary(set, fine).Steps?.Text);
+
+        // An example that rounds to 0 is left out, as is a stored value no file can hold.
+        var coarse = new IsoValuePresentation { Id = new IsoId("VPN", 6), Offset = 0, Scale = 0.3, NumberOfDecimals = 0, UnitDesignator = "kg" };
+        Assert.Equal(new SummaryLine("Shown as whole numbers", null), TaskOverview.Summary(set, coarse).Shown);
+        var far = new IsoValuePresentation { Id = new IsoId("VPN", 7), Offset = int.MinValue, Scale = 0.00000000025, NumberOfDecimals = 0 };
+        var farSummary = TaskOverview.Summary(set, far);
+        Assert.Equal((new SummaryLine("Steps of 0.00000000025", null), new SummaryLine("Shown as whole numbers", null)), (farSummary.Steps, farSummary.Shown));
+
+        // No steps, and so no example, without a usable scale.
+        var unusable = TaskOverview.Summary(set, new IsoValuePresentation { Id = new IsoId("VPN", 3), Scale = 0 });
+        Assert.Equal((null, null), (unusable.Steps, unusable.Shown));
+    }
+
+    [Fact]
+    public async Task Leaves_out_the_values_of_a_value_presentation_the_file_lacks()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<VPN A=\"VPN1\" B=\"0\" D=\"2\" E=\"kg\"/></ISO11783_TaskData>"));
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+
+        var summary = TaskOverview.Summary(loaded.TaskDataSet, loaded.TaskDataSet.TaskData.ValuePresentations[0], loaded.Diagnostics);
+
+        Assert.Equal(("kg", null, null), (summary.Unit, summary.Steps, summary.Shown));
+
+        // Decimals missing: the steps stay, how a value is written goes.
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<VPN A=\"VPN1\" B=\"0\" C=\"0.01\" E=\"kg\"/></ISO11783_TaskData>"));
+        var noDecimals = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+        var partly = TaskOverview.Summary(noDecimals.TaskDataSet, noDecimals.TaskDataSet.TaskData.ValuePresentations[0], noDecimals.Diagnostics);
+        Assert.Equal((new SummaryLine("Steps of 0.01 kg", null), null), (partly.Steps, partly.Shown));
+    }
+
+    [Fact]
     public void Names_what_a_partfield_holds_its_crop_and_its_tasks()
     {
         var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Early" };

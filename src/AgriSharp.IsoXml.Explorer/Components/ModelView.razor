@@ -77,7 +77,8 @@
                 <span class="details-icon"><Icon Name="@KindIcons.Of(details.Code)" /></span>
                 @* The pencil follows the name's last word, so that it reads as belonging to the name. *@
                 <div class="details-title">
-                    <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@ModelTree.Name(element)</h2>
+                    @* A value presentation, which has no name, is headed by its unit. *@
+                    <h2 tabindex="-1" aria-describedby="details-kind" @ref="_detailsHeading">@(_presentationSummary?.Unit ?? ModelTree.Name(element))</h2>
                     @if (_names.Count > 0 && !_renaming)
                     {
                         <TipButton Label="Rename" Icon="rename" OnClick="() => _renaming = true" @ref="_renameButton" />
@@ -496,6 +497,57 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_presentationSummary is { } presentation)
+            {
+                @* A value presentation at a glance: how a stored value is calculated and how it is written, its colour
+                   legend, what uses it; nothing if it says none of these, as the Properties show the rest. *@
+                @if (presentation.Steps is not null || presentation.Legend is not null || presentation.Tasks.Count + presentation.Products.Count > 0)
+                {
+                <dl class="summary">
+                    @SummaryRow("ruler", "Steps", presentation.Steps)
+                    @SummaryRow("decimals", "Shown", presentation.Shown)
+                    @if (presentation.Legend is { } legend)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="palette" /></span><span class="visually-hidden">Colour legend</span></dt>
+                            <dd>
+                                <span class="summary-line">@Link(legend.Legend)</span>
+                                @if (legend.Pieces.Count > 0)
+                                {
+                                    @* The ranges as a bar between the lowest and the highest value; each range's values and
+                                       colour code in its tooltip and, for screen readers, in a list. *@
+                                    <span class="legend-bar">
+                                        <span aria-hidden="true">@legend.From</span>
+                                        <span class="legend-strip" aria-hidden="true">
+                                            @foreach (var piece in legend.Pieces)
+                                            {
+                                                <span class="@(piece.Colour is null ? "legend-piece legend-proprietary" : "legend-piece")" style="@LegendPiece(piece)" title="@piece.Text"></span>
+                                            }
+                                        </span>
+                                        <span aria-hidden="true">@legend.To</span>
+                                        <span class="visually-hidden">@string.Join("; ", legend.Pieces.Select(p => p.Text))</span>
+                                    </span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @if (presentation.Tasks.Count > 0)
+                    {
+                        @TaskRows(_holderTasks, presentation.Tasks.Count)
+                    }
+                    @if (presentation.Products.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="products" /></span><span class="visually-hidden">Products</span></dt>
+                            <dd>
+                                @Items([.. presentation.Products.Take(TasksShown)], FarmItem)
+                                @More(presentation.Products.Count)
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                }
+            }
             else if (_deviceElement is { } part && Target!.Element is IsoDevice owner)
             {
                 <dl class="details-facts">
@@ -832,7 +884,7 @@
             </span>
         </span>;
 
-    // A farm of a customer, its place below.
+    // A named element with its note below, e.g. a farm of a customer with its place.
     private RenderFragment FarmItem(Named item) =>
         @<text>
             <span class="summary-line">@Link(item)</span>
