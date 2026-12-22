@@ -9,8 +9,9 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// elements, but reading the original again makes new ones.
 /// </summary>
 /// <param name="Main">
-/// The main element: its ID if no other element has it, e.g. <c>PFD3</c>; otherwise its code and its position among the
-/// main elements of that kind, counted from 0, e.g. <c>WKR[1]</c> for the second worker.
+/// The element of the root meant or holding it: its ID if no other element has it, e.g. <c>PFD3</c>; otherwise, or for a
+/// kind without an ID, its code and its position among the root's elements of that kind, counted from 0, e.g.
+/// <c>WKR[1]</c> for the second worker or <c>TCC[0]</c>. (Named "main" from when only the main kinds were shown.)
 /// </param>
 /// <param name="Within">
 /// The path below the main element of the element meant, in the form diagnostics use, e.g. <c>PLN[0]</c> or
@@ -34,11 +35,11 @@ public sealed partial record ElementAddress(string Main, string? Within)
     }
 
     /// <summary>
-    /// The address of an element the page shows, or <see langword="null"/> if it is not one of the main elements the
-    /// page lists (see <see cref="ModelTree.Shows"/>).
+    /// The address of an element the page shows, or <see langword="null"/> if the page does not show it (see
+    /// <see cref="ModelTree.Shows"/>).
     /// </summary>
     /// <param name="set">The set the element belongs to.</param>
-    /// <param name="target">The main element, and the path of an element below it, if one is meant.</param>
+    /// <param name="target">The element of the root, and the path of an element below it, if one is meant.</param>
     public static ElementAddress? Of(TaskDataSet set, ElementTarget target)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -50,8 +51,8 @@ public sealed partial record ElementAddress(string Main, string? Within)
     /// partfields of a map.
     /// </summary>
     /// <param name="set">The set the element belongs to.</param>
-    /// <param name="target">The main element, and the path of an element below it, if one is meant.</param>
-    /// <param name="firstById">The main elements by ID, as <see cref="FirstById"/> gives them for the set as it is now.</param>
+    /// <param name="target">The element of the root, and the path of an element below it, if one is meant.</param>
+    /// <param name="firstById">The elements the page shows by ID, as <see cref="FirstById"/> gives them for the set as it is now.</param>
     internal static ElementAddress? Of(TaskDataSet set, ElementTarget target, IReadOnlyDictionary<IsoId, IsoElement> firstById)
     {
         ArgumentNullException.ThrowIfNull(set);
@@ -70,13 +71,13 @@ public sealed partial record ElementAddress(string Main, string? Within)
         }
 
         var code = element.ElementCode;
-        var index = IndexOf(MainElements(set, code), element);
+        var index = IndexOf(RootElements(set, code), element);
         return index < 0 ? null : new ElementAddress(string.Create(CultureInfo.InvariantCulture, $"{code}[{index}]"), target.Within);
     }
 
     /// <summary>
     /// Finds the element in a set, e.g. in the revision shown now, or returns <see langword="null"/> if the set has no
-    /// such main element. <see cref="Within"/> is kept as it is.
+    /// such element of its root. <see cref="Within"/> is kept as it is.
     /// </summary>
     public ElementTarget? Find(TaskDataSet set)
     {
@@ -84,7 +85,7 @@ public sealed partial record ElementAddress(string Main, string? Within)
         IsoElement? element;
         if (PositionPattern().Match(Main) is { Success: true } position)
         {
-            var elements = MainElements(set, position.Groups["code"].Value);
+            var elements = RootElements(set, position.Groups["code"].Value);
             element = int.TryParse(position.Groups["index"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < elements.Count
                 ? elements[index]
                 : null;
@@ -98,15 +99,14 @@ public sealed partial record ElementAddress(string Main, string? Within)
     }
 
     /// <summary>
-    /// The main elements the page lists, by ID; of several with one ID the first. This gives the element Find gives,
+    /// The elements the page shows, by ID; of several with one ID the first. This gives the element Find gives,
     /// as an ID carries its element's code and each kind sits in its own list, but without a walk of the whole set per
     /// ID. Build it again after the set changes.
     /// </summary>
     internal static Dictionary<IsoId, IsoElement> FirstById(TaskDataSet set)
     {
-        var root = set.TaskData;
         var ids = new Dictionary<IsoId, IsoElement>();
-        foreach (var elements in (IReadOnlyList<IsoElement>[])[root.Customers, root.Farms, root.Partfields, root.Tasks, root.Devices, root.Products, root.Workers])
+        foreach (var (_, elements) in ModelTree.Lists(set))
         {
             foreach (var element in elements)
             {
@@ -120,21 +120,18 @@ public sealed partial record ElementAddress(string Main, string? Within)
         return ids;
     }
 
-    // The main elements of one kind the page lists (see ModelTree.Groups), without copying them.
-    private static IReadOnlyList<IsoElement> MainElements(TaskDataSet set, string code)
+    // The elements of one kind the page shows (see ModelTree.Lists), without copying them.
+    private static IReadOnlyList<IsoElement> RootElements(TaskDataSet set, string code)
     {
-        var root = set.TaskData;
-        return code switch
+        foreach (var (listed, elements) in ModelTree.Lists(set))
         {
-            "CTR" => root.Customers,
-            "FRM" => root.Farms,
-            "PFD" => root.Partfields,
-            "TSK" => root.Tasks,
-            "DVC" => root.Devices,
-            "PDT" => root.Products,
-            "WKR" => root.Workers,
-            _ => [],
-        };
+            if (listed == code)
+            {
+                return elements;
+            }
+        }
+
+        return [];
     }
 
     private static int IndexOf(IReadOnlyList<IsoElement> elements, IsoElement element)

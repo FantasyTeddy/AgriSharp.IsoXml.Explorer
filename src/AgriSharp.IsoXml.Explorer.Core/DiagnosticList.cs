@@ -120,7 +120,7 @@ public static class DiagnosticList
         return [.. entries.Where(e => ElementTarget.Of(e.Diagnostic)?.Element is { } element && scope.Covers(element))];
     }
 
-    /// <summary>The entries by the main element they lead to (see <see cref="ElementTarget.Of"/>); others are left out.</summary>
+    /// <summary>The entries by the element they lead to (see <see cref="ElementTarget.Of"/>); others are left out.</summary>
     public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(IReadOnlyList<DiagnosticEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);

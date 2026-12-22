@@ -76,7 +76,10 @@ public sealed class ScopeContents
     /// Whether the views show a diagnostic about <paramref name="element"/>: the scope, its tasks, partfields and devices,
     /// as the other views show them, each with everything inside it.
     /// </summary>
-    /// <param name="element">A main element of the set, as <see cref="ElementTarget.Element"/> gives it.</param>
+    /// <param name="element">
+    /// An element of the set's root, as <see cref="ElementTarget.Element"/> gives it; one of the smaller lists, e.g. a crop
+    /// type, is not covered.
+    /// </param>
     public bool Covers(IsoElement element)
     {
         ArgumentNullException.ThrowIfNull(element);

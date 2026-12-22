@@ -859,8 +859,7 @@ public class TaskOverviewTests
 
         var solution = TaskOverview.Summary(set, root.Products[3]);
 
-        // No link: the tree has no page for a product group.
-        Assert.Equal((new Named("Fertilizers"), false), (solution.Group, solution.CropType));
+        Assert.Equal((new Named("Fertilizers", root.ProductGroups[0]), false), (solution.Group, solution.CropType));
         var mixture = Assert.IsType<MixtureParts>(solution.Mixture);
         Assert.Equal(("Mixture", "1000", (DdiLabel?)null), (mixture.Kind, mixture.Total, mixture.Ddi));
         Assert.Equal([new Named("Nitrogen fertilizer", root.Products[0], "300"), new Named("Water", root.Products[2], "700")], mixture.Parts);

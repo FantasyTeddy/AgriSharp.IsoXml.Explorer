@@ -69,6 +69,15 @@ public class ElementTargetTests
     }
 
     [Fact]
+    public async Task Leads_to_an_element_of_the_smaller_lists()
+    {
+        var set = await OpenProblemsAsync();
+        var crop = set.Set.TaskData.CropTypes[0];
+
+        Assert.Equal(new ElementTarget(crop, null), ElementTarget.Of(At(crop)));
+    }
+
+    [Fact]
     public async Task Leads_nowhere_without_an_element_the_tree_shows()
     {
         var set = await OpenProblemsAsync();

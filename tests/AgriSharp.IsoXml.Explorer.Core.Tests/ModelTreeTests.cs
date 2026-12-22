@@ -101,10 +101,13 @@ public class ModelTreeTests
         var cropType = Assert.Single(details.Fields, f => f.Name == "CropType");
         Assert.Equal(("", false, true), (cropType.Value, cropType.IsStated, cropType.IsReference));
 
-        // A reference to a kind the tree does not show keeps its element, for its name, but leads nowhere.
+        // A reference to an element of the smaller lists leads to it; one to a kind the page does not show keeps its
+        // element, for its name, but leads nowhere.
         var north = ModelTree.Details(set, set.TaskData.Partfields[0]);
         var crop = Assert.Single(north.Fields, f => f.Name == "CropType");
-        Assert.Equal(("CTP1", "Winter wheat", null), (crop.ReferenceId, ModelTree.NameOf(crop.Referenced!), crop.Target));
+        Assert.Equal(("CTP1", "Winter wheat", set.TaskData.CropTypes[0]), (crop.ReferenceId, ModelTree.NameOf(crop.Referenced!), crop.Target));
+        var variety = Assert.Single(north.Fields, f => f.Name == "CropVariety");
+        Assert.True(variety is { Referenced: not null, Target: null });
     }
 
     [Fact]
@@ -196,8 +199,86 @@ public class ModelTreeTests
     public async Task Refuses_an_element_it_does_not_show()
     {
         var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var variety = set.TaskData.CropTypes[0].Varieties[0];
 
-        Assert.False(ModelTree.Shows(set.TaskData.CropTypes[0]));
-        Assert.Throws<ArgumentException>(() => ModelTree.Details(set, set.TaskData.CropTypes[0]));
+        Assert.False(ModelTree.Shows(variety));
+        Assert.Throws<ArgumentException>(() => ModelTree.Details(set, variety));
+    }
+
+    [Fact]
+    public async Task Shows_the_smaller_lists_with_what_refers_to_them()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+
+        // Shown on their own, but not among the main kinds the navigator groups.
+        Assert.True(ModelTree.Shows(root.CropTypes[0]) && ModelTree.Shows(root.ValuePresentations[0]));
+        Assert.False(ModelTree.IsMain(root.CropTypes[0]));
+
+        var crop = ModelTree.Details(set, root.CropTypes[0]);
+        Assert.Equal(("CTP", "CTP1 · Winter wheat"), (crop.Code, crop.Title));
+        Assert.Equal(["Id", "Designator", "ProductGroup"], crop.Fields.Select(f => f.Name));
+        Assert.Equal(("Varieties", "CVT"), (crop.Children[0].Name, crop.Children[0].Code));
+        Assert.Contains(root.Partfields[0], crop.ReferencedBy);
+
+        // A value presentation: no name; referred to by the tasks whose treatment zones set values in it.
+        var litresPerHectare = root.ValuePresentations[0];
+        var presentation = ModelTree.Details(set, litresPerHectare);
+        Assert.Equal(["Id", "Offset", "Scale", "NumberOfDecimals", "UnitDesignator", "ColourLegend"], presentation.Fields.Select(f => f.Name));
+        Assert.Equal(("Value presentation", "VPN1"), (ModelTree.Kind(litresPerHectare), ModelTree.Name(litresPerHectare)));
+        Assert.Contains(root.Tasks[0], presentation.ReferencedBy);
+
+        // An element of the smaller lists that refers to another is among its referrers, e.g. a coded comment its group.
+        var group = ModelTree.Details(set, root.CodedCommentGroups[0]);
+        Assert.Equal([root.CodedComments[0]], group.ReferencedBy);
+    }
+
+    [Fact]
+    public void Finds_what_refers_to_the_smaller_lists_through_child_elements()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var root = set.TaskData;
+        var station = new IsoBaseStation { Id = new IsoId("BSN", 1), Designator = "Station" };
+        var ploughing = new IsoOperationTechnique { Id = new IsoId("OTQ", 1), Designator = "Ploughing" };
+        var tillage = new IsoCulturalPractice { Id = new IsoId("CPC", 1), Designator = "Tillage" };
+        tillage.OperationTechniqueReferences.Add(new IsoOperationTechniqueReference { OperationTechnique = ploughing });
+        var crop = new IsoCropType { Id = new IsoId("CTP", 1), Designator = "Wheat" };
+        var variety = new IsoCropVariety { Id = new IsoId("CVT", 1), Designator = "Early" };
+        crop.Varieties.Add(variety);
+        // A partfield naming a variety but not its crop type, with a guidance pattern from the base station.
+        var field = new IsoPartfield { Id = new IsoId("PFD", 1), Designator = "Field", CropVariety = variety };
+        var guidance = new IsoGuidanceGroup { Id = new IsoId("GGP", 1) };
+        guidance.Patterns.Add(new IsoGuidancePattern { Id = new IsoId("GPN", 1), BaseStation = station });
+        field.GuidanceGroups.Add(guidance);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Status = IsoTaskStatus.Planned };
+        task.OperationTechniquePractices.Add(new IsoOperationTechniquePractice { CulturalPractice = tillage, OperationTechnique = ploughing });
+        root.BaseStations.Add(station);
+        root.OperationTechniques.Add(ploughing);
+        root.CulturalPractices.Add(tillage);
+        root.CropTypes.Add(crop);
+        root.Partfields.Add(field);
+        root.Tasks.Add(task);
+
+        Assert.Equal([field], ModelTree.Details(set, station).ReferencedBy);
+        Assert.Equal([field], ModelTree.Details(set, crop).ReferencedBy);
+        Assert.Equal([task, tillage], ModelTree.Details(set, ploughing).ReferencedBy);
+        Assert.Equal("OTQ1 · Ploughing", ModelTree.Child(tillage.OperationTechniqueReferences[0], 0).Label);
+    }
+
+    [Fact]
+    public void Names_a_kind_without_an_ID_by_its_name()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var capabilities = new IsoTaskControllerCapabilities { Designator = "Terminal", ControlFunctionName = new IsoName(0xA00000000000001) };
+        var file = new IsoAttachedFile { FileNameWithExtension = "A0000001.BIN", ManufacturerGln = "1", FileType = 1 };
+        set.TaskData.TaskControllerCapabilities.Add(capabilities);
+        set.TaskData.AttachedFiles.Add(file);
+
+        Assert.Equal(("Terminal", "A0000001.BIN"), (ModelTree.Title(capabilities), ModelTree.Title(file)));
+        Assert.Equal("Task controller capabilities", ModelTree.Kind(capabilities));
+        var details = ModelTree.Details(set, capabilities);
+        Assert.Equal("ControlFunctionName", details.Fields[0].Name);
+        Assert.NotNull(details.Fields[0].Note);
+        Assert.Equal("FileNameWithExtension", Assert.IsType<ModelDetails>(ModelTree.Details(set, file)).Fields[0].Name);
     }
 }

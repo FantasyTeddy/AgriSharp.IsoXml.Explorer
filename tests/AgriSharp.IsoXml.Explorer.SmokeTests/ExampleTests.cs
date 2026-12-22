@@ -559,6 +559,32 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Shows_an_element_of_the_smaller_lists_from_a_reference_and_from_an_address()
+    {
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await TreeItem("North field").ClickAsync();
+
+        // The partfield's crop type leads to its own details, though the navigator has no row for it.
+        await _page.Locator(".model-details .summary").GetByRole(AriaRole.Button, new() { Name = "Winter wheat" }).ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Winter wheat");
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=CTP1&scope=PFD1$"));
+        await Expect(_page.GetByRole(AriaRole.Tree, new() { Name = "Elements" }).Locator("[aria-selected=true]")).ToHaveCountAsync(0);
+
+        // What refers to it leads back.
+        await _page.Locator(".model-references").GetByRole(AriaRole.Button, new() { Name = "PFD1 · North field" }).ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("North field");
+
+        // An address may name one; the views are not narrowed to it.
+        await _page.GotoAsync("about:blank");
+        await _page.GotoAsync(site.Address + "#select=VPN1&scope=CTP1");
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("VPN1");
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=VPN1$"));
+        await Expect(_page.Locator(".nav-scope")).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Narrows_the_devices_and_problems_to_the_scope()
     {
         await TryTheExampleWithProblemsAsync();

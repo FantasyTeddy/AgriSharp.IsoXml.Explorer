@@ -78,7 +78,9 @@ public sealed record ModelChild(string Label, IsoElement? Target);
 /// <param name="Children">The child lists the element's kind has, the empty ones too.</param>
 /// <param name="UnknownAttributes">Attributes the standard does not define, as read.</param>
 /// <param name="UnknownElements">Child elements the standard does not define, as XML.</param>
-/// <param name="ReferencedBy">The main elements that refer to this one, directly or from their child elements.</param>
+/// <param name="ReferencedBy">
+/// The elements the page shows that refer to this one, directly or from their child elements.
+/// </param>
 public sealed record ModelDetails(
     string Code,
     string Title,
@@ -90,8 +92,9 @@ public sealed record ModelDetails(
     IReadOnlyList<IsoElement> ReferencedBy);
 
 /// <summary>
-/// The typed view of the main elements: customers, farms, partfields, tasks, devices, products and workers. The library
-/// has no generic way to walk its model, so each kind is written out here.
+/// The typed view of the elements the page shows: the main ones (customers, farms, partfields, tasks, devices, products
+/// and workers) and those of the set's smaller lists, e.g. crop types. The library has no generic way to walk its model,
+/// so each kind is written out here.
 /// </summary>
 public static class ModelTree
 {
@@ -115,15 +118,51 @@ public static class ModelTree
         ];
     }
 
-    /// <summary>Whether the tree shows this element, i.e. it is one of the main kinds.</summary>
-    public static bool Shows(IsoElement element) =>
+    /// <summary>
+    /// Whether the page shows this element on its own, to be chosen and its details shown: one of the main kinds
+    /// (see <see cref="IsMain"/>), or an element of the set's smaller lists, e.g. a crop type or a value presentation.
+    /// </summary>
+    public static bool Shows(IsoElement element) => IsMain(element) || element is IsoCropType or IsoProductGroup
+        or IsoValuePresentation or IsoColourLegend or IsoCodedComment or IsoCodedCommentGroup or IsoCulturalPractice
+        or IsoOperationTechnique or IsoBaseStation or IsoTaskControllerCapabilities or IsoAttachedFile;
+
+    /// <summary>
+    /// Whether the element is one of the main kinds, which <see cref="Groups"/> lists and the views can be narrowed to.
+    /// A kind added here or to <see cref="Shows"/> is added to <see cref="Lists"/> and <see cref="Kind"/> too.
+    /// </summary>
+    public static bool IsMain(IsoElement element) =>
         element is IsoCustomer or IsoFarm or IsoPartfield or IsoTask or IsoDevice or IsoProduct or IsoWorker;
 
-    /// <summary>The ID and the name, e.g. "TSK1 · Spring fertilizing".</summary>
+    /// <summary>
+    /// The root's lists of the elements the page shows (see <see cref="Shows"/>), by the code of their elements; the
+    /// lists themselves, not copies.
+    /// </summary>
+    internal static IReadOnlyList<(string Code, IReadOnlyList<IsoElement> Elements)> Lists(TaskDataSet set)
+    {
+        var root = set.TaskData;
+        return
+        [
+            ("PFD", root.Partfields), ("TSK", root.Tasks), ("DVC", root.Devices), ("PDT", root.Products),
+            ("FRM", root.Farms), ("CTR", root.Customers), ("WKR", root.Workers),
+            ("CTP", root.CropTypes), ("PGP", root.ProductGroups), ("VPN", root.ValuePresentations),
+            ("CLD", root.ColourLegends), ("CCT", root.CodedComments), ("CCG", root.CodedCommentGroups),
+            ("CPC", root.CulturalPractices), ("OTQ", root.OperationTechniques), ("BSN", root.BaseStations),
+            ("TCC", root.TaskControllerCapabilities), ("AFE", root.AttachedFiles),
+        ];
+    }
+
+    /// <summary>
+    /// The ID and the name, e.g. "TSK1 · Spring fertilizing"; for a kind without an ID, e.g. an attached file, the name.
+    /// </summary>
     public static string Title(IsoElement element)
     {
-        var id = Id(element) ?? "(no ID)";
         var name = NameOrNull(element);
+        if (element is not IIsoIdentifiable)
+        {
+            return string.IsNullOrWhiteSpace(name) ? Unnamed(Kind(element)) : name;
+        }
+
+        var id = Id(element) ?? "(no ID)";
         return string.IsNullOrWhiteSpace(name) ? id : $"{id} · {name}";
     }
 
@@ -149,7 +188,7 @@ public static class ModelTree
     /// <summary>How the page names an element that has no name and no ID, e.g. "Task without a name".</summary>
     public static string Unnamed(string kind) => $"{kind} without a name";
 
-    /// <summary>What kind of element it is, as the page calls it, e.g. "Partfield"; "Element" for kinds the tree does not show.</summary>
+    /// <summary>What kind of element it is, as the page calls it, e.g. "Partfield"; "Element" for kinds the page does not show.</summary>
     public static string Kind(IsoElement element) => element switch
     {
         IsoCustomer => "Customer",
@@ -160,6 +199,17 @@ public static class ModelTree
         IsoProduct => "Product",
         IsoWorker => "Worker",
         IsoDeviceElement => "Device element",
+        IsoCropType => "Crop type",
+        IsoProductGroup => "Product group",
+        IsoValuePresentation => "Value presentation",
+        IsoColourLegend => "Colour legend",
+        IsoCodedComment => "Coded comment",
+        IsoCodedCommentGroup => "Coded comment group",
+        IsoCulturalPractice => "Cultural practice",
+        IsoOperationTechnique => "Operation technique",
+        IsoBaseStation => "Base station",
+        IsoTaskControllerCapabilities => "Task controller capabilities",
+        IsoAttachedFile => "Attached file",
         _ => "Element",
     };
 
@@ -171,12 +221,14 @@ public static class ModelTree
             IsoCustomer c => Name(c.FirstName, c.LastName),
             IsoWorker w => Name(w.FirstName, w.LastName),
             IIsoDesignated d => d.Designator,
+            // An attached file has no ID and no name: its file name tells it from the others.
+            IsoAttachedFile a => a.FileNameWithExtension,
             _ => null,
         };
 
-    /// <summary>What the tree shows of an element.</summary>
+    /// <summary>What the page shows of an element.</summary>
     /// <param name="set">The set the element belongs to.</param>
-    /// <param name="element">An element the tree shows (see <see cref="Shows"/>), or the root of the set.</param>
+    /// <param name="element">An element the page shows (see <see cref="Shows"/>), or the root of the set.</param>
     /// <param name="diagnostics">
     /// The diagnostics shown for the set. Those about a missing or unreadable value of the element mark that value, as
     /// the model holds a default (or nothing) in its place.
@@ -318,6 +370,87 @@ public static class ModelTree
                 List(nameof(e.ObjectReferences), "DOR", e.ObjectReferences);
                 break;
 
+            // The set's smaller lists: what the main elements refer to, and what describes the set.
+            case IsoCropType c:
+                fields.Add(nameof(c.Id), c.Id);
+                fields.Add(nameof(c.Designator), c.Designator);
+                fields.Add(nameof(c.ProductGroup), c.ProductGroup);
+                List(nameof(c.Varieties), "CVT", c.Varieties);
+                break;
+
+            case IsoProductGroup g:
+                fields.Add(nameof(g.Id), g.Id);
+                fields.Add(nameof(g.Designator), g.Designator);
+                fields.Add(nameof(g.Type), g.Type is { } groupType ? EnumText(groupType) : null);
+                break;
+
+            case IsoValuePresentation v:
+                fields.Add(nameof(v.Id), v.Id);
+                fields.Add(nameof(v.Offset), Number<int>(v.Offset));
+                fields.Add(nameof(v.Scale), Number<double>(v.Scale));
+                fields.Add(nameof(v.NumberOfDecimals), Number<byte>(v.NumberOfDecimals));
+                fields.Add(nameof(v.UnitDesignator), v.UnitDesignator);
+                fields.Add(nameof(v.ColourLegend), v.ColourLegend);
+                break;
+
+            case IsoColourLegend l:
+                fields.Add(nameof(l.Id), l.Id);
+                fields.Add(nameof(l.DefaultColour), Number(l.DefaultColour));
+                List(nameof(l.Ranges), "CRG", l.Ranges);
+                break;
+
+            case IsoCodedComment c:
+                fields.Add(nameof(c.Id), c.Id);
+                fields.Add(nameof(c.Designator), c.Designator);
+                fields.Add(nameof(c.Scope), EnumText(c.Scope));
+                fields.Add(nameof(c.Group), c.Group);
+                List(nameof(c.ListValues), "CCL", c.ListValues);
+                break;
+
+            case IsoCodedCommentGroup g:
+                fields.Add(nameof(g.Id), g.Id);
+                fields.Add(nameof(g.Designator), g.Designator);
+                break;
+
+            case IsoCulturalPractice c:
+                fields.Add(nameof(c.Id), c.Id);
+                fields.Add(nameof(c.Designator), c.Designator);
+                List(nameof(c.OperationTechniqueReferences), "OTR", c.OperationTechniqueReferences);
+                break;
+
+            case IsoOperationTechnique o:
+                fields.Add(nameof(o.Id), o.Id);
+                fields.Add(nameof(o.Designator), o.Designator);
+                break;
+
+            case IsoBaseStation b:
+                fields.Add(nameof(b.Id), b.Id);
+                fields.Add(nameof(b.Designator), b.Designator);
+                fields.Add(nameof(b.Latitude), Number<double>(b.Latitude));
+                fields.Add(nameof(b.Longitude), Number<double>(b.Longitude));
+                fields.Add(nameof(b.Altitude), Number<long>(b.Altitude));
+                break;
+
+            case IsoTaskControllerCapabilities c:
+                fields.Add(nameof(c.ControlFunctionName), c.ControlFunctionName.ToString());
+                fields.Note(nameof(c.ControlFunctionName), NameFields(c.ControlFunctionName));
+                fields.Add(nameof(c.Designator), c.Designator);
+                fields.Add(nameof(c.VersionNumber), EnumText(c.VersionNumber));
+                fields.Add(nameof(c.ProvidedCapabilities), Number<byte>(c.ProvidedCapabilities));
+                fields.Add(nameof(c.NumberOfBoomsSectionControl), Number<byte>(c.NumberOfBoomsSectionControl));
+                fields.Add(nameof(c.NumberOfSectionsSectionControl), Number<byte>(c.NumberOfSectionsSectionControl));
+                fields.Add(nameof(c.NumberOfControlChannels), Number<byte>(c.NumberOfControlChannels));
+                break;
+
+            case IsoAttachedFile a:
+                fields.Add(nameof(a.FileNameWithExtension), a.FileNameWithExtension);
+                fields.Add(nameof(a.Preserve), EnumText(a.Preserve));
+                fields.Add(nameof(a.ManufacturerGln), a.ManufacturerGln);
+                fields.Add(nameof(a.FileType), Number<byte>(a.FileType));
+                fields.Add(nameof(a.FileVersion), a.FileVersion);
+                fields.Add(nameof(a.FileLength), Number(a.FileLength));
+                break;
+
             // The root, whose values the details show while no element is chosen.
             case IsoTaskData r:
                 fields.Add(nameof(r.VersionMajor), ((int)r.VersionMajor).ToString(CultureInfo.InvariantCulture));
@@ -349,7 +482,7 @@ public static class ModelTree
                 break;
 
             default:
-                throw new ArgumentException("The model tree does not show this kind of element.", nameof(element));
+                throw new ArgumentException("The page does not show this kind of element.", nameof(element));
         }
 
         var unknownAttributes = element.GetUnknownAttributes()
@@ -366,26 +499,40 @@ public static class ModelTree
             unknownElements,
             element is IsoTaskData or IsoDeviceElement
                 ? []
-                : [.. Groups(set).SelectMany(g => g.Elements).Where(e => References(e).Any(r => ReferenceEquals(r, element)))]);
+                : [.. Lists(set).SelectMany(l => l.Elements).Where(e => References(e).Any(r => ReferenceEquals(r, element)))]);
     }
 
-    // The elements a main element refers to, including through its allocations and treatment zones.
+    // The elements an element the page shows refers to, including through its allocations, treatment zones, guidance
+    // patterns and other child elements.
     private static IEnumerable<IsoElement> References(IsoElement element)
     {
         IEnumerable<IsoElement?> targets = element switch
         {
             IsoFarm f => [f.Customer?.Target],
-            IsoPartfield p => [p.Customer?.Target, p.Farm?.Target, p.CropType?.Target, p.CropVariety?.Target, p.Field?.Target],
+            IsoPartfield p =>
+            [
+                p.Customer?.Target, p.Farm?.Target, p.CropType?.Target, p.CropVariety?.Target, p.Field?.Target,
+                // The crop type of its variety, which the partfield may name without naming the crop type.
+                p.CropVariety?.Target?.Parent,
+                .. p.GuidanceGroups.SelectMany(g => g.Patterns).Select(g => g.BaseStation?.Target),
+            ],
             IsoTask t =>
             [
                 t.Customer?.Target, t.Farm?.Target, t.Partfield?.Target, t.ResponsibleWorker?.Target,
                 .. t.WorkerAllocations.Select(a => a.Worker?.Target),
                 .. t.DeviceAllocations.Select(a => a.Device?.Target),
-                .. t.ProductAllocations.SelectMany(a => new[] { a.Product?.Target, a.ProductSubType?.Target }),
+                .. t.ProductAllocations.SelectMany(a => new IsoElement?[] { a.Product?.Target, a.ProductSubType?.Target, a.ValuePresentation?.Target }),
                 .. t.Connections.SelectMany(c => new[] { c.FirstDevice?.Target, c.SecondDevice?.Target }),
-                .. t.TreatmentZones.SelectMany(z => Flatten(z.ProcessDataVariables)).Select(v => v.Product?.Target),
+                .. t.TreatmentZones.SelectMany(z => Flatten(z.ProcessDataVariables)).SelectMany(v => new IsoElement?[] { v.Product?.Target, v.ValuePresentation?.Target }),
+                .. t.CommentAllocations.Select(a => a.CodedComment?.Target),
+                .. t.OperationTechniquePractices.SelectMany(o => new IsoElement?[] { o.CulturalPractice?.Target, o.OperationTechnique?.Target }),
+                .. t.DataLogTriggers.Select(d => d.ValuePresentation?.Target),
             ],
-            IsoProduct p => [p.ProductGroup?.Target, .. p.ProductRelations.Select(r => r.Product?.Target)],
+            IsoProduct p => [p.ProductGroup?.Target, p.ValuePresentation?.Target, .. p.ProductRelations.Select(r => r.Product?.Target)],
+            IsoCropType c => [c.ProductGroup?.Target],
+            IsoValuePresentation v => [v.ColourLegend?.Target],
+            IsoCodedComment c => [c.Group?.Target],
+            IsoCulturalPractice c => [.. c.OperationTechniqueReferences.Select(r => r.OperationTechnique?.Target)],
             _ => [],
         };
         return targets.OfType<IsoElement>();
@@ -426,11 +573,11 @@ public static class ModelTree
             IsoGuidanceAllocation g => Named(g.GuidanceGroup),
             IsoCommentAllocation c => c.CodedComment is { } comment ? Named(comment) : (c.FreeText, null),
             IsoOperationTechniquePractice o => o.CulturalPractice is { } practice ? Named(practice) : Named(o.OperationTechnique),
+            IsoOperationTechniqueReference o => Named(o.OperationTechnique),
             IsoConnection c when c.FirstDevice is { } first && c.SecondDevice is { } second =>
                 ($"{Named(first).Label} – {Named(second).Label}", null),
             IsoTimeLog l => (l.FileName, null),
             IsoGrid g => (g.FileName, null),
-            IsoAttachedFile a => (a.FileNameWithExtension, null),
             IsoDeviceProcessData d when Read(nameof(d.ObjectId)) && Read(nameof(d.Ddi)) => (Joined(Number<ushort>(d.ObjectId), d.Designator ?? Ddi(d.Ddi)), null),
             IsoDeviceProperty d when Read(nameof(d.ObjectId)) && Read(nameof(d.Ddi)) => (Joined(Number<ushort>(d.ObjectId), d.Designator ?? Ddi(d.Ddi)), null),
             IsoDeviceValuePresentation v when Read(nameof(v.ObjectId)) => (Joined(Number<ushort>(v.ObjectId), v.UnitDesignator), null),

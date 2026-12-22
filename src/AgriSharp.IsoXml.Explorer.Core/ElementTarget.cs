@@ -5,7 +5,7 @@ using AgriSharp.IsoXml.Model;
 namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>Where a diagnostic leads in the model tree.</summary>
-/// <param name="Element">The element the tree shows: the one the diagnostic is about, or the main element holding it.</param>
+/// <param name="Element">The element the page shows: the one the diagnostic is about, or the element of the root holding it.</param>
 /// <param name="Within">
 /// The path below <paramref name="Element"/> of the element the diagnostic is about, e.g. <c>TZN[0]/PDV[0]</c>, or
 /// <see langword="null"/> if it is about <paramref name="Element"/> itself or the path is not known.
@@ -25,8 +25,8 @@ public sealed record ElementTarget(IsoElement Element, string? Within)
                 : segment));
 
     /// <summary>
-    /// Where a diagnostic leads: the main element that holds its <see cref="Diagnostic.Element"/>, or
-    /// <see langword="null"/> if it has none or the tree does not show it (e.g. the link list or the root).
+    /// Where a diagnostic leads: the element of the root that holds its <see cref="Diagnostic.Element"/>, or
+    /// <see langword="null"/> if it has none or the page does not show it (e.g. the link list or the root).
     /// </summary>
     public static ElementTarget? Of(Diagnostic diagnostic)
     {
@@ -47,8 +47,8 @@ public sealed record ElementTarget(IsoElement Element, string? Within)
             return null;
         }
 
-        // The element path names the element below the main one, e.g. ISO11783_TaskData/TSK[0]/TZN[0]/PDV[0] or, in
-        // an external file, XFC/PFD[2]/PLN[0]: the segments after the main element.
+        // The element path names the element below the root's, e.g. ISO11783_TaskData/TSK[0]/TZN[0]/PDV[0] or, in an
+        // external file, XFC/PFD[2]/PLN[0]: the segments after the root's element.
         var within = !ReferenceEquals(top, element) && diagnostic.Location.ElementPath?.Split('/') is { Length: > 2 } segments
             ? string.Join('/', segments[2..])
             : null;

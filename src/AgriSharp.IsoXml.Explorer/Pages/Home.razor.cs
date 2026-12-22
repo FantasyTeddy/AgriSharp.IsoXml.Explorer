@@ -568,7 +568,8 @@ public sealed partial class Home : IAsyncDisposable
             return;
         }
 
-        var scopeMissing = _scope.Address is not null && _scope.In(current) is null;
+        // The views narrow to a main element only, not e.g. to a crop type an address may name.
+        var scopeMissing = _scope.Address is not null && !(_scope.In(current) is { } scope && ModelTree.IsMain(scope.Element));
         if (scopeMissing)
         {
             _scope.Select(null);

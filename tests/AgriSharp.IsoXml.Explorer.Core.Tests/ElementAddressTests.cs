@@ -60,6 +60,22 @@ public class ElementAddressTests
     }
 
     [Fact]
+    public async Task Addresses_an_element_of_the_smaller_lists_by_its_ID_or_its_position()
+    {
+        var opened = await OpenAsync(withProblems: false);
+        var crop = opened.Set.TaskData.CropTypes[0];
+        var capabilities = new IsoTaskControllerCapabilities { Designator = "Terminal" };
+        opened.Set.TaskData.TaskControllerCapabilities.Add(capabilities);
+
+        var byId = ElementAddress.Of(opened.Set, new ElementTarget(crop, null))!;
+        var byPosition = ElementAddress.Of(opened.Set, new ElementTarget(capabilities, null))!;
+
+        Assert.Equal(("CTP1", "TCC[0]"), (byId.ToString(), byPosition.ToString()));
+        Assert.Same(crop, byId.Find(opened.Set)?.Element);
+        Assert.Same(capabilities, byPosition.Find(opened.Set)?.Element);
+    }
+
+    [Fact]
     public async Task Finds_nothing_for_an_element_the_set_does_not_have()
     {
         var opened = await OpenAsync(withProblems: false);
