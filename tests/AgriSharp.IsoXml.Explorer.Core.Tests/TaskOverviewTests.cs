@@ -1141,6 +1141,56 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_the_example_s_coded_comment_and_its_group()
+    {
+        var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
+        var root = set.TaskData;
+        var (ground, notes) = (root.CodedComments[0], root.CodedCommentGroups[0]);
+
+        var comment = TaskOverview.Summary(set, ground);
+        Assert.Equal("Global scope", comment.Scope);
+        Assert.Equal(["Dry", "Wet", "Waterlogged"], comment.Values);
+        Assert.Equal(new Named("Field notes", notes), comment.Group);
+        Assert.Equal([(root.Tasks[1], (string?)"Dry, Edge of the pond left standing")], comment.Tasks);
+
+        Assert.Equal([new Named("Ground conditions", ground, "Global")], TaskOverview.Summary(set, notes).Comments);
+    }
+
+    [Fact]
+    public void Sums_up_the_tasks_of_a_coded_comment_however_their_allocations_name_it()
+    {
+        var emoji = new IsoCodedComment { Id = new IsoId("CCT", 1), Designator = "Emoji comments", Scope = IsoCodedCommentScope.Point };
+        var smile = new IsoCodedCommentListValue { Id = new IsoId("CCL", 1), Designator = ":)" };
+        emoji.ListValues.Add(smile);
+        var (byComment, byValue, both, other) = (Task(1), Task(2), Task(3), Task(4));
+        byComment.CommentAllocations.Add(new IsoCommentAllocation { CodedComment = emoji });
+        byValue.CommentAllocations.Add(new IsoCommentAllocation { ListValue = smile });
+        byValue.CommentAllocations.Add(new IsoCommentAllocation { CodedComment = emoji, ListValue = smile });
+        both.CommentAllocations.Add(new IsoCommentAllocation { CodedComment = emoji, FreeText = "late" });
+        both.CommentAllocations.Add(new IsoCommentAllocation { ListValue = smile, FreeText = " " });
+        other.CommentAllocations.Add(new IsoCommentAllocation { FreeText = "Driver wrote this" });
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        set.TaskData.CodedComments.Add(emoji);
+        foreach (var task in new[] { byComment, byValue, both, other })
+        {
+            set.TaskData.Tasks.Add(task);
+        }
+
+        // Naming the comment alone chooses nothing; a value alone counts; several allocations of a task join, the same
+        // choice once; a free text alone is no one's.
+        var summary = TaskOverview.Summary(set, emoji);
+        Assert.Equal("Point scope", summary.Scope);
+        Assert.Null(summary.Group);
+        Assert.Equal([(byComment, (string?)null), (byValue, ":)"), (both, "late; :)")], summary.Tasks);
+
+        // A scope the schema does not name is not shown.
+        emoji.Scope = (IsoCodedCommentScope)9;
+        Assert.Null(TaskOverview.Summary(set, emoji).Scope);
+
+        static IsoTask Task(int n) => new() { Id = new IsoId("TSK", n), Designator = $"Task {n}", Status = IsoTaskStatus.Planned };
+    }
+
+    [Fact]
     public void Sums_up_a_colour_legend_by_its_ranges_its_default_and_who_uses_it()
     {
         var legend = new IsoColourLegend { Id = new IsoId("CLD", 1), DefaultColour = 232 };

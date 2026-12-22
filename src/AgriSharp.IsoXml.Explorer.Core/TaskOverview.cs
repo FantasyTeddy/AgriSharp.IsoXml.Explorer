@@ -49,6 +49,20 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>A coded comment (CCT) at a glance.</summary>
+/// <param name="Scope">Its scope as the schema names it, e.g. "Global scope"; none if it cannot be read.</param>
+/// <param name="Values">The names of its list values, which have no page of their own.</param>
+/// <param name="Group">Its group, if it names one.</param>
+/// <param name="Tasks">
+/// The tasks that use it, naming it or one of its values, each with what was chosen there: the value and the free text,
+/// e.g. "Dry, Edge of the pond left standing"; none if neither.
+/// </param>
+public sealed record CommentSummary(string? Scope, IReadOnlyList<string> Values, Named? Group, IReadOnlyList<(IsoTask Task, string? Chosen)> Tasks);
+
+/// <summary>A group of coded comments (CCG) at a glance.</summary>
+/// <param name="Comments">Its coded comments, each with its scope, e.g. "Global", as the note.</param>
+public sealed record CommentGroupSummary(IReadOnlyList<Named> Comments);
+
 /// <summary>A colour legend (CLD) at a glance.</summary>
 /// <param name="Pieces">The ranges along a bar, in the order of their lowest values; none without ranges.</param>
 /// <param name="Ranges">The ranges as lines, in the same order, e.g. "0 to 300" with "colour 1".</param>
@@ -846,6 +860,51 @@ public static class TaskOverview
             tasks,
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
     }
+
+    /// <summary>A coded comment at a glance: its scope, its values, its group and the tasks that use it.</summary>
+    /// <param name="set">The set the comment is in.</param>
+    /// <param name="comment">The coded comment.</param>
+    public static CommentSummary Summary(TaskDataSet set, IsoCodedComment comment)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(comment);
+
+        // A scope that cannot be read is held as none the schema names, so it has no name.
+        var scope = Scope(comment.Scope);
+
+        // An allocation is the comment's if it names the comment or one of its values; it may name only either.
+        bool Uses(IsoCommentAllocation a) =>
+            ReferenceEquals(a.CodedComment?.Target, comment) || ReferenceEquals(a.ListValue?.Target?.Parent, comment);
+        string? Chosen(IsoCommentAllocation a) => Joined(", ", Name(a.ListValue)?.Text, Given(a.FreeText));
+
+        return new CommentSummary(
+            scope is null ? null : scope + " scope",
+            [.. comment.ListValues.Select(ModelTree.Name)],
+            Name(comment.Group),
+            [.. set.TaskData.Tasks
+                .Where(t => t.CommentAllocations.Any(Uses))
+                .Select(t => (t, Joined("; ", [.. t.CommentAllocations.Where(Uses).Select(Chosen).OfType<string>().Distinct()])))]);
+    }
+
+    /// <summary>A group of coded comments at a glance: its comments, each with its scope.</summary>
+    /// <param name="set">The set the group is in.</param>
+    /// <param name="group">The group.</param>
+    public static CommentGroupSummary Summary(TaskDataSet set, IsoCodedCommentGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(group);
+        return new CommentGroupSummary(
+            [.. set.TaskData.CodedComments.Where(c => ReferenceEquals(c.Group?.Target, group)).Select(c => new Named(ModelTree.Name(c), c, Scope(c.Scope)))]);
+    }
+
+    // A coded comment's scope as the schema names it; none for a value the schema does not name.
+    private static string? Scope(IsoCodedCommentScope scope) => scope switch
+    {
+        IsoCodedCommentScope.Point => "Point",
+        IsoCodedCommentScope.Global => "Global",
+        IsoCodedCommentScope.Continuous => "Continuous",
+        _ => null,
+    };
 
     /// <summary>A colour legend at a glance: its ranges with their colours, its default colour and who uses it.</summary>
     /// <param name="set">The set the legend is in.</param>

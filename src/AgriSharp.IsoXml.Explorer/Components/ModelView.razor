@@ -497,6 +497,60 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_commentSummary is { } comment)
+            {
+                @* A coded comment at a glance: its scope as the schema names it, its values, which have no page of their
+                   own, its group, the tasks that use it with what was chosen there; nothing if it has none of these. *@
+                @if (comment.Scope is not null || comment.Values.Count > 0 || comment.Group is not null || comment.Tasks.Count > 0)
+                {
+                <dl class="summary">
+                    @if (comment.Scope is { } scope)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="scope" /></span><span class="visually-hidden">Scope</span></dt>
+                            <dd><span class="summary-line">@scope</span></dd>
+                        </div>
+                    }
+                    @if (comment.Values.Count > 0)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="elements" /></span><span class="visually-hidden">Values</span></dt>
+                            <dd>
+                                @Items([.. comment.Values.Take(TasksShown)], PlainItem)
+                                @More(comment.Values.Count)
+                            </dd>
+                        </div>
+                    }
+                    @if (comment.Group is { } commentGroup)
+                    {
+                        <div class="summary-row">
+                            <dt><span class="summary-pic"><Icon Name="comments" /></span><span class="visually-hidden">Group</span></dt>
+                            <dd><span class="summary-line">@Link(commentGroup)</span></dd>
+                        </div>
+                    }
+                    @if (comment.Tasks.Count > 0)
+                    {
+                        @TaskRows(_holderTasks, comment.Tasks.Count)
+                    }
+                </dl>
+                }
+            }
+            else if (_commentGroupSummary is { } comments)
+            {
+                @* A group of coded comments at a glance: its comments, each with its scope; nothing if it has none. *@
+                @if (comments.Comments.Count > 0)
+                {
+                <dl class="summary">
+                    <div class="summary-row">
+                        <dt><span class="summary-pic"><Icon Name="comment" /></span><span class="visually-hidden">Coded comments</span></dt>
+                        <dd>
+                            @Items([.. comments.Comments.Take(TasksShown)], FarmItem)
+                            @More(comments.Comments.Count)
+                        </dd>
+                    </div>
+                </dl>
+                }
+            }
             else if (_legendSummary is { } colours)
             {
                 @* A colour legend at a glance: its ranges, pictured by an upright bar as tall as their lines, each range as
@@ -1038,6 +1092,9 @@
                 }
             </span>
         </span>;
+
+    // A text without a page, e.g. a coded comment's value.
+    private static RenderFragment PlainItem(string text) => @<span class="summary-line">@text</span>;
 
     // A colour of a colour legend: its swatch and what it stands for, e.g. "0 to 300", with its colour code below.
     private static RenderFragment ColourItem(ColourLine colour) =>

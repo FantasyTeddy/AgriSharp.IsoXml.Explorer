@@ -67,6 +67,8 @@ public sealed partial class ModelView : IAsyncDisposable
     private AttachedFileSummary? _fileSummary;
     private CropSummary? _cropSummary;
     private ColourLegendSummary? _legendSummary;
+    private CommentSummary? _commentSummary;
+    private CommentGroupSummary? _commentGroupSummary;
     private ProductGroupSummary? _groupSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
@@ -320,7 +322,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _cropSummary, _groupSummary, _legendSummary, _holderTasks) = (null, null, null, null, null, null, null, null, null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _cropSummary, _groupSummary, _legendSummary, _commentSummary, _commentGroupSummary, _holderTasks) = (null, null, null, null, null, null, null, null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -378,6 +380,12 @@ public sealed partial class ModelView : IAsyncDisposable
                 _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _presentationSummary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
                     .Select(t => (t.Card, t.Note + ", " + uses[t.Card.Task]))];
                 break;
+            case IsoCodedComment comment:
+                ShowComment(TaskOverview.Summary(Set.Set, comment), diagnostics);
+                break;
+            case IsoCodedCommentGroup commentGroup:
+                _commentGroupSummary = TaskOverview.Summary(Set.Set, commentGroup);
+                break;
             case IsoColourLegend legend:
                 _legendSummary = TaskOverview.Summary(Set.Set, legend);
                 break;
@@ -429,6 +437,8 @@ public sealed partial class ModelView : IAsyncDisposable
                 .Concat(_productSummary is { } productListed ? [.. productListed.Tasks, .. productListed.PartOf.Select(u => u.Mixture.Target).OfType<IsoElement>()] : [])
                 .Concat(_workerSummary?.Tasks ?? [])
                 .Concat(_presentationSummary is { } presentationListed ? [.. presentationListed.Tasks.Select(t => t.Task), .. presentationListed.Products.Select(p => p.Target).OfType<IsoElement>()] : [])
+                .Concat(_commentSummary is { } commentListed ? [.. commentListed.Tasks.Select(t => t.Task)] : [])
+                .Concat(_commentGroupSummary is { } commentGroupListed ? [.. commentGroupListed.Comments.Select(c => c.Target).OfType<IsoElement>()] : [])
                 .Concat(_legendSummary is { } legendListed ? [.. legendListed.Presentations.Select(p => p.Target).OfType<IsoElement>()] : [])
                 .Concat(_cropSummary is { } cropListed ? [.. cropListed.Partfields.Select(p => p.Target).OfType<IsoElement>()] : [])
                 .Concat(_groupSummary is { } groupListed ? [.. groupListed.Products.Select(p => p.Target).OfType<IsoElement>(), .. groupListed.CropTypes.Select(c => c.Target).OfType<IsoElement>()] : [])
@@ -492,6 +502,15 @@ public sealed partial class ModelView : IAsyncDisposable
         var with = summary.Tasks.ToDictionary(t => (object)t.Task, t => t.With, ReferenceEqualityComparer.Instance);
         _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, summary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
             .Select(t => with[t.Card.Task] is { } other ? (t.Card, t.Note + ", " + other) : t)];
+    }
+
+    // A coded comment and the tasks that use it, each with its status and day and what was chosen there.
+    private void ShowComment(CommentSummary summary, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        _commentSummary = summary;
+        var chosen = summary.Tasks.ToDictionary(t => (object)t.Task, t => t.Chosen, ReferenceEqualityComparer.Instance);
+        _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, summary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
+            .Select(t => chosen[t.Card.Task] is { } what ? (t.Card, t.Note + ", " + what) : t)];
     }
 
     // A colour legend's range on its bar: where it sits, at most 2px from the end so that a range there still shows, in
