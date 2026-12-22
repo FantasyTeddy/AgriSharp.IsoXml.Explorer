@@ -36,7 +36,7 @@
                             }
                         </td>
                         <td>@Kind(file.Kind)</td>
-                        <td class="number">@(file.Size is { } size ? FormatSize(size) : "–")</td>
+                        <td class="number">@(file.Size is { } size ? Counts.Size(size) : "–")</td>
                         <td>
                             @if (file.UnavailableReason is { } reason)
                             {
@@ -134,13 +134,5 @@
         SetFileKind.External => "Elements of the main file",
         SetFileKind.LinkList => "Link list",
         _ => "Other data",
-    };
-
-    // The page is in English, so numbers are written the English way whatever the browser's language.
-    private static string FormatSize(long bytes) => bytes switch
-    {
-        < 1000 => string.Create(CultureInfo.InvariantCulture, $"{bytes} B"),
-        < 1_000_000 => string.Create(CultureInfo.InvariantCulture, $"{bytes / 1000.0:0.#} kB"),
-        _ => string.Create(CultureInfo.InvariantCulture, $"{bytes / 1_000_000.0:0.#} MB"),
     };
 }

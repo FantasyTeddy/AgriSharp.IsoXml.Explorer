@@ -49,6 +49,15 @@ public sealed record WorkedSpan(string Text, string? Offset, WorkedTimeline? Tim
 /// <param name="Pieces">The periods in the order they start.</param>
 public sealed record WorkedTimeline(string Dates, string From, string To, IReadOnlyList<WorkedPiece> Pieces);
 
+/// <summary>An attached file (AFE) at a glance.</summary>
+/// <param name="Holds">
+/// What the file is: "Link list" with its groups and links, e.g. "2 groups, 4 links", "empty" or "could not be read";
+/// another file's size, e.g. "400 B", or "In the set" where its size is not known, with "could not be read" below if
+/// the set cannot use it; or "Not in the set" with the length the attached file states.
+/// </param>
+/// <param name="Kept">Whether the task controller keeps it, e.g. "Kept by the task controller"; none if not stated.</param>
+public sealed record AttachedFileSummary(SummaryLine Holds, SummaryLine? Kept);
+
 /// <summary>A cultural practice (CPC) or an operation technique (OTQ) at a glance.</summary>
 /// <param name="RelatedKind">What <paramref name="Related"/> lists: "Operation techniques" or "Cultural practices".</param>
 /// <param name="Related">A practice's operation techniques, or the practices a technique belongs to.</param>
@@ -807,6 +816,46 @@ public static class TaskOverview
             Bar(presentation.ColourLegend),
             tasks,
             [.. root.Products.Where(p => ReferenceEquals(p.ValuePresentation?.Target, presentation)).Select(p => new Named(ModelTree.Name(p), p, "quantities"))]);
+    }
+
+    /// <summary>An attached file at a glance: what the file is and whether the task controller keeps it.</summary>
+    /// <param name="set">The set the file is attached to.</param>
+    /// <param name="file">The attached file.</param>
+    /// <param name="diagnostics">What loading reported, which says whether a link list could not be read.</param>
+    public static AttachedFileSummary Summary(TaskDataSet set, IsoAttachedFile file, IEnumerable<Diagnostic>? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(file);
+        var stated = file.FileLength is { } length ? "stated as " + Counts.Of(length, "byte", "bytes") : null;
+        SummaryLine holds;
+        if (string.Equals(file.FileNameWithExtension, "LINKLIST.XML", StringComparison.OrdinalIgnoreCase))
+        {
+            // The set holds the link list apart from its other files, read; one it cannot read or open, e.g. a damaged
+            // zip entry, it keeps unread.
+            holds = set.LinkList is { } list
+                ? new SummaryLine("Link list", list.Groups.Count == 0
+                    ? "empty"
+                    : Counts.Of(list.Groups.Count, "group", "groups") + ", " + Counts.Of(list.Groups.Sum(g => g.Links.Count), "link", "links"))
+                : diagnostics?.Any(d => d.Descriptor == IsoXmlDiagnostics.LinkListUnreadable
+                    || (d.Descriptor == IsoXmlDiagnostics.FileUnavailable
+                        && string.Equals(Path.GetFileName(d.Location.FilePath), "LINKLIST.XML", StringComparison.OrdinalIgnoreCase))) == true
+                    ? new SummaryLine("Link list", "could not be read")
+                    : new SummaryLine("Not in the set", stated);
+        }
+        else
+        {
+            holds = set.Files.Find(file.FileNameWithExtension) is { } found
+                ? new SummaryLine(found.Length is { } size ? Counts.Size(size) : "In the set", found.IsAvailable ? null : "could not be read")
+                : new SummaryLine("Not in the set", stated);
+        }
+
+        var kept = file.Preserve switch
+        {
+            IsoAttachedFilePreserve.PreserveAndReturn => new SummaryLine("Kept by the task controller", "and sent back to the farm management software"),
+            IsoAttachedFilePreserve.NotRequired => new SummaryLine("May be discarded", "the task controller need not keep it"),
+            _ => null,
+        };
+        return new AttachedFileSummary(holds, kept);
     }
 
     /// <summary>A cultural practice at a glance: its operation techniques, each once, and the tasks that name it.</summary>

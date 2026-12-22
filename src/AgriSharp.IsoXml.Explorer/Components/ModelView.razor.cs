@@ -64,6 +64,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private WorkerSummary? _workerSummary;
     private PresentationSummary? _presentationSummary;
     private PracticeSummary? _practiceSummary;
+    private AttachedFileSummary? _fileSummary;
     private IReadOnlyList<(TaskCard Card, string Note)> _holderTasks = [];
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
@@ -316,7 +317,7 @@ public sealed partial class ModelView : IAsyncDisposable
 
         _shownTarget = target;
         (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
-        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _holderTasks) = (null, null, null, null, null, null, []);
+        (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _holderTasks) = (null, null, null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
         {
@@ -373,6 +374,9 @@ public sealed partial class ModelView : IAsyncDisposable
                 // What in the task takes it, after the task's status and day.
                 _holderTasks = [.. TaskOverview.Noted(Set.Set, TaskOverview.Cards(Set.Set, _presentationSummary.Tasks.Take(TasksShown).Select(t => t.Task), diagnostics, Names))
                     .Select(t => (t.Card, t.Note + ", " + uses[t.Card.Task]))];
+                break;
+            case IsoAttachedFile file:
+                _fileSummary = TaskOverview.Summary(Set.Set, file, diagnostics);
                 break;
             case IsoCulturalPractice practice:
                 ShowPractice(TaskOverview.Summary(Set.Set, practice), diagnostics);

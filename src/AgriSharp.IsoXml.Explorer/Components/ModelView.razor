@@ -497,6 +497,14 @@
                     @TaskRows(_holderTasks, workerSummary.Tasks.Count)
                 </dl>
             }
+            else if (_fileSummary is { } attached)
+            {
+                @* An attached file at a glance: what the file is, whether the task controller keeps it. *@
+                <dl class="summary">
+                    @SummaryRow("file", "Holds", attached.Holds)
+                    @SummaryRow("monitor", "Kept", attached.Kept)
+                </dl>
+            }
             else if (_practiceSummary is { } practice)
             {
                 @* A cultural practice or an operation technique at a glance: the other kind it goes with, the tasks that

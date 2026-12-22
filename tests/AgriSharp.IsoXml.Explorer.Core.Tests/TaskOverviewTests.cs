@@ -970,6 +970,75 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public async Task Sums_up_an_attached_file_by_what_it_is_and_whether_it_is_kept()
+    {
+        var store = new MemoryTaskDataStore();
+        store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<CTR A=\"CTR1\" B=\"Hansen\"/><PFD A=\"PFD1\" C=\"North\" D=\"1\"/>"
+            + "<AFE A=\"LINKLIST.XML\" B=\"1\" C=\"\" D=\"1\"/><AFE A=\"TEST1234.BIN\" B=\"2\" C=\"0614141000111\" D=\"128\" F=\"400\"/>"
+            + "<AFE A=\"GONE0001.BIN\" B=\"2\" C=\"0614141000111\" D=\"128\" F=\"1\"/></ISO11783_TaskData>"));
+        store.SetFile("LINKLIST.XML", Encoding.UTF8.GetBytes(
+            "<ISO11783LinkList VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<LGP A=\"LGP1\" B=\"1\"><LNK A=\"CTR1\" B=\"{1059B14E-929F-4C4C-BCD4-C4F52A6A076A}\"/></LGP>"
+            + "<LGP A=\"LGP2\" B=\"1\"><LNK A=\"PFD1\" B=\"{92043685-072D-4CAA-B3A8-C1E9D23BDB31}\"/><LNK A=\"CTR1\" B=\"{1059B14E-929F-4C4C-BCD4-C4F5286A07DA}\"/></LGP>"
+            + "</ISO11783LinkList>"));
+        store.SetFile("TEST1234.BIN", new byte[400]);
+        var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+        var set = loaded.TaskDataSet;
+        var files = set.TaskData.AttachedFiles;
+
+        // The link list by its groups and links; another file by its size; one the set lacks by the length it states.
+        Assert.Equal(
+            new AttachedFileSummary(
+                new SummaryLine("Link list", "2 groups, 3 links"),
+                new SummaryLine("May be discarded", "the task controller need not keep it")),
+            TaskOverview.Summary(set, files[0], loaded.Diagnostics));
+        Assert.Equal(
+            new AttachedFileSummary(
+                new SummaryLine("400 B", null),
+                new SummaryLine("Kept by the task controller", "and sent back to the farm management software")),
+            TaskOverview.Summary(set, files[1], loaded.Diagnostics));
+        Assert.Equal(new SummaryLine("Not in the set", "stated as 1 byte"), TaskOverview.Summary(set, files[2], loaded.Diagnostics).Holds);
+
+        // A Preserve value the schema does not name says nothing about keeping the file.
+        files[2].Preserve = (IsoAttachedFilePreserve)3;
+        Assert.Null(TaskOverview.Summary(set, files[2], loaded.Diagnostics).Kept);
+    }
+
+    [Fact]
+    public async Task Says_whether_an_attached_link_list_is_empty_could_not_be_read_or_is_missing()
+    {
+        const string TaskData =
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<AFE A=\"LINKLIST.XML\" B=\"2\" C=\"\" D=\"1\"/></ISO11783_TaskData>";
+        async Task<SummaryLine> Holds(string? linkList)
+        {
+            var store = new MemoryTaskDataStore();
+            store.SetFile("TASKDATA.XML", Encoding.UTF8.GetBytes(TaskData));
+            if (linkList is not null)
+            {
+                store.SetFile("LINKLIST.XML", Encoding.UTF8.GetBytes(linkList));
+            }
+
+            var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: TestContext.Current.CancellationToken);
+            return TaskOverview.Summary(loaded.TaskDataSet, loaded.TaskDataSet.TaskData.AttachedFiles[0], loaded.Diagnostics).Holds;
+        }
+
+        Assert.Equal(
+            new SummaryLine("Link list", "empty"),
+            await Holds("<ISO11783LinkList VersionMajor=\"4\" VersionMinor=\"2\" ManagementSoftwareManufacturer=\"CNH\" ManagementSoftwareVersion=\"2\" DataTransferOrigin=\"2\"/>"));
+        Assert.Equal(new SummaryLine("Link list", "could not be read"), await Holds("<ISO11783LinkList"));
+        Assert.Equal(new SummaryLine("Not in the set", null), await Holds(null));
+    }
+
+    [Theory]
+    [InlineData(400, "400 B")]
+    [InlineData(6400, "6.4 kB")]
+    [InlineData(1_234_567, "1.2 MB")]
+    public void Writes_a_file_size_as_the_files_list_does(long bytes, string text) => Assert.Equal(text, Counts.Size(bytes));
+
+    [Fact]
     public void Sums_up_a_cultural_practice_and_an_operation_technique_by_each_other_and_their_tasks()
     {
         var deep = new IsoOperationTechnique { Id = new IsoId("OTQ", 1), Designator = "Deep Drilling" };
