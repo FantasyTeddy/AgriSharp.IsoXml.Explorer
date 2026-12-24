@@ -294,8 +294,10 @@
         <a href="." class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
-    <!-- Both run once the page is parsed, the homepage's first: it works while the app still loads. -->
-    <script type="module" src="js/home.js"></script>
+    <!-- Both run once the page is parsed, the homepage's first: it works while the app still loads.
+         Imported rather than named as the source, so that the import map applies as it does to the app's own import:
+         under another address the script would run twice. -->
+    <script type="module">import './js/home.js';</script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js" defer></script>
 </body>
 
