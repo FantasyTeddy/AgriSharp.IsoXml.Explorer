@@ -10,7 +10,7 @@
         <span>@name</span>
     </span>
     <div class="diagnostic-body">
-        <p class="diagnostic-message">@Entry.Diagnostic.Message</p>
+        <p class="diagnostic-message">@ProblemText.Of(Entry.Diagnostic)</p>
         <p class="diagnostic-meta">
             @if (Entry.HelpUrl is { } help)
             {

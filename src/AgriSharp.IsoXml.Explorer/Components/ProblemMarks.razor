@@ -20,7 +20,7 @@
                         @(where + ": ")
                     }
                 }
-                @(entry.Diagnostic.Message + " ")
+                @(ProblemText.Of(entry.Diagnostic) + " ")
                 @if (entry.HelpUrl is { } help)
                 {
                     <a class="problem-mark-code" href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @entry.Diagnostic.Code means (opens in a new tab)">@entry.Diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>

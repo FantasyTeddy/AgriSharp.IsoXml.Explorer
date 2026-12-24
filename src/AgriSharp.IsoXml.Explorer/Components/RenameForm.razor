@@ -115,7 +115,7 @@
         }
         else if (_typed[index] == _shown[index])
         {
-            problems.AddRange(Diagnostics.Where(d => _fields[index].IsAbout(d.Diagnostic)).Select(d => d.Diagnostic.Message));
+            problems.AddRange(Diagnostics.Where(d => _fields[index].IsAbout(d.Diagnostic)).Select(d => ProblemText.Of(d.Diagnostic)));
         }
 
         return problems;

@@ -17,7 +17,7 @@
                 </p>
                 @Where(only)
             </div>
-            <p class="problem-message">@only.Diagnostic.Message</p>
+            <p class="problem-message">@ProblemText.Of(only.Diagnostic)</p>
         }
         else
         {
@@ -25,7 +25,7 @@
             @foreach (var entry in Subject.Entries)
             {
                 <div class="problem-line">
-                    <p class="problem-message">@entry.Diagnostic.Message</p>
+                    <p class="problem-message">@ProblemText.Of(entry.Diagnostic)</p>
                     @Where(entry)
                 </div>
                 @if (ElementTarget.Of(entry.Diagnostic) is { WithinText: { } inside } target)

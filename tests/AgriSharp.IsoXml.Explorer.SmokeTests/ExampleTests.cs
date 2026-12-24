@@ -725,7 +725,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var shown = _page.Locator(".problem-mark[data-shown]");
 
         await Row("ISOX2006").ClickAsync();
-        await Expect(shown).ToContainTextAsync("only numerically");
+        await Expect(shown).ToContainTextAsync("only by its number");
         await Expect(shown).ToBeInViewportAsync();
 
         // One inside the task: its message says where, so the details do not say it again.
@@ -804,7 +804,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // A click anywhere in a row chooses the element, which is then marked in every kind; a problem inside it leads
         // there.
-        await view.GetByText("Required attribute IsoProcessDataVariable.Value").ClickAsync();
+        await view.GetByText("Value (PDV.B) is required but missing").ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Spring fertilizing");
         await _page.WaitForURLAsync(new Regex("select=TSK1/TZN"));
         await Expect(view.Locator(".problem-row[aria-current=true]")).ToHaveCountAsync(3);
