@@ -36,9 +36,26 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
     public Uri? HelpUrl => Diagnostic.Descriptor.HelpLink;
 
     /// <summary>The file the problem is in with its line, each if known, e.g. "TASKDATA/TASKDATA.XML, line 9".</summary>
-    public string? FileText => Diagnostic.Location.FilePath is not { Length: > 0 } file
-        ? null
-        : (ReadAt?.Line ?? Diagnostic.Location.Line) is { } line ? $"{file}, line {line}" : file;
+    public string? FileText => Diagnostic.Location.FilePath is { Length: > 0 } file ? WithLine(file) : null;
+
+    /// <summary>
+    /// As <see cref="FileText"/> without the folder, e.g. "TASKDATA.XML, line 9", unless files in several folders share
+    /// the name.
+    /// </summary>
+    /// <param name="sharedNames">The names that several files have; see <see cref="DiagnosticList.SharedNames"/>.</param>
+    public string? ShortFileText(IReadOnlySet<string> sharedNames)
+    {
+        ArgumentNullException.ThrowIfNull(sharedNames);
+        if (Diagnostic.Location.FilePath is not { Length: > 0 } file)
+        {
+            return null;
+        }
+
+        var name = DiagnosticList.FileName(file);
+        return WithLine(sharedNames.Contains(name) ? file : name);
+    }
+
+    private string WithLine(string file) => (ReadAt?.Line ?? Diagnostic.Location.Line) is { } line ? $"{file}, line {line}" : file;
 
     /// <summary>
     /// Where the problem is, for the user: the file with its line, the element below the root (e.g. <c>TSK[1]</c>) and

@@ -55,14 +55,30 @@
     font-weight: 400;
 }
 
-.problem-message + .problem-message {
+/* The place at the end of the line, or below where there is no room for both. */
+.problem-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+}
+
+.problem-line > .problem-message {
+    flex: 1 1 16rem;
+}
+
+/* The next of several problems. */
+.problem-body > .problem-line:not(:first-child, .problem-subject + .problem-line) {
     margin-top: var(--space-2);
 }
 
 .problem-where {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
     color: var(--text-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+.problem-within {
     font-size: var(--text-sm);
 }

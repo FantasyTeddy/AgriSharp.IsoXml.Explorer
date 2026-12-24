@@ -598,7 +598,16 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await TreeItem("Spring fertilizing").ClickAsync();
         await Tab("Problems").ClickAsync();
         var problemsBar = _page.Locator("#view-problems .scope-bar");
-        await Expect(problemsBar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Showing 4 of 12 problems related to\s+task\s+Spring fertilizing\s*$"));
+        await Expect(problemsBar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Showing 4 of 12 problems: 3 on\s+task\s+Spring fertilizing, 1 on related elements\s*$"));
+        // Its own apart from its partfield's.
+        var sections = _page.Locator("#view-problems .problem-section");
+        await Expect(sections.Locator("h3")).ToHaveTextAsync(["On Spring fertilizing", "On related elements"]);
+        await Expect(sections.First.Locator(".problem-row")).ToHaveCountAsync(3);
+        await Expect(sections.Last.Locator(".problem-row")).ToHaveTextAsync(new Regex("North field"));
+        var errors = _page.Locator("#view-problems .chip").Filter(new() { HasText = "Errors" });
+        await errors.ClickAsync();
+        await Expect(sections.Last).ToContainTextAsync("No errors.");
+        await _page.Locator("#view-problems .chip").First.ClickAsync();
         await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(4);
         await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+4\s*$"));
         await Tab("Devices").ClickAsync();
@@ -619,6 +628,13 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
         await Tab("Problems").ClickAsync();
         await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(12);
+
+        // A device without problems of its own says so above those of its tasks.
+        await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Devices" }).ClickAsync();
+        await _page.Keyboard.PressAsync("ArrowRight");
+        await TreeItem("Sprayer").ClickAsync();
+        await Expect(sections.First).ToHaveTextAsync(new Regex(@"^\s*On Sprayer\s*No problems\.\s*$"));
+        await Expect(sections.Last.Locator(".problem-row")).ToHaveCountAsync(4);
 
         // A partfield without problems says so; Show all moves the focus to the heading.
         await TreeItem("West field").ClickAsync();

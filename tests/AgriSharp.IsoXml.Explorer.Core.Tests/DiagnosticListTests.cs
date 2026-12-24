@@ -125,6 +125,23 @@ public class DiagnosticListTests
     }
 
     [Fact]
+    public void Names_the_file_without_its_folder_unless_another_file_has_the_name()
+    {
+        var entry = new DiagnosticEntry(At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 9), DiagnosticOrigin.Loading);
+        var atRoot = new DiagnosticEntry(At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA.XML", null), DiagnosticOrigin.Loading);
+        var nowhere = new DiagnosticEntry(Diagnostic("ISOX1005", null, null), DiagnosticOrigin.Loading);
+
+        var one = DiagnosticList.SharedNames(["TASKDATA/TASKDATA.XML", "TASKDATA/PFD00001.XML"]);
+        Assert.Empty(one);
+        Assert.Equal("TASKDATA.XML, line 9", entry.ShortFileText(one));
+        Assert.Equal("TASKDATA.XML", atRoot.ShortFileText(one));
+        Assert.Null(nowhere.ShortFileText(one));
+
+        var two = DiagnosticList.SharedNames(["TASKDATA/TASKDATA.XML", "Old/taskdata.xml"]);
+        Assert.Equal("TASKDATA/TASKDATA.XML, line 9", entry.ShortFileText(two));
+    }
+
+    [Fact]
     public void Links_to_the_code_s_documentation_at_the_package_s_version_tag()
     {
         var builtIn = new DiagnosticEntry(

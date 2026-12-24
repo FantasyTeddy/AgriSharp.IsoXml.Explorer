@@ -5,7 +5,56 @@
 <li class="problem-row @(Subject.Element is null ? null : "problem-choice")" aria-current="@(Chosen ? "true" : null)" @onclick="ShowAsync">
     <Icon Name="@(Subject.Element is { } kind ? KindIcons.Of(kind.ElementCode) : Subject.File is null ? "holds" : "file")" />
     <div class="problem-body">
-        <p class="problem-subject">
+        @if (Subject.Entries is [var only])
+        {
+            <div class="problem-line">
+                <p class="problem-subject">
+                    @Name
+                    @if (ElementTarget.Of(only.Diagnostic)?.WithinText is { } within)
+                    {
+                        <span class="muted">@within</span>
+                    }
+                </p>
+                @Where(only)
+            </div>
+            <p class="problem-message">@only.Diagnostic.Message</p>
+        }
+        else
+        {
+            <p class="problem-subject">@Name</p>
+            @foreach (var entry in Subject.Entries)
+            {
+                <div class="problem-line">
+                    <p class="problem-message">@entry.Diagnostic.Message</p>
+                    @Where(entry)
+                </div>
+                @if (ElementTarget.Of(entry.Diagnostic) is { WithinText: { } inside } target)
+                {
+                    <button type="button" class="link-button problem-within" @onclick="() => OnShow.InvokeAsync(target)" @onclick:stopPropagation>@inside</button>
+                }
+            }
+        }
+    </div>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProblemSubject Subject { get; set; } = null!;
+
+    /// <summary>The file names shown with their folder, as several files have them.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlySet<string> SharedNames { get; set; } = null!;
+
+    /// <summary>Whether the element is the chosen one.</summary>
+    [Parameter]
+    public bool Chosen { get; set; }
+
+    /// <summary>Called with the element the problems are about, when the user chooses it.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    private RenderFragment Name =>
+        @<text>
             @if (Subject.Element is { } element)
             {
                 var name = ModelTree.Name(element);
@@ -19,49 +68,14 @@
             {
                 <span>@(Subject.File ?? "The set")</span>
             }
-        </p>
-        @foreach (var entry in Subject.Entries)
-        {
-            var target = ElementTarget.Of(entry.Diagnostic);
-            <p class="problem-message">
-                @entry.Diagnostic.Message
-                <span class="problem-where">
-                    @if (target?.WithinText is { } within)
-                    {
-                        @if (Subject.Entries.Count == 1)
-                        {
-                            <span>@within</span>
-                        }
-                        else
-                        {
-                            <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)" @onclick:stopPropagation>@within</button>
-                        }
-                    }
-                    @if (target is not null && entry.FileText is { } file)
-                    {
-                        <span>@file</span>
-                    }
-                    else if (target is null && entry.LocationText is { Length: > 0 } where && where != Subject.File)
-                    {
-                        <span>@where</span>
-                    }
-                </span>
-            </p>
-        }
-    </div>
-</li>
+        </text>;
 
-@code {
-    [Parameter, EditorRequired]
-    public ProblemSubject Subject { get; set; } = null!;
-
-    /// <summary>Whether the element is the chosen one.</summary>
-    [Parameter]
-    public bool Chosen { get; set; }
-
-    /// <summary>Called with the element the problems are about, when the user chooses it.</summary>
-    [Parameter]
-    public EventCallback<ElementTarget> OnShow { get; set; }
+    // The file and line; without an element, the rest of the place after the file, which heads the row.
+    private RenderFragment Where(DiagnosticEntry entry)
+    {
+        var text = Subject.Element is not null ? entry.ShortFileText(SharedNames) : entry.LocationText[(Subject.File?.Length ?? 0)..].TrimStart(',', '·', ' ');
+        return string.IsNullOrEmpty(text) ? _ => { } : @<span class="problem-where">@text</span>;
+    }
 
     // With one problem, exactly where it is, which may be inside the element; with more, the element.
     private Task ShowAsync() => Subject.Element is not { } element

@@ -5,6 +5,18 @@
     margin: var(--space-4) 0;
 }
 
+.problem-section + .problem-section {
+    margin-top: var(--space-6);
+}
+
+.problem-section > h3 {
+    margin: 0 0 var(--space-2);
+}
+
+.problem-none {
+    margin: 0;
+}
+
 .problem-kind + .problem-kind {
     margin-top: var(--space-4);
 }
@@ -17,11 +29,9 @@
     background: var(--surface-sunken);
 }
 
-.problem-kind-bar h3 {
+.problem-kind-heading {
     flex: 1;
     min-width: 0;
-    margin: 0;
-    font-size: inherit;
 }
 
 .problem-kind-toggle {

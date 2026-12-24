@@ -120,6 +120,19 @@ public static class DiagnosticList
         return [.. entries.Where(e => ElementTarget.Of(e.Diagnostic)?.Element is { } element && scope.Covers(element))];
     }
 
+    /// <summary>The names that files in several folders share, ignoring case, e.g. a second TASKDATA.XML in a zip file.</summary>
+    /// <param name="paths">The files' paths, as <see cref="SetFileInfo.Name"/> gives them.</param>
+    public static IReadOnlySet<string> SharedNames(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return paths.GroupBy(FileName, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Skip(1).Any())
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
+
     /// <summary>The entries by the element they lead to (see <see cref="ElementTarget.Of"/>); others are left out.</summary>
     public static IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> ByElement(IReadOnlyList<DiagnosticEntry> entries)
     {

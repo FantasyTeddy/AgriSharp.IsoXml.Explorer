@@ -3,11 +3,15 @@
 
 @* Says that a view is narrowed to the element chosen in the tree, and how much of it is shown or highlighted, with the
    way back to all of it. The page announces a new scope (Home); the bar is read with the view. *@
+@{
+    var own = Own ?? 0;
+    var apart = Own is not null && Shown > 0;
+}
 <div class="scope-bar">
     <Icon Name="filter" />
     <span class="scope-bar-text">
-        @(Highlights ? "Highlighting" : "Showing") <strong>@string.Create(CultureInfo.InvariantCulture, $"{Shown:N0}") of @Counts.Of(Total, Singular, Plural)</strong> related to
-        <span class="visually-hidden">@ModelTree.Kind(Scope).ToLowerInvariant()</span> <strong>@ModelTree.Name(Scope)</strong>
+        @(Highlights ? "Highlighting" : "Showing") <strong>@Number(Shown) of @Counts.Of(Total, Singular, Plural)</strong>@(apart ? $": {NumberOrNone(own)} on " : " related to ")
+        <span class="visually-hidden">@ModelTree.Kind(Scope).ToLowerInvariant()</span> <strong>@ModelTree.Name(Scope)</strong>@(apart ? $", {NumberOrNone(Shown - own)} on related elements" : null)
     </span>
     <HelpButton Id="@($"scope-help-{Plural}")" Title="About narrowing">
         <p>
@@ -48,6 +52,10 @@
     [Parameter, EditorRequired]
     public int Shown { get; set; }
 
+    /// <summary>How many of the related items are about the element itself, for a view that lists those apart.</summary>
+    [Parameter]
+    public int? Own { get; set; }
+
     /// <summary>How many items the view has in all.</summary>
     [Parameter, EditorRequired]
     public int Total { get; set; }
@@ -70,4 +78,8 @@
     /// <summary>Called when the user asks for all items: the scope is cleared, the chosen element stays.</summary>
     [Parameter]
     public EventCallback OnShowAll { get; set; }
+
+    private static string Number(int count) => count.ToString("N0", CultureInfo.InvariantCulture);
+
+    private static string NumberOrNone(int count) => count == 0 ? "none" : Number(count);
 }

@@ -37,30 +37,44 @@
     }
     else
     {
-        var all = Related();
         @if (Scope is { } scope)
         {
-            <ScopeBar Scope="scope.Scope" Shown="all.Count" Total="Set.Diagnostics.Count" Singular="problem" Plural="problems" OnShowAll="OnShowAll" />
-            @if (all.Count == 0)
+            <ScopeBar Scope="scope.Scope" Shown="_related.Count" Own="_own.Count" Total="Set.Diagnostics.Count" Singular="problem" Plural="problems" OnShowAll="OnShowAll" />
+            @if (_related.Count == 0)
             {
                 <p class="muted scope-empty">No problem relates to @ModelTree.Name(scope.Scope).</p>
             }
         }
     }
 
-    @if (Set.Diagnostics.Count > 0 && Related() is { Count: > 0 } related)
+    @if (_related.Count > 0)
     {
-        var (errors, warnings, infos) = DiagnosticList.Count(related);
+        var (errors, warnings, infos) = DiagnosticList.Count(_related);
         <div class="filters" role="group" aria-label="Show">
-            @FilterButton(null, "All", related.Count)
+            @FilterButton(null, "All", _related.Count)
             @FilterButton(DiagnosticSeverity.Error, "Errors", errors)
             @FilterButton(DiagnosticSeverity.Warning, "Warnings", warnings)
             @FilterButton(DiagnosticSeverity.Info, "Notes", infos)
         </div>
 
-        @foreach (var kind in Shown())
+        @if (Scope is null)
         {
-            @Kind(kind)
+            @Kinds(_otherKinds, own: false)
+        }
+        else
+        {
+            @* The element's own problems, which its row in the tree counts, apart from those of what relates to it. *@
+            <section class="problem-section">
+                <h3>On @ModelTree.Name(Scope.Scope)</h3>
+                @Kinds(_ownKinds, own: true)
+            </section>
+            @if (_related.Count > _own.Count)
+            {
+                <section class="problem-section">
+                    <h3>On related elements</h3>
+                    @Kinds(_otherKinds, own: false)
+                </section>
+            }
         }
     }
 </section>
@@ -68,21 +82,28 @@
 @code {
     private DiagnosticSeverity? _filter;
     private OpenedTaskData? _shownSet;
-    private IReadOnlyList<DiagnosticEntry>? _kindsFrom;
-    private DiagnosticSeverity? _kindsFilter;
-    private ScopeContents? _kindsScope;
-    private IReadOnlyList<ProblemKind> _kinds = [];
 
-    // The kinds folded, and how many problems are shown of those with more than the first.
+    // The problems the scope narrows the list to, all without one; of these, those of the scope element itself; and both
+    // by kind, of the severity chosen.
+    private IReadOnlyList<DiagnosticEntry> _related = [];
+    private IReadOnlyList<DiagnosticEntry> _own = [];
+    private IReadOnlyList<ProblemKind> _ownKinds = [];
+    private IReadOnlyList<ProblemKind> _otherKinds = [];
+    private IReadOnlyList<DiagnosticEntry>? _foundFrom;
+    private ScopeContents? _foundScope;
+
+    // The file names that need their folder, found once per list of files.
+    private IReadOnlySet<string> _sharedNames = new HashSet<string>();
+    private TaskDataSummary? _namesFrom;
+
+    // The kinds folded, and how many problems are shown of those with more than the first. A kind folds
+    // everywhere, so that it stays folded when the list is narrowed; each section shows more of it on its own.
     private readonly HashSet<(string Code, DiagnosticSeverity Severity)> _folded = [];
-    private readonly Dictionary<(string Code, DiagnosticSeverity Severity), int> _limits = [];
+    private readonly Dictionary<(string Code, DiagnosticSeverity Severity, bool Own), int> _limits = [];
 
     // The first problems of a kind; the rest on request, so that one kind does not push the others far down.
     private const int ProblemsShown = 5;
     private IsoElement? _shownScope;
-    private IReadOnlyList<DiagnosticEntry>? _relatedFrom;
-    private ScopeContents? _relatedScope;
-    private IReadOnlyList<DiagnosticEntry> _related = [];
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -125,56 +146,76 @@
             _limits.Clear();
         }
 
+        // Found once per list and scope, not on every render.
+        if (!ReferenceEquals(_foundFrom, Set.Diagnostics) || !ReferenceEquals(_foundScope, Scope))
+        {
+            (_foundFrom, _foundScope) = (Set.Diagnostics, Scope);
+            _related = Scope is { } scope ? DiagnosticList.About(Set.Diagnostics, scope) : Set.Diagnostics;
+            _own = Scope is null ? [] : [.. _related.Where(IsOwn)];
+            Group();
+        }
+
+        if (!ReferenceEquals(_namesFrom, Set.Summary))
+        {
+            _namesFrom = Set.Summary;
+            _sharedNames = DiagnosticList.SharedNames(Set.Summary.Files.Select(f => f.Name));
+        }
+
         base.OnParametersSet();
     }
 
     // The page renders this panel when the session changes, e.g. when a change is checked.
     protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Session.ValidationFailure, Scope, Selected];
 
-    // The diagnostics the scope narrows the list to, all without one; found once per list and scope.
-    private IReadOnlyList<DiagnosticEntry> Related()
-    {
-        if (!ReferenceEquals(_relatedFrom, Set.Diagnostics) || !ReferenceEquals(_relatedScope, Scope))
-        {
-            (_relatedFrom, _relatedScope) = (Set.Diagnostics, Scope);
-            _related = Scope is { } scope ? DiagnosticList.About(Set.Diagnostics, scope) : Set.Diagnostics;
-        }
+    // Whether a problem is about the scope element itself or something inside it.
+    private bool IsOwn(DiagnosticEntry entry) => Scope is { } scope && ReferenceEquals(ElementTarget.Of(entry.Diagnostic)?.Element, scope.Scope);
 
-        return _related;
+    private void Group()
+    {
+        var shown = _related.Where(e => _filter is null || e.Diagnostic.Severity == _filter).ToLookup(IsOwn);
+        _ownKinds = ProblemKind.Of(shown[true]);
+        _otherKinds = ProblemKind.Of(shown[false]);
     }
 
-    // Filtered and grouped once per list, scope and filter, not on every render.
-    private IReadOnlyList<ProblemKind> Shown()
-    {
-        if (!ReferenceEquals(_kindsFrom, Set.Diagnostics) || _kindsFilter != _filter || !ReferenceEquals(_kindsScope, Scope))
-        {
-            (_kindsFrom, _kindsFilter, _kindsScope) = (Set.Diagnostics, _filter, Scope);
-            _kinds = ProblemKind.Of(Related().Where(e => _filter is null || e.Diagnostic.Severity == _filter));
-        }
-
-        return _kinds;
-    }
+    private RenderFragment Kinds(IReadOnlyList<ProblemKind> kinds, bool own) =>
+        @<text>
+            @foreach (var kind in kinds)
+            {
+                @Kind(kind, own)
+            }
+            @if (kinds.Count == 0)
+            {
+                <p class="muted problem-none">@(_filter switch
+                {
+                    DiagnosticSeverity.Error => "No errors.",
+                    DiagnosticSeverity.Warning => "No warnings.",
+                    DiagnosticSeverity.Info => "No notes.",
+                    _ => "No problems.",
+                })</p>
+            }
+        </text>;
 
     // A kind of problem: a bar that folds it, then what has this problem.
-    private RenderFragment Kind(ProblemKind kind) =>
-        @<section class="problem-kind" @key="Key(kind)">
+    private RenderFragment Kind(ProblemKind kind, bool own) =>
+        @<section class="problem-kind" @key="Key(kind, own)">
             @{
-                var key = Key(kind);
-                var open = !_folded.Contains(key);
-                var bodyId = $"problems-{key.Code}-{key.Severity}".ToLowerInvariant();
+                var key = Key(kind, own);
+                var open = !_folded.Contains((key.Code, key.Severity));
+                var bodyId = $"problems-{(own ? "own-" : null)}{key.Code}-{key.Severity}".ToLowerInvariant();
                 var limit = _limits.GetValueOrDefault(key, ProblemsShown);
                 var (severity, severityName) = DiagnosticItem.Severity(kind.Severity);
             }
             <div class="problem-kind-bar">
-                <h3>
+                @* Below the section's heading, if there is one. *@
+                <div class="problem-kind-heading" role="heading" aria-level="@(Scope is null ? 3 : 4)">
                     <button type="button" class="problem-kind-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@(open ? bodyId : null)"
-                            @onclick="() => Fold(key)">
+                            @onclick="() => Fold((key.Code, key.Severity))">
                         <Icon Name="@(open ? "expanded" : "collapsed")" />
                         <span class="severity-@severity"><Icon Name="@severity" /></span>
                         <span><span class="visually-hidden">@severityName: </span>@kind.Descriptor.Title</span>
                         <span class="problem-kind-count">@kind.Entries.Count<span class="visually-hidden">@(kind.Entries.Count == 1 ? " problem" : " problems")</span></span>
                     </button>
-                </h3>
+                </div>
                 @if (kind.Descriptor.HelpLink is { } help)
                 {
                     <a class="problem-kind-code" href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @key.Code means (opens in a new tab)">@key.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
@@ -191,15 +232,15 @@
                     <ul class="problem-rows" role="list">
                         @foreach (var subject in kind.First(limit))
                         {
-                            <ProblemRow Subject="subject" Chosen="subject.Element is not null && ReferenceEquals(subject.Element, Selected)" OnShow="OnShow" />
+                            <ProblemRow Subject="subject" Chosen="subject.Element is not null && ReferenceEquals(subject.Element, Selected)" SharedNames="_sharedNames" OnShow="OnShow" />
                         }
                     </ul>
-                    <MoreButton Shown="Math.Min(limit, kind.Entries.Count)" Total="kind.Entries.Count" First="ProblemsShown" What="@($"problems: {kind.Descriptor.Title}")" OnMore="() => _limits[key] = limit + MoreButton.PageSize" />
+                    <MoreButton Shown="Math.Min(limit, kind.Entries.Count)" Total="kind.Entries.Count" First="ProblemsShown" What="@($"problems{(Scope is null ? null : own ? $" on {ModelTree.Name(Scope.Scope)}" : " on related elements")}: {kind.Descriptor.Title}")" OnMore="() => _limits[key] = limit + MoreButton.PageSize" />
                 </div>
             }
         </section>;
 
-    private static (string Code, DiagnosticSeverity Severity) Key(ProblemKind kind) => (kind.Descriptor.Id, kind.Severity);
+    private static (string Code, DiagnosticSeverity Severity, bool Own) Key(ProblemKind kind, bool own) => (kind.Descriptor.Id, kind.Severity, own);
 
     private void Fold((string Code, DiagnosticSeverity Severity) key)
     {
@@ -219,5 +260,6 @@
     {
         _filter = severity;
         _limits.Clear();
+        Group();
     }
 }
