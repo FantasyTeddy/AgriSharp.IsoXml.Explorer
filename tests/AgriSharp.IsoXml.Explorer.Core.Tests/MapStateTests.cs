@@ -63,6 +63,27 @@ public class MapStateTests
     }
 
     [Fact]
+    public async Task Brings_the_track_of_another_file_into_view()
+    {
+        var (_, first) = await OpenAsync();
+        var (_, second) = await OpenAsync();
+        var state = new MapState();
+        state.Show(first, Task(first, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        Drawn(state);
+        state.SendingTrack(state.Changes());
+        Assert.False(state.Changes().RevealTrack);
+
+        // Its task is chosen at once, without a moment in which nothing is.
+        state.Show(second, Task(second, "Spring fertilizing"));
+        Assert.True(state.TrackPending);
+        await state.ReadTrackAsync(() => { });
+
+        Assert.Same(Task(second, "Spring fertilizing"), state.TrackChoice!.Task);
+        Assert.True(state.Changes().RevealTrack);
+    }
+
+    [Fact]
     public async Task The_grid_switch_hides_grids_until_it_is_switched_on_again()
     {
         var (_, opened) = await OpenAsync();

@@ -198,6 +198,12 @@ public sealed class MapState
 
         if (!ReferenceEquals(_trackFor, set))
         {
+            if (!ReferenceEquals(_trackFor?.Source, set.Source))
+            {
+                // Another file: its track lies elsewhere, and is brought into view like one just chosen.
+                TrackChoice = null;
+            }
+
             var bounds = Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, _trackFor) ? last.Bounds : null);
             _trackFor = set;
             TrackChoice = TrackChoice is { } kept

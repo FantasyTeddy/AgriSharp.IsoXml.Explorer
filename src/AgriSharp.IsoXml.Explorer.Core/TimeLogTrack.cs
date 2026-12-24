@@ -87,11 +87,13 @@ public sealed record TimeLogTrack(
     }
 
     /// <summary>
-    /// Whether a position may be drawn: within the range of the coordinates, unless its status says there was no fix, an
-    /// error or no position (a status that is not logged is taken as usable).
+    /// Whether a position may be drawn: within the range of the coordinates, unless its status says there was no fix or
+    /// an error. A status that is not logged is taken as usable, and so is one logged as not available: some terminals
+    /// write it with every position, though the positions are good. Only 0, 0 is then taken as no position.
     /// </summary>
     internal static bool Usable(double longitude, double latitude, IsoPositionStatus? status) =>
-        status is not (IsoPositionStatus.NoGnssFix or IsoPositionStatus.Error or IsoPositionStatus.NotAvailable)
+        status is not (IsoPositionStatus.NoGnssFix or IsoPositionStatus.Error)
+        && !(status is IsoPositionStatus.NotAvailable && longitude == 0 && latitude == 0)
         && double.IsFinite(longitude) && double.IsFinite(latitude)
         && longitude is >= -180 and <= 180 && latitude is >= -90 and <= 90;
 

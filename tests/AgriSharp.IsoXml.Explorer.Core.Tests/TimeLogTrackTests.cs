@@ -95,9 +95,28 @@ public class TimeLogTrackTests
     }
 
     [Fact]
+    public async Task Draws_positions_whose_status_is_logged_as_not_available()
+    {
+        var set = await WithTimeLogAsync((IsoPositionStatus.NotAvailable, 0), (IsoPositionStatus.NotAvailable, 1), (IsoPositionStatus.NotAvailable, 2));
+
+        var track = await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal(3, track.Positions);
+        Assert.Equal(3, track.Points);
+    }
+
+    [Theory]
+    [InlineData(0, 0, IsoPositionStatus.NotAvailable, false)]
+    [InlineData(0, 0, IsoPositionStatus.GnssFix, true)]
+    [InlineData(0, 51.5, IsoPositionStatus.NotAvailable, true)]
+    [InlineData(214.7483647, 214.7483647, IsoPositionStatus.NotAvailable, false)]
+    public void Takes_a_position_without_a_status_as_none_only_if_it_is_empty(double longitude, double latitude, IsoPositionStatus status, bool usable) =>
+        Assert.Equal(usable, TimeLogTrack.Usable(longitude, latitude, status));
+
+    [Fact]
     public async Task Says_when_no_record_has_a_position()
     {
-        var set = await WithTimeLogAsync((IsoPositionStatus.NoGnssFix, 0), (IsoPositionStatus.NotAvailable, 1));
+        var set = await WithTimeLogAsync((IsoPositionStatus.NoGnssFix, 0), (IsoPositionStatus.Error, 1));
 
         var track = await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
 

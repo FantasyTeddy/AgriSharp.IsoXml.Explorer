@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
@@ -513,6 +515,97 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.Locator(".timelog .timelog-charts")).ToHaveCountAsync(0);
         await Expect(trackButton).ToHaveCountAsync(0);
         await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Opens_a_recording_without_partfields_at_its_track()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "recording.zip", MimeType = "application/zip", Buffer = Recording() });
+
+        // Its only task is chosen, without a step to go back to, and its track drawn, though its status is "not available".
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Baling");
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(_page.Locator(".map-legends")).ToContainTextAsync("3 records; 3 positions drawn");
+
+        // More values than are charted at first: the button for more, read out in full, does not make the page scroll.
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Show 2 more" })).ToHaveCountAsync(1);
+        Assert.True(await _page.EvaluateAsync<bool>("() => document.documentElement.scrollHeight <= innerHeight"));
+
+        // The set itself can still be chosen, and stays chosen.
+        await _page.Locator(".nav-set").First.ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("recording.zip");
+
+        // Opened after another set in which an element was chosen, it opens at its task too, and stays there.
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "TASKDATA.XML", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes(
+                "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\"><TSK A=\"TSK2\" B=\"Sowing\" G=\"1\"/></ISO11783_TaskData>") });
+        await TreeItem("Sowing").ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Sowing");
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "recording.zip", MimeType = "application/zip", Buffer = Recording() });
+        await Expect(_page.Locator(".map-legends")).ToContainTextAsync("3 records; 3 positions drawn");
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Baling");
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Does_not_scroll_the_page_for_a_long_list_of_problems()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "More examples" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Menuitem, new() { Name = "Example with problems" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Tab, new() { Name = "Problems" }).ClickAsync();
+        await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(12);
+
+        Assert.True(await _page.EvaluateAsync<bool>("() => document.documentElement.scrollHeight <= innerHeight"));
+        await NoErrorsAsync();
+    }
+
+    // A made-up set as a machine may write it: no partfield, one task, and a TimeLog of three positions with the status
+    // "not available" (15) and eight values.
+    private static byte[] Recording()
+    {
+        const int Values = 8;
+        using var log = new MemoryStream();
+        using (var writer = new BinaryWriter(log, Encoding.UTF8, leaveOpen: true))
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                writer.Write((uint)(36_000_000 + (i * 1000)));
+                writer.Write((ushort)16_000);
+                writer.Write(500_000_000 + (i * 1000));
+                writer.Write(100_000_000);
+                writer.Write((byte)15);
+                writer.Write((byte)Values);
+                for (byte v = 0; v < Values; v++)
+                {
+                    writer.Write(v);
+                    writer.Write(i * v);
+                }
+            }
+        }
+
+        var header = "<TIM A=\"\" D=\"4\"><PTN A=\"\" B=\"\" D=\"\"/>"
+            + string.Concat(Enumerable.Range(1, Values).Select(v => $"<DLV A=\"{v:X4}\" B=\"\" C=\"DET1\"/>")) + "</TIM>";
+        const string TaskData = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"2\">"
+            + "<TSK A=\"TSK1\" B=\"Baling\" G=\"4\"><TLG A=\"TLG00001\" C=\"1\"/></TSK></ISO11783_TaskData>";
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in new[]
+            {
+                ("TASKDATA.XML", Encoding.UTF8.GetBytes(TaskData)), ("TLG00001.XML", Encoding.UTF8.GetBytes(header)), ("TLG00001.BIN", log.ToArray()),
+            })
+            {
+                using var entry = archive.CreateEntry(name).Open();
+                entry.Write(content);
+            }
+        }
+
+        return zip.ToArray();
     }
 
     [Fact]

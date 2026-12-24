@@ -208,7 +208,9 @@
     grid-template-columns: 19rem minmax(0, 1fr) 24rem;
 }
 
+/* Positioned, so that texts only screen readers read stay inside it and do not make the page scroll. */
 .pane {
+    position: relative;
     min-height: 0;
     min-width: 0;
     overflow: auto;

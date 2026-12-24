@@ -570,19 +570,19 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
-    private void Forget()
+    private void Forget() => ReplaceSelection(null);
+
+    // Chooses an element, or none, without a step to go back to.
+    private void ReplaceSelection(ElementAddress? address)
     {
-        if (Selection.Address is not null)
+        _replaceAddress = true;
+        try
         {
-            _replaceAddress = true;
-            try
-            {
-                Selection.Select(null);
-            }
-            finally
-            {
-                _replaceAddress = false;
-            }
+            Selection.Select(address);
+        }
+        finally
+        {
+            _replaceAddress = false;
         }
     }
 
@@ -695,15 +695,24 @@ public sealed partial class Home : IAsyncDisposable
         // same name. An address followed before the first open, e.g. a shared link, is kept for it.
         if (Session.Current is { } current)
         {
-            if (_shownSource is not null && !ReferenceEquals(_shownSource, current.Source))
+            if (!ReferenceEquals(_shownSource, current.Source))
             {
-                // E.g. opened from the navigator's drawer: the new set is shown with the drawers closed.
-                _drawer = Drawer.None;
-                // It opens on the view that suits it best.
-                _view = null;
-                _scope.Select(null);
-                Forget();
-                WriteAddress(replace: true);
+                // The choice changes once: an address written in between would be followed, and undo the later one.
+                var opensAt = PageAddress.OpensAt(current) is { } task ? ElementAddress.Of(current.Set, new ElementTarget(task, null)) : null;
+                if (_shownSource is not null)
+                {
+                    // E.g. opened from the navigator's drawer: the new set is shown with the drawers closed.
+                    _drawer = Drawer.None;
+                    // It opens on the view that suits it best.
+                    _view = null;
+                    _scope.Select(null);
+                    ReplaceSelection(opensAt);
+                    WriteAddress(replace: true);
+                }
+                else if (opensAt is not null && Selection.In(current) is null)
+                {
+                    ReplaceSelection(opensAt);
+                }
             }
 
             _shownSource = current.Source;

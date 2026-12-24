@@ -1,3 +1,5 @@
+using AgriSharp.IsoXml.Model;
+
 namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>The views of an opened set, in the order of their tabs.</summary>
@@ -44,6 +46,17 @@ public sealed record PageAddress(WorkspaceView? View, ElementAddress? Select, El
         return taskData.Tasks.Count > 0 ? WorkspaceView.Tasks
             : taskData.Devices.Count > 0 ? WorkspaceView.Devices
             : WorkspaceView.Files;
+    }
+
+    /// <summary>
+    /// The task a set opens at, or <see langword="null"/> for the set itself: its only task, if the map would be empty
+    /// until that task's track is shown.
+    /// </summary>
+    public static IsoTask? OpensAt(OpenedTaskData set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        return set.Fields.Bounds is null && set.Grids.All(g => g.Extent is null) && set.Tracks.Count > 0
+            && set.Set.TaskData.Tasks is [var task] ? task : null;
     }
 
     /// <summary>

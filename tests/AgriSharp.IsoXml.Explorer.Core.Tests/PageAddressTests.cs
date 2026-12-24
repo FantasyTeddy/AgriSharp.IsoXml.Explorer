@@ -79,4 +79,19 @@ public class PageAddressTests
 
         Assert.Equal(expected, PageAddress.OpensOn(session.Current!));
     }
+
+    [Theory]
+    [InlineData("<TSK A=\"TSK1\" G=\"4\"><TLG A=\"TLG00001\" C=\"1\"/></TSK>", true)]
+    [InlineData("<TSK A=\"TSK1\" G=\"4\"/>", false)]
+    [InlineData("<TSK A=\"TSK1\" G=\"4\"><TLG A=\"TLG00001\" C=\"1\"/></TSK><TSK A=\"TSK2\" G=\"1\"/>", false)]
+    [InlineData("<PFD A=\"PFD1\" C=\"Field\" D=\"0\"><PNT A=\"1\" C=\"50\" D=\"10\"/></PFD><TSK A=\"TSK1\" G=\"4\"><TLG A=\"TLG00001\" C=\"1\"/></TSK>", false)]
+    public async Task Opens_at_the_only_task_if_the_map_would_be_empty_without_its_track(string content, bool atTheTask)
+    {
+        var xml = Encoding.UTF8.GetBytes(Root + content + "</ISO11783_TaskData>");
+        var session = new TaskDataSession();
+        await session.OpenAsync("TASKDATA.XML", () => TaskDataOpener.OpenFileAsync("TASKDATA.XML", xml.Length, new MemoryStream(xml)));
+
+        var set = session.Current!;
+        Assert.Same(atTheTask ? set.Set.TaskData.Tasks[0] : null, PageAddress.OpensAt(set));
+    }
 }
