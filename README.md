@@ -1,61 +1,67 @@
-# ISOXML Explorer – a browser-based ISOXML viewer
+<div align="center">
 
-Open ISOXML task data (ISO 11783-10) in your browser and look inside it. Your files never leave your computer: they
-are read inside the browser tab and never uploaded.
+# ISOXML Explorer
 
-**Open it:** <https://fantasyteddy.github.io/AgriSharp.IsoXml.Explorer/>
+Look inside ISOXML task data (ISO 11783-10) in your browser: see it on a map, find what is wrong with a file, and
+convert it between versions 3 and 4. Your files are read in the browser tab and never uploaded.
 
-It is built on [AgriSharp.IsoXml](https://github.com/FantasyTeddy/AgriSharp.IsoXml), a .NET library for ISOXML,
-and runs as a Blazor WebAssembly app.
+<a href="https://fantasyteddy.github.io/AgriSharp.IsoXml.Explorer/"><img src=".github/open-explorer.svg" width="260" height="48" alt="Open ISOXML Explorer"></a>
 
-This is an early version. It opens a TASKDATA zip file, a TASKDATA.XML file or an export folder, or one of two made-up
-examples, and shows:
+There is nothing to install, and there are two examples to try it with.
 
-- a summary: the ISOXML version, the data transfer origin, how many elements of each kind the data holds, and its
-  files;
-- a map of the partfields' boundaries, lines and points, on which a click chooses a partfield, of one task's grid at a
-  time as coloured cells with a legend, and of the track a TimeLog recorded;
-- charts of the values a TimeLog recorded over time, in the device's units where the device states them;
-- the tasks, each with its partfield, farm, customer, times, setpoints, products, workers and devices, and the
-  partfields with their stated areas, the areas of their boundaries and their tasks;
-- the devices, each with the tasks that use it and its element tree: the process data each element can record and its
-  properties, in the device's units;
-- the problems found when the files were read and validated, grouped by kind, each kind linked to its explanation and
-  each problem, where the viewer can find it, to the element it is about;
-- the details of each customer, farm, partfield, task, device, product and worker, including content the standard
-  does not define, kept as read.
+<a href="https://fantasyteddy.github.io/AgriSharp.IsoXml.Explorer/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/AgriSharp.IsoXml.Explorer/wwwroot/img/workspace-dark.webp">
+  <img src="src/AgriSharp.IsoXml.Explorer/wwwroot/img/workspace-light.webp" width="1280" alt="The example open in ISOXML Explorer: the list of partfields and tasks, the map with the grid and the track of a task, and the task's details.">
+</picture>
+</a>
 
-The map's background comes from [OpenFreeMap](https://openfreemap.org/privacy). Like any web server it receives the
-browser's IP address, and it receives the part of the map in view, which shows roughly where the fields lie; nothing
-else of the task data is sent. It can be switched off on the start page and on the map; the choice is kept in the
-browser.
+</div>
 
-DDIs, the numbers that say what a value is, are shown by number. To see their names and units, load the export of the
-ISO 11783-11 data dictionary from [isobus.net](https://www.isobus.net/isobus/) on the start page or in the DDI names
-panel. The app ships no dictionary data: the export is read in the browser and kept in its storage (IndexedDB) for the
-next visit until it is forgotten there; it is sent nowhere.
+## What it does
 
-It also converts the data from ISOXML version 4 to 3 or back, in the browser tab, and lists what the conversion
-changed, or why it was refused. The opened file or folder is not changed, and the original is one click away. The data,
-converted or not, can be downloaded as a zip file or as a single TASKDATA.XML; the list of files says which of the
-opened files a zip download writes.
+It opens a TASKDATA zip file, a single TASKDATA.XML or an export folder.
 
-## Build and run
+- **Map:** partfields with their boundaries, guidance lines and points, a task's grid as coloured cells, and the track
+  a TimeLog recorded.
+- **Tasks and devices:** when, where and with what each task is done, and each device's elements with their values in the
+  device's own units.
+- **TimeLogs:** charts of the recorded values over time, linked to the track on the map.
+- **Problems:** what is wrong with the data, grouped by kind, with links to the elements and to an explanation of each
+  kind.
+- **Details:** a summary of every partfield, task, farm, product and so on, and all its properties, including content
+  the standard does not define.
+- **Narrowing:** choose a partfield, for example, in the list of elements, and the views show or highlight what relates
+  to it.
+- **Changes:** rename partfields, tasks, customers and others, or convert the data between versions 3 and 4 and see what
+  that changes, or why it is not possible. Download the result as a zip file or a single TASKDATA.XML; the file you
+  opened stays as it is.
 
-You need the .NET 11 SDK.
+## Your data stays with you
+
+The app is a static web page. No server receives your files, what is in them or their names.
+
+- **Background maps** are the one exception. They come from [OpenFreeMap](https://openfreemap.org/privacy), which
+  receives your IP address and the part of the map in view, so roughly where your fields lie. You can switch them off on
+  the start page before you open a file, or later in the settings.
+- **Names of DDIs**, the numbers that say what a value is, are not included. To see them, download the data dictionary's
+  export from [isobus.net](https://www.isobus.net/isobus/) and load it in the settings, once a file or an example is
+  open. It is kept in your browser until you remove it there.
+- **Your settings** are kept in your browser too; your files are not.
+
+## Build and test
+
+ISOXML Explorer is a Blazor WebAssembly app built on [AgriSharp.IsoXml](https://github.com/FantasyTeddy/AgriSharp.IsoXml),
+a .NET library for ISOXML. The logic is in `src/AgriSharp.IsoXml.Explorer.Core`, without any user interface; the app
+itself is in `src/AgriSharp.IsoXml.Explorer`. You need the .NET 11 SDK.
 
 ```shell
 dotnet run --project src/AgriSharp.IsoXml.Explorer
-```
-
-The app's logic lives in `src/AgriSharp.IsoXml.Explorer.Core`, without any user interface, and is tested by:
-
-```shell
 dotnet test --project tests/AgriSharp.IsoXml.Explorer.Core.Tests
 ```
 
-A smoke test opens the published app in a headless Chromium. Publish first, install the browser once (with PowerShell
-7, `pwsh`; on Linux add `--with-deps` for the system libraries it needs), then run it:
+The browser tests run the published app in a headless Chromium, which the third command installs (it needs PowerShell 7;
+on Linux, add `--with-deps`):
 
 ```shell
 dotnet publish src/AgriSharp.IsoXml.Explorer --configuration Release --output publish
@@ -64,39 +70,10 @@ pwsh tests/AgriSharp.IsoXml.Explorer.SmokeTests/bin/Release/net11.0/playwright.p
 dotnet test --project tests/AgriSharp.IsoXml.Explorer.SmokeTests --configuration Release
 ```
 
-## Example data
-
-The viewer's start page offers the examples to try; they are built in the browser by
-`src/AgriSharp.IsoXml.Explorer.Examples`. To have them as files, e.g. for other tools, run this in the repository's
-root folder:
-
-```shell
-dotnet run --project tools/AgriSharp.IsoXml.Explorer.ExampleData
-```
-
-It writes to `artifacts/example-data` (or to a folder given after `--`):
-
-- `example.zip` and the folder `example`: customers, farms, partfields with boundaries, a hole, a line and points,
-  a guidance pattern, products including a tank mix, workers, a device, tasks with a grid of zones and a grid of
-  rates, a completed fertilizing task whose TimeLog records its track, the area worked and the target rate, and a
-  link list, as ISOXML version 4.3, without any problems. The partfields are in an external file, as
-  many exports keep them.
-- `example-v3.zip`: the same data converted to version 3 by the library, which removes what only version 4 defines.
-- `example-problems.zip`: the same data with deliberate problems and with content the standard does not define, as
-  proprietary extensions add it. Each one is reported when the file is loaded, except one partfield's stated area,
-  which is a fifth larger than its boundary: validating reports that. One task is a template, which version 3 does
-  not define, so converting this set to version 3 is refused.
-- With `-- --large`, also `example-large.zip`: thousands of partfields and tasks and 15,000 problems, for checking
-  how the viewer copes with large data.
-
-The tool checks that the library reports exactly what each file is meant to show, when loaded and when validated,
-what converting the example to version 3 reports, and that converting the variant with problems is refused, and fails
-otherwise.
-
-All names, places and values are made up. The fields lie on open farmland in Germany, placed by eye along two farm
-tracks on the map; they are not real fields.
+To have the examples as files, e.g. for other tools, see
+[the example data tool](tools/AgriSharp.IsoXml.Explorer.ExampleData/README.md).
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE). The software the viewer includes from others is listed in
+Apache License 2.0, see [LICENSE](LICENSE). The software the app includes from others is listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
