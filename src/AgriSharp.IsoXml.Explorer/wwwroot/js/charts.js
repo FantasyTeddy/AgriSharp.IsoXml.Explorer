@@ -59,9 +59,21 @@ function tip(points, { decimals, unit, offset }) {
         : `${time}<div>Least ${text(least)}</div><div>Most ${text(most)}</div>`;
 }
 
-// The options of one chart. `start` is the first record's time as written, in milliseconds since 1970 read as UTC, so
-// that the charts show times as written; `step` is the length of a time step in milliseconds.
-function options(series, start, step, buckets, colours) {
+// Where the tip of a chart goes: beside the pointer, inside the part of the chart in view, as the element that scrolls
+// the charts cuts off the rest. Where that part is lower than the tip, some of the tip stays hidden.
+function beside([x, y], [width, height], element) {
+    const gap = 16;
+    const chart = element.getBoundingClientRect();
+    const view = element.closest('.timelog-body').getBoundingClientRect();
+    const top = Math.max(0, view.top - chart.top);
+    const bottom = Math.min(chart.height, view.bottom - chart.top);
+    const left = x + gap + width <= chart.width ? x + gap : x - gap - width;
+    return [Math.max(0, left), Math.max(top, Math.min(y + gap, bottom - height))];
+}
+
+// The options of one chart, drawn in `element`. `start` is the first record's time as written, in milliseconds since
+// 1970 read as UTC, so that the charts show times as written; `step` is the length of a time step in milliseconds.
+function options(element, series, start, step, buckets, colours) {
     const data = new Array(series.values.length);
     for (let i = 0; i < series.values.length; i++) {
         // Both values of a step at its middle: a vertical stroke from the least to the most.
@@ -75,6 +87,8 @@ function options(series, start, step, buckets, colours) {
         grid: { left: 64, right: 16, top: 12, bottom: 28 },
         tooltip: {
             trigger: 'axis',
+            confine: true,
+            position: (point, _params, _tip, _rect, size) => beside(point, size.contentSize, element),
             formatter: (points) => tip(points, series),
         },
         xAxis: {
@@ -126,12 +140,12 @@ export async function render(list, start, step, buckets, series) {
         .map(({ element, data }) => {
             const chart = echarts.init(element, null, { renderer: 'canvas' });
             chart.group = 'timelog';
-            return { chart, data };
+            return { chart, element, data };
         });
     const draw = () => {
         const colours = palette(list);
-        for (const { chart, data } of charts) {
-            chart.setOption(options(data, start, step, buckets, colours), { notMerge: true });
+        for (const { chart, element, data } of charts) {
+            chart.setOption(options(element, data, start, step, buckets, colours), { notMerge: true });
         }
     };
     draw();

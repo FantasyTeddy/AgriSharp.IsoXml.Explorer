@@ -518,6 +518,49 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Keeps_the_tip_of_a_chart_in_view_in_small_windows()
+    {
+        // The dock is lower than a chart here, and the chart hardly wider than its tip.
+        await _page.SetViewportSizeAsync(1024, 768);
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await TreeItem("Spring fertilizing").ClickAsync();
+        await Expect(_page.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-kept", "true");
+        var chart = (await _page.Locator("[data-chart]").First.BoundingBoxAsync())!;
+        var dock = (await _page.Locator(".timelog-body").BoundingBoxAsync())!;
+        var visible = dock.Y + dock.Height - chart.Y;
+        Assert.True(visible < chart.Height);
+
+        foreach (var (x, y) in new[] { (0.3f, 0.3f), (0.55f, 0.3f), (0.9f, 0.3f), (0.9f, 0.9f), (0.55f, 0.9f), (0.3f, 0.9f) })
+        {
+            await _page.Mouse.MoveAsync(chart.X + (chart.Width * x), chart.Y + (visible * y));
+            // Once it has moved there.
+            await _page.WaitForFunctionAsync(
+                """
+                () => {
+                    const chart = document.querySelector('[data-chart]');
+                    const tip = [...chart.children].find((child) => child.textContent.includes('UTC+1'));
+                    if (!tip || getComputedStyle(tip).visibility === 'hidden' || tip.getAnimations().length > 0) {
+                        return false;
+                    }
+
+                    const inner = tip.getBoundingClientRect();
+                    return [chart, chart.closest('.timelog-body')].every((element) => {
+                        const outer = element.getBoundingClientRect();
+                        return inner.left >= outer.left - 1 && inner.right <= outer.right + 1
+                            && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+                    });
+                }
+                """,
+                null,
+                new() { Timeout = 5000 });
+        }
+
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Opens_a_recording_without_partfields_at_its_track()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
