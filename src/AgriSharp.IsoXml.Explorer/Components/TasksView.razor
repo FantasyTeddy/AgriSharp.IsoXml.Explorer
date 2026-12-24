@@ -82,7 +82,7 @@
                                     <span class="badge @(errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral")" aria-hidden="true">
                                         <Icon Name="@(errors > 0 ? "error" : warnings > 0 ? "warning" : "info")" />@(errors + warnings + infos)
                                     </span>
-                                    <span class="visually-hidden">@(Set.ValidatedAt is null ? "When read: " : null)@DiagnosticList.Describe(entries)</span>
+                                    <span class="visually-hidden">@Set.Describe(entries)</span>
                                 }
                             </td>
                         </tr>
@@ -179,7 +179,7 @@
         base.OnParametersSet();
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Set.Fields, Selected, Names, Scope];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Scope];
 
     private void Narrow()
     {

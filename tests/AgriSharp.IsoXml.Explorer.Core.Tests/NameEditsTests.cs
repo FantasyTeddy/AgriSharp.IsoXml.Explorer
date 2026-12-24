@@ -97,7 +97,7 @@ public class NameEditsTests
 
         await session.RenameAsync(field, "North field");
 
-        Assert.NotNull(session.Current.ValidatedAt);
+        Assert.NotNull(session.Current.ValidationDiagnostics);
         Assert.DoesNotContain(session.Current.Diagnostics, e => field.IsAbout(e.Diagnostic));
         Assert.DoesNotContain(session.Current.Diagnostics, e => e.Diagnostic.Descriptor == IsoXmlDiagnostics.TextTooLong);
 
@@ -200,13 +200,13 @@ public class NameEditsTests
         Assert.Empty(session.Current!.Changes);
         Assert.Equal("Made-up customer", session.Current.Set.TaskData.Customers[0].LastName);
 
-        var validatedBefore = session.Current.ValidatedAt;
+        var validatedBefore = session.Current.ValidationDiagnostics;
         var edits = session.Current.EditCount;
         Assert.All(await session.RenameAsync([(last, "Smith"), (first, "Anna")]), Assert.Null);
 
         Assert.Equal(2, session.Current.Changes.Count);
         Assert.Equal(edits + 2, session.Current.EditCount);
-        Assert.NotEqual(validatedBefore, session.Current.ValidatedAt);
+        Assert.NotSame(validatedBefore, session.Current.ValidationDiagnostics);
     }
 
     [Fact]
@@ -215,10 +215,10 @@ public class NameEditsTests
         var session = await OpenAsync();
         var last = Name(session, s => s.TaskData.Customers[0], "Last name");
         var first = Name(session, s => s.TaskData.Customers[0], "First name");
-        var validating = session.ValidateAsync();
+        var previewing = session.PreviewConversionAsync(IsoVersion.V3);
 
         var refused = await session.RenameAsync([(last, "Smith"), (first, "Anna")]);
-        await validating;
+        await previewing;
 
         Assert.Contains("busy", refused[0], StringComparison.Ordinal);
         Assert.Null(refused[1]);
@@ -309,10 +309,10 @@ public class NameEditsTests
     {
         var session = await OpenAsync();
         var old = Name(session, s => s.TaskData.Partfields[0]);
-        var validating = session.ValidateAsync();
+        var previewing = session.PreviewConversionAsync(IsoVersion.V3);
 
         Assert.Contains("busy", await session.RenameAsync(old, "North field"), StringComparison.Ordinal);
-        await validating;
+        await previewing;
 
         var current = session.Current!;
         await session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current));

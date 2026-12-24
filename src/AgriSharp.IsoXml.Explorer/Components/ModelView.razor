@@ -18,9 +18,9 @@
                 <p class="details-kind" id="details-kind">Set <span class="model-code">ISOXML @Set.Summary.Version</span></p>
             </div>
             <p class="details-report">
-                <Icon Name="@ReportIcon(Set.Diagnostics)" />
+                <Icon Name="@ReportIcon(Set, Set.Diagnostics)" />
                 <span>
-                    @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(Set.Diagnostics))
+                    @Set.Describe(Set.Diagnostics)
                     @if (Set.Diagnostics.Count > 0)
                     {
                         <button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Problems)">Show the problems</button>
@@ -100,9 +100,9 @@
 
             @* The element's problems follow its facts, so that these stay in view; this line says how many there are. *@
             <p class="details-report">
-                <Icon Name="@ReportIcon(_problems)" />
+                <Icon Name="@ReportIcon(Set, _problems)" />
                 <span>
-                    @((Set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(_problems))
+                    @Set.Describe(_problems)
                     @if (_problems.Count > 0)
                     {
                         <button type="button" class="link-button" @onclick="ShowProblemsAsync">See them below</button>

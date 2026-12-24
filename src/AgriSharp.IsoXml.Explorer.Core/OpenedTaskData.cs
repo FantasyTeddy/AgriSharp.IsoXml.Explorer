@@ -85,14 +85,18 @@ public sealed class OpenedTaskData
     /// </summary>
     public bool HasChangesNotDownloaded => _changes.Count > 0 && _downloadedAt != EditCount;
 
-    /// <summary>The diagnostics of the last validation, or <see langword="null"/> if the set was not validated.</summary>
+    /// <summary>The diagnostics of the last validation, or <see langword="null"/> if validating the set stopped.</summary>
     public IReadOnlyList<Diagnostic>? ValidationDiagnostics { get; private set; }
-
-    /// <summary>When the set was last validated.</summary>
-    public DateTimeOffset? ValidatedAt { get; private set; }
 
     /// <summary>The diagnostics to show: those of loading, or after validation those of both (see <see cref="DiagnosticList"/>).</summary>
     public IReadOnlyList<DiagnosticEntry> Diagnostics { get; private set; } = [];
+
+    /// <summary>
+    /// A sentence on how many problems some of <see cref="Diagnostics"/> are, e.g. those about one element. If the set
+    /// could not be validated, it says that only reading the files found them.
+    /// </summary>
+    public string Describe(IEnumerable<DiagnosticEntry> entries) =>
+        (ValidationDiagnostics is null ? "When read: " : null) + DiagnosticList.Describe(entries);
 
     /// <summary>The conversion that made this revision, or <see langword="null"/> for the set as it was opened.</summary>
     public ConversionReport? Conversion { get; }
@@ -239,10 +243,10 @@ public sealed class OpenedTaskData
     /// <summary>Reads the partfields for the map; while it runs, the set must not change.</summary>
     internal async Task ReadFieldsAsync() => Fields = await FieldMap.ReadAsync(Set).ConfigureAwait(false);
 
-    internal void SetValidation(IReadOnlyList<Diagnostic> diagnostics, DateTimeOffset at)
+    /// <summary>Takes the result of a validation, or <see langword="null"/> if it stopped: an earlier result may no longer apply.</summary>
+    internal void SetValidation(IReadOnlyList<Diagnostic>? diagnostics)
     {
         ValidationDiagnostics = diagnostics;
-        ValidatedAt = at;
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, diagnostics);
     }
 

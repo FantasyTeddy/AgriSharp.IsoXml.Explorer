@@ -20,8 +20,8 @@ examples, and shows:
   partfields with their stated areas, the areas of their boundaries and their tasks;
 - the devices, each with the tasks that use it and its element tree: the process data each element can record and its
   properties, in the device's units;
-- the problems found when the files were read, and on request by validation, each linked to its explanation and, where
-  the viewer can find it, to the element it is about;
+- the problems found when the files were read and validated, each linked to its explanation and, where the viewer can
+  find it, to the element it is about;
 - the details of each customer, farm, partfield, task, device, product and worker, including content the standard
   does not define, kept as read.
 

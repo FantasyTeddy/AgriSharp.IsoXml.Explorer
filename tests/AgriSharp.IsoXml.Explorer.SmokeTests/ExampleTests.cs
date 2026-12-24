@@ -46,7 +46,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
 
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 1 })).ToHaveCountAsync(1);
-        await Expect(Report()).ToHaveTextAsync("When read: No problems found. (show the problems)");
+        await Expect(Report()).ToHaveTextAsync("No problems found. (show the problems)");
 
         // It opens on the map; the other views are tabs, which the arrow keys go through.
         await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
@@ -596,9 +596,9 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await TreeItem("Spring fertilizing").ClickAsync();
         await Tab("Problems").ClickAsync();
         var problemsBar = _page.Locator("#view-problems .scope-bar");
-        await Expect(problemsBar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Showing 3 of 11 problems related to\s+task\s+Spring fertilizing\s*$"));
-        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(3);
-        await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+3\s*$"));
+        await Expect(problemsBar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Showing 4 of 12 problems related to\s+task\s+Spring fertilizing\s*$"));
+        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(4);
+        await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+4\s*$"));
         await Tab("Devices").ClickAsync();
         await Expect(_page.Locator("#view-devices .device-card h3")).ToHaveTextAsync(["Sprayer", "Tractor"]);
         // Each card lists the tasks whose TimeLogs log the device, once they are read.
@@ -616,31 +616,31 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.Locator("#devices-heading")).ToBeFocusedAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
         await Tab("Problems").ClickAsync();
-        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(11);
+        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(12);
 
         // A partfield without problems says so; Show all moves the focus to the heading.
         await TreeItem("West field").ClickAsync();
         await Expect(_page.Locator("#view-problems .diagnostic-list")).ToHaveCountAsync(0);
         await Expect(_page.GetByText("No problem relates to West field.")).ToBeVisibleAsync();
         await problemsBar.GetByRole(AriaRole.Button, new() { Name = "Show all problems" }).ClickAsync();
-        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(11);
+        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(12);
         await Expect(_page.Locator("#diagnostics-heading")).ToBeFocusedAsync();
         await NoErrorsAsync();
     }
 
     [Fact]
-    public async Task Opens_the_example_with_problems_and_validates_it()
+    public async Task Opens_the_example_with_problems_validated()
     {
         await TryTheExampleWithProblemsAsync();
 
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
-        await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
+        await Expect(Report()).ToHaveTextAsync("7 errors, 3 warnings and 2 notes. (show the problems)");
 
         // An element's details list its problems after its facts, without a button that leads to it again; a line
         // under its heading counts them and leads there.
         await TreeItem("South field, 1 error.").ClickAsync();
         var details = _page.Locator(".model-details");
-        await Expect(details.Locator(".details-report")).ToHaveTextAsync(new Regex(@"^\s*When read: 1 error\.\s*See them below$"));
+        await Expect(details.Locator(".details-report")).ToHaveTextAsync(new Regex(@"^\s*1 error\.\s*See them below$"));
         await details.GetByRole(AriaRole.Button, new() { Name = "See them below" }).ClickAsync();
         await Expect(details.GetByRole(AriaRole.Heading, new() { Name = "Problems", Level = 3 })).ToBeFocusedAsync();
         var problems = details.GetByRole(AriaRole.List, new() { Name = "Problems" });
@@ -648,10 +648,6 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(problems).ToContainTextAsync("'10.02 ha'");
         await Expect(problems.GetByRole(AriaRole.Button, new() { Name = "Show element" })).ToHaveCountAsync(0);
 
-        await Tab("Problems").ClickAsync();
-        await _page.GetByRole(AriaRole.Button, new() { Name = "Validate", Exact = true }).ClickAsync();
-
-        await Expect(Report()).ToHaveTextAsync("After validation: 7 errors, 3 warnings and 2 notes. (show the problems)");
         await NoErrorsAsync();
     }
 
@@ -724,7 +720,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var changeLine = _page.Locator("#set-changes-button");
         await Expect(changeLine).ToBeFocusedAsync();
         await Expect(changeLine).ToHaveTextAsync("Converted from version 4.3 to 3.3: 8 warnings. (show the changes)");
-        await Expect(Report()).ToHaveTextAsync("After validation: No problems found. (show the problems)");
+        await Expect(Report()).ToHaveTextAsync("No problems found. (show the problems)");
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Converted to version 3" })).ToHaveAttributeAsync("aria-disabled", "true");
 
         // The changes are a dialog too, with the way back to the original.
@@ -736,7 +732,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         await Expect(changes).ToBeHiddenAsync();
         await Expect(TreeItem("example.zip, version 4.3")).ToBeFocusedAsync();
-        await Expect(Report()).ToHaveTextAsync("When read: No problems found. (show the problems)");
+        await Expect(Report()).ToHaveTextAsync("No problems found. (show the problems)");
         await Expect(ConvertButton(3)).ToBeVisibleAsync();
         await Expect(changes.Locator(".conversion")).ToHaveCountAsync(0);
         await NoErrorsAsync();
@@ -756,7 +752,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await dialog.Locator(".convert-buttons").GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(_page.Locator(".set-changes")).ToHaveCountAsync(0);
-        await Expect(Report()).ToHaveTextAsync("When read: 7 errors, 2 warnings and 2 notes. (show the problems)");
+        await Expect(Report()).ToHaveTextAsync("7 errors, 3 warnings and 2 notes. (show the problems)");
         await NoErrorsAsync();
     }
 

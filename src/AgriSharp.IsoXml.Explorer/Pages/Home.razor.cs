@@ -339,13 +339,6 @@ public sealed partial class Home : IAsyncDisposable
 
     private static string Number(int count) => count.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private static string StatusIcon(OpenedTaskData set) => DiagnosticList.Count(set.Diagnostics) switch
-    {
-        { Errors: > 0 } => "error",
-        { Warnings: > 0 } => "warning",
-        _ => "check",
-    };
-
     private void ChooseView(WorkspaceView view)
     {
         _drawer = Drawer.None;
@@ -389,8 +382,7 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
-    private static string Report(OpenedTaskData set) =>
-        (set.ValidatedAt is null ? "When read: " : "After validation: ") + DiagnosticList.Describe(set.Diagnostics);
+    private static string Report(OpenedTaskData set) => set.Describe(set.Diagnostics);
 
     // A view the details lead to, e.g. the problems from the set's overview: shown, and continued at its heading.
     private void ShowView(WorkspaceView view)
@@ -629,8 +621,8 @@ public sealed partial class Home : IAsyncDisposable
 
     // What the navigator's actions and notes show besides the set: they change with the session, which the navigator
     // does not watch.
-    private (SessionActivity, bool, object?, string?, bool) SlotState(OpenedTaskData set) =>
-        (Session.Activity, Session.Busy, Session.LastSave, Session.SaveFailure, set.HasChangesNotDownloaded);
+    private (SessionActivity, bool, object?, string?, string?, bool) SlotState(OpenedTaskData set) =>
+        (Session.Activity, Session.Busy, Session.LastSave, Session.SaveFailure, Session.ValidationFailure, set.HasChangesNotDownloaded);
 
     // Moves the focus into the navigator: to the chosen element's row, or else the set's, where the set's name is. In a
     // narrow window with the navigator closed, to the button that opens it.

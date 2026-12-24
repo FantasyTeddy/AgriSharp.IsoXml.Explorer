@@ -252,7 +252,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.ValidatedAt, Set.EditCount, Set.Fields, Target, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Target, Names];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -488,11 +488,12 @@ public sealed partial class ModelView : IAsyncDisposable
         FocusDetails();
     }
 
-    private static string ReportIcon(IEnumerable<DiagnosticEntry> entries) => DiagnosticList.Count(entries) switch
+    // The icon of a line that counts problems; no check mark for a set that could not be checked.
+    internal static string ReportIcon(OpenedTaskData set, IEnumerable<DiagnosticEntry> entries) => DiagnosticList.Count(entries) switch
     {
         { Errors: > 0 } => "error",
         { Warnings: > 0 } => "warning",
-        _ => "check",
+        _ => set.ValidationDiagnostics is null ? "warning" : "check",
     };
 
     private static string? NotRead(TaskCard card) => card.TimesNotRead == 0 ? null :

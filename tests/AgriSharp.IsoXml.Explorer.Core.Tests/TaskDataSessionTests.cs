@@ -46,54 +46,62 @@ public class TaskDataSessionTests
     }
 
     [Fact]
-    public async Task Validating_adds_the_result_to_the_open_set()
+    public async Task Opening_validates_the_set_before_it_is_shown()
     {
         var session = new TaskDataSession();
         var zip = await TestFiles.ProblemsZipAsync();
-        await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
-        var clock = new FixedClock(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero));
+        var shown = new List<int>();
+        session.Changed += () =>
+        {
+            if (session.Current is { } open)
+            {
+                shown.Add(open.Diagnostics.Count);
+            }
+        };
 
-        await session.ValidateAsync(clock);
+        await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
 
         var current = session.Current!;
         Assert.Equal(10, current.ValidationDiagnostics?.Count);
-        Assert.Equal(clock.GetUtcNow(), current.ValidatedAt);
-        Assert.Equal(12, current.Diagnostics.Count);
+        Assert.Equal([12], shown);
         Assert.All(current.Diagnostics.Take(10), e => Assert.Equal(DiagnosticOrigin.Validation, e.Origin));
         Assert.All(current.Diagnostics.Skip(10), e => Assert.Equal(DiagnosticOrigin.Loading, e.Origin));
+        Assert.Equal("7 errors, 3 warnings and 2 notes.", current.Describe(current.Diagnostics));
         Assert.Equal(SessionActivity.None, session.Activity);
         Assert.Null(session.ValidationFailure);
     }
 
     [Fact]
-    public async Task Refuses_to_open_while_validating_and_says_why()
+    public async Task A_set_not_validated_says_that_its_problems_were_found_when_read()
     {
-        var session = new TaskDataSession();
         var zip = await TestFiles.ProblemsZipAsync();
-        await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
-        var first = session.Current;
+        var opened = (await TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip), TestContext.Current.CancellationToken)).Opened!;
 
-        var validating = session.ValidateAsync();
-        var opened = await session.OpenAsync("other.zip", () => throw new InvalidOperationException("must not be called"));
-        await validating;
-
-        Assert.False(opened);
-        Assert.Same(first, session.Current);
-        Assert.Equal("other.zip", session.Failure?.Name);
-        Assert.Contains("validated", session.Failure?.Error, StringComparison.Ordinal);
-        Assert.NotNull(first!.ValidatedAt);
+        Assert.Equal("When read: 7 errors, 2 warnings and 2 notes.", opened.Describe(opened.Diagnostics));
+        Assert.Equal("When read: No problems found.", opened.Describe([]));
     }
 
     [Fact]
-    public async Task Validating_without_an_open_set_does_nothing()
+    public async Task A_set_that_cannot_be_validated_opens_and_says_why()
     {
+        var token = TestContext.Current.CancellationToken;
+        var zip = await TestFiles.ZipAsync();
+        var source = (await TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip), token)).Opened!.Source;
+        // Validation reads the files of the set again, which a closed stream no longer gives.
+        LoadResult loaded;
+        using (var stream = new MemoryStream(zip))
+        {
+            loaded = await TaskDataSet.LoadAsync(stream, cancellationToken: token);
+        }
+
         var session = new TaskDataSession();
-        var changes = 0;
-        session.Changed += () => changes++;
 
-        await session.ValidateAsync();
+        var opened = await session.OpenAsync("closed.zip", () => Task.FromResult(new OpenOutcome("closed.zip", new OpenedTaskData("closed.zip", loaded, source, _ => Task.FromResult(loaded)), null)));
 
-        Assert.Equal(0, changes);
+        Assert.True(opened);
+        Assert.NotNull(session.ValidationFailure);
+        Assert.Null(session.Current!.ValidationDiagnostics);
+        Assert.StartsWith("When read: ", session.Current.Describe(session.Current.Diagnostics), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -114,7 +122,7 @@ public class TaskDataSessionTests
         Assert.Equal(("4.3", "3.3", false), (conversion.From, conversion.ToText, conversion.Refused));
         Assert.Equal(Examples.ExampleSet.ConversionToV3.Count, conversion.Entries.Count);
         Assert.All(conversion.Entries, e => Assert.Equal(DiagnosticOrigin.Conversion, e.Origin));
-        Assert.NotNull(revision.ValidatedAt);
+        Assert.NotNull(revision.ValidationDiagnostics);
         Assert.Empty(revision.Diagnostics);
         Assert.Null(session.Preview);
         Assert.Equal(SessionActivity.None, session.Activity);
@@ -267,13 +275,12 @@ public class TaskDataSessionTests
 
         var converting = session.ConvertAsync(IsoVersion.V3);
         var opened = await session.OpenAsync("other.zip", () => throw new InvalidOperationException("must not be called"));
-        await session.ValidateAsync();
         await converting;
 
         Assert.False(opened);
         Assert.Contains("converted", session.Failure?.Error, StringComparison.Ordinal);
         Assert.NotNull(session.Current!.Conversion);
-        Assert.Null(original.ValidatedAt);
+        Assert.NotSame(original, session.Current);
     }
 
     // The zip with an unknown attribute added to the first element that each start tag opens.
@@ -304,12 +311,5 @@ public class TaskDataSessionTests
         }
 
         return output.ToArray();
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

@@ -122,6 +122,10 @@
                             </div>
                         }
                     </div>
+                    @if (Session.ValidationFailure is { } validationFailure)
+                    {
+                        <div role="alert" class="message message-error"><strong>The set could not be checked completely.</strong> @validationFailure</div>
+                    }
                     @if (Session.SaveFailure is { } saveFailure)
                     {
                         <div role="alert" class="message message-error">@saveFailure</div>
@@ -187,7 +191,7 @@
 
         <footer class="statusbar" inert="@(drawer != Drawer.None)">
             <button type="button" class="status-problems" @onclick="() => GoTo(WorkspaceView.Problems, Diagnostics)">
-                <Icon Name="@StatusIcon(current)" />
+                <Icon Name="@ModelView.ReportIcon(current, current.Diagnostics)" />
                 @Report(current)<span class="visually-hidden"> (show the problems)</span>
             </button>
             @* Below 600 px only the problems: the rest is in the set's details. *@

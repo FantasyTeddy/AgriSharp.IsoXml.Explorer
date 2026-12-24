@@ -25,7 +25,7 @@ public sealed class TaskDataSession
     /// <summary>The name of the file or folder being read, or <see langword="null"/> if nothing is being read.</summary>
     public string? Reading { get; private set; }
 
-    /// <summary>Why the last validation stopped, as a sentence for the user, until the next validation or set.</summary>
+    /// <summary>Why the last validation stopped, as a sentence for the user, until the next change or set.</summary>
     public string? ValidationFailure { get; private set; }
 
     /// <summary>
@@ -49,7 +49,7 @@ public sealed class TaskDataSession
     /// <summary>The outcome of the last attempt to open something that failed, until the next attempt.</summary>
     public OpenOutcome? Failure { get; private set; }
 
-    /// <summary>Opens a file or folder, unless one is being read already.</summary>
+    /// <summary>Opens a file or folder and validates the set, unless one is being read already.</summary>
     /// <param name="name">The name of the file or folder, shown while it is read.</param>
     /// <param name="open">Reads it, e.g. with <see cref="TaskDataOpener"/>.</param>
     /// <returns>Whether it was opened.</returns>
@@ -66,7 +66,6 @@ public sealed class TaskDataSession
             // The busy state is shown in a panel, possibly out of view: say why the choice is ignored.
             Failure = OpenOutcome.Failure(name, Activity switch
             {
-                SessionActivity.Validating => "The open set is being validated. Choose it again when validation has finished.",
                 SessionActivity.Saving => "The open set is being saved for a download. Choose it again when the download has started.",
                 SessionActivity.Previewing => "What converting the open set would change is being worked out. Choose it again when that has finished.",
                 SessionActivity.Editing => "The open set is being checked after a change. Choose it again when that has finished.",
@@ -87,9 +86,12 @@ public sealed class TaskDataSession
             {
                 await opened.ReadFieldsAsync().ConfigureAwait(false);
 
+                // Validated before it is shown, so that the problems listed do not change under the reader.
+                ValidationFailure = null;
+                await ValidateAsync(opened).ConfigureAwait(false);
+
                 // A failed attempt keeps the set that was open, so that nothing is lost by choosing a wrong file.
                 Current = opened;
-                ValidationFailure = null;
                 Preview = null;
                 ConversionFailure = null;
                 LastSave = null;
@@ -110,47 +112,20 @@ public sealed class TaskDataSession
         }
     }
 
-    /// <summary>Validates the open set and adds the result to its diagnostics. Does nothing while busy.</summary>
-    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
-    public async Task ValidateAsync(TimeProvider? timeProvider = null)
-    {
-        if (Current is not { } current || Busy)
-        {
-            return;
-        }
-
-        Activity = SessionActivity.Validating;
-        ValidationFailure = null;
-        Changed?.Invoke();
-        try
-        {
-            // Validation runs without a break on a single-threaded host such as the browser: let the page show that
-            // it started first.
-            await Task.Delay(1).ConfigureAwait(false);
-            await ValidateAsync(current, timeProvider).ConfigureAwait(false);
-        }
-        finally
-        {
-            Activity = SessionActivity.None;
-            Changed?.Invoke();
-        }
-    }
-
     /// <summary>
     /// Changes a name of an element of the open set, in place, lists the change (<see cref="OpenedTaskData.Changes"/>)
     /// and validates the set again, so that e.g. a name that is too long is reported at once. Does nothing while busy.
     /// </summary>
     /// <param name="field">The name, from <see cref="NameEdits.Of"/> for an element of the open set.</param>
     /// <param name="typed">The name as the user typed it (see <see cref="NameEdits.Clean"/>).</param>
-    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
     /// <returns>
     /// Why the name was not changed, as a sentence for the user, e.g. an empty required name or a busy session;
     /// <see langword="null"/> if it was changed or was already so.
     /// </returns>
-    public async Task<string?> RenameAsync(NameField field, string? typed, TimeProvider? timeProvider = null)
+    public async Task<string?> RenameAsync(NameField field, string? typed)
     {
         ArgumentNullException.ThrowIfNull(field);
-        return (await RenameAsync([(field, typed)], timeProvider).ConfigureAwait(false))[0];
+        return (await RenameAsync([(field, typed)]).ConfigureAwait(false))[0];
     }
 
     /// <summary>
@@ -158,12 +133,11 @@ public sealed class TaskDataSession
     /// The set is validated once afterwards. Does nothing while busy.
     /// </summary>
     /// <param name="names">The names, from <see cref="NameEdits.Of"/> for elements of the open set, as the user typed them.</param>
-    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
     /// <returns>
     /// For each name, why it was not changed, as a sentence for the user; all <see langword="null"/> if they were
     /// changed. Why none could be changed, e.g. a busy session, is given for the first name only.
     /// </returns>
-    public async Task<IReadOnlyList<string?>> RenameAsync(IReadOnlyList<(NameField Field, string? Typed)> names, TimeProvider? timeProvider = null)
+    public async Task<IReadOnlyList<string?>> RenameAsync(IReadOnlyList<(NameField Field, string? Typed)> names)
     {
         ArgumentNullException.ThrowIfNull(names);
         var problems = new string?[names.Count];
@@ -203,8 +177,7 @@ public sealed class TaskDataSession
                 }
 
                 return changed;
-            },
-            timeProvider).ConfigureAwait(false);
+            }).ConfigureAwait(false);
         return problems;
     }
 
@@ -213,18 +186,17 @@ public sealed class TaskDataSession
     /// cannot be undone (<see cref="NameChange.CanUndo"/>).
     /// </summary>
     /// <param name="change">A change of <see cref="OpenedTaskData.Changes"/> of the open set.</param>
-    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
-    public Task UndoAsync(NameChange change, TimeProvider? timeProvider = null)
+    public Task UndoAsync(NameChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
         return Current is not { } current || Busy
             ? Task.CompletedTask
-            : EditAsync(current, change.Field.Element is IsoPartfield, () => current.Undo(change), timeProvider);
+            : EditAsync(current, change.Field.Element is IsoPartfield, () => current.Undo(change));
     }
 
     // Makes an edit and, if it changed anything, validates the set again; the map names the partfields, so a changed
     // partfield name has them read again.
-    private async Task EditAsync(OpenedTaskData current, bool partfields, Func<bool> edit, TimeProvider? timeProvider)
+    private async Task EditAsync(OpenedTaskData current, bool partfields, Func<bool> edit)
     {
         if (!edit())
         {
@@ -248,7 +220,7 @@ public sealed class TaskDataSession
                 await current.ReadFieldsAsync().ConfigureAwait(false);
             }
 
-            await ValidateAsync(current, timeProvider).ConfigureAwait(false);
+            await ValidateAsync(current).ConfigureAwait(false);
         }
         finally
         {
@@ -258,16 +230,17 @@ public sealed class TaskDataSession
     }
 
     // Validates a set and adds the result to its diagnostics, or says why validation stopped.
-    private async Task ValidateAsync(OpenedTaskData set, TimeProvider? timeProvider)
+    private async Task ValidateAsync(OpenedTaskData set)
     {
         try
         {
             var result = await set.Set.ValidateAsync().ConfigureAwait(false);
-            set.SetValidation(result.Diagnostics, (timeProvider ?? TimeProvider.System).GetLocalNow());
+            set.SetValidation(result.Diagnostics);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // E.g. a point file of the set that cannot be read.
+            set.SetValidation(null);
             ValidationFailure = ErrorText.For(ex);
         }
     }
@@ -328,8 +301,7 @@ public sealed class TaskDataSession
     /// is and <see cref="Preview"/> says why. Does nothing while busy.
     /// </summary>
     /// <param name="version">The version to convert to: 3 or 4.</param>
-    /// <param name="timeProvider">The clock for the time of validation; the system clock if not given.</param>
-    public async Task ConvertAsync(IsoVersion version, TimeProvider? timeProvider = null)
+    public async Task ConvertAsync(IsoVersion version)
     {
         if (Current is not { } current || Busy)
         {
@@ -375,7 +347,7 @@ public sealed class TaskDataSession
             await revision.ReadFieldsAsync().ConfigureAwait(false);
             Current = revision;
             ValidationFailure = null;
-            await ValidateAsync(revision, timeProvider).ConfigureAwait(false);
+            await ValidateAsync(revision).ConfigureAwait(false);
         }
         finally
         {
@@ -445,11 +417,8 @@ public enum SessionActivity
     /// <summary>Nothing: it takes requests.</summary>
     None,
 
-    /// <summary>Reading a file or folder.</summary>
+    /// <summary>Reading a file or folder, and validating the set read.</summary>
     Reading,
-
-    /// <summary>Validating the open set.</summary>
-    Validating,
 
     /// <summary>Working out what converting the open set would change.</summary>
     Previewing,

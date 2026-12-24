@@ -117,7 +117,7 @@
 
     private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
 
-    // Only a preview or conversion replaces what the dialog shows; validating or saving meanwhile leaves it in place.
+    // Only a preview or conversion replaces what the dialog shows; saving meanwhile leaves it in place.
     private bool Working => Session.Activity is SessionActivity.Previewing or SessionActivity.Converting;
 
     private string Title() => $"Convert to version {(int)_to}";

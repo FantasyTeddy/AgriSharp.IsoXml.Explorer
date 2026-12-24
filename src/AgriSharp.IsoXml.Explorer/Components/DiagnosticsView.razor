@@ -1,56 +1,39 @@
 @using AgriSharp.IsoXml.Diagnostics
 @using AgriSharp.IsoXml.Model
-@using System.Globalization
 @inherits PanelBase
 @inject TaskDataSession Session
 
 <section class="panel diagnostics" aria-labelledby="diagnostics-heading">
     <div class="panel-header">
         <div>
-            <h2 id="diagnostics-heading" tabindex="-1">Problems</h2>
-            <p class="muted">@Origin()</p>
-        </div>
-        <div class="panel-title">
-            <button type="button" class="button button-primary" @onclick="ValidateAsync" aria-describedby="@HelpButton.TextIdOf("validation-help")"
-                    aria-disabled="@(Session.Busy ? "true" : "false")">
-                <Icon Name="check" />
-                @(Set.ValidatedAt is null ? "Validate" : "Validate again")
-            </button>
-            <HelpButton Id="validation-help" Title="About validation">
-                <p>
-                    Validation checks the data as it is against the standard's schema, the references, and rules about
-                    meaning such as stated areas and the rings of polygons.
-                </p>
-                <p>
-                    What only reading the files can find, such as preserved unknown content or files that are not part of
-                    the set, stays in the list, marked "Found when read".
-                </p>
-            </HelpButton>
+            <div class="panel-title">
+                <h2 id="diagnostics-heading" tabindex="-1">Problems</h2>
+                <HelpButton Id="validation-help" Title="About the problems">
+                    <p>
+                        The set is checked when it is opened and after each change: against the standard's schema, its
+                        references, and rules about meaning such as stated areas and the rings of polygons.
+                    </p>
+                    <p>
+                        Notes include content the standard does not define, which is kept as it was read.
+                    </p>
+                </HelpButton>
+            </div>
         </div>
     </div>
 
-    @* Announced when validation starts and ends; the list itself is not a live region. *@
-    <p role="status" class="@(Session.Activity == SessionActivity.Validating ? "reading" : "visually-hidden")">
-        @if (Session.Activity == SessionActivity.Validating)
-        {
-            <span class="spinner" aria-hidden="true"></span>
-            @:Validating …
-        }
-        else if (Set.ValidatedAt is not null && Session.ValidationFailure is null)
-        {
-            @:Validation finished. @DiagnosticList.Describe(Set.Diagnostics)
-        }
-    </p>
+    @* Announced when a change was checked; the list itself is not a live region. *@
+    <p role="status" class="visually-hidden">@(Session.ValidationFailure is null ? Set.Describe(Set.Diagnostics) : null)</p>
     @if (Session.ValidationFailure is { } failure)
     {
-        <div role="alert" class="message message-error">
-            <strong>Validation stopped.</strong> @failure
+        @* The page announces it, as this view may be hidden. *@
+        <div class="message message-error">
+            <strong>The set could not be checked completely.</strong> @failure
         </div>
     }
 
     @if (Set.Diagnostics.Count == 0)
     {
-        <p class="empty"><Icon Name="check" /> No problems found.</p>
+        <p class="empty"><Icon Name="@ModelView.ReportIcon(Set, Set.Diagnostics)" /> @Set.Describe(Set.Diagnostics)</p>
     }
     else
     {
@@ -79,8 +62,7 @@
         <ol class="diagnostic-list" role="list">
             @foreach (var entry in Shown().Take(_limit))
             {
-                <DiagnosticItem Entry="entry" OnShow="OnShow"
-                                Tag="@(Set.ValidatedAt is not null && entry.Origin == DiagnosticOrigin.Loading ? "Found when read" : null)" />
+                <DiagnosticItem Entry="entry" OnShow="OnShow" />
             }
         </ol>
         <MoreButton Shown="Math.Min(_limit, Shown().Count)" Total="Shown().Count" What="diagnostics" OnMore="() => _limit += MoreButton.PageSize" />
@@ -139,8 +121,8 @@
         base.OnParametersSet();
     }
 
-    // The page renders this panel when the session changes, e.g. when validation starts and ends.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.Activity, Session.ValidationFailure, Scope];
+    // The page renders this panel when the session changes, e.g. when a change is checked.
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.ValidationFailure, Scope];
 
     // The diagnostics the scope narrows the list to, all without one; found once per list and scope.
     private IReadOnlyList<DiagnosticEntry> Related()
@@ -153,10 +135,6 @@
 
         return _related;
     }
-
-    private string Origin() => Set.ValidatedAt is { } at
-        ? string.Create(CultureInfo.InvariantCulture, $"Found by validation at {at:HH:mm}, and when the files were read.")
-        : "Found when the files were read. Validate to check the whole set.";
 
     // Sorted and filtered once per list, scope and filter, not on every render.
     private IReadOnlyList<DiagnosticEntry> Shown()
@@ -185,6 +163,4 @@
         _filter = severity;
         _limit = MoreButton.PageSize;
     }
-
-    private Task ValidateAsync() => Session.ValidateAsync();
 }

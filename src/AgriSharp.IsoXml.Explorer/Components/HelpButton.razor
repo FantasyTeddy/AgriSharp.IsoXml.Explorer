@@ -24,9 +24,5 @@
     [Parameter, EditorRequired]
     public RenderFragment ChildContent { get; set; } = null!;
 
-    /// <summary>The ID of the explanation, e.g. to describe a control it is about.</summary>
-    public string TextId => TextIdOf(Id);
-
-    /// <summary>The ID of the explanation of the HelpButton with the ID, e.g. for aria-describedby.</summary>
-    public static string TextIdOf(string id) => $"{id}-text";
+    private string TextId => $"{Id}-text";
 }

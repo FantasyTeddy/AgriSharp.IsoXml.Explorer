@@ -26,10 +26,6 @@
             {
                 <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)">Show element<span class="visually-hidden">@($" {ModelTree.Title(target.Element)}")</span></button>
             }
-            @if (Tag is { } tag)
-            {
-                <span class="tag">@tag</span>
-            }
         </p>
     </div>
 </li>
@@ -37,10 +33,6 @@
 @code {
     [Parameter, EditorRequired]
     public DiagnosticEntry Entry { get; set; } = null!;
-
-    /// <summary>A short note shown after the location, e.g. where the diagnostic came from.</summary>
-    [Parameter]
-    public string? Tag { get; set; }
 
     /// <summary>The element whose details list the diagnostic, if any: no button leads to it again.</summary>
     [Parameter]
