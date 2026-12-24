@@ -24,7 +24,7 @@ public static class TaskDataDownload
     /// <summary>
     /// The name to download a set as: for a zip file, the opened name (a folder's with <c>.zip</c>), marked with the
     /// version after a conversion and with <c>-edited</c> if names were changed, e.g. <c>example-v3.zip</c> or
-    /// <c>example-v3-edited.zip</c>; for the XML, <c>TASKDATA.XML</c>, the name the standard gives it.
+    /// <c>example-v3-edited.zip</c>; a set out of several has its folder in the name, e.g. <c>usb-2024-CCI.zip</c>; for the XML, <c>TASKDATA.XML</c>, the name the standard gives it.
     /// </summary>
     public static string FileName(OpenedTaskData opened, DownloadFormat format)
     {
@@ -34,7 +34,7 @@ public static class TaskDataDownload
             return "TASKDATA.XML";
         }
 
-        var name = opened.Name;
+        var name = opened.Sets?.Name ?? opened.Name;
         foreach (var extension in (string[])[".zip", ".xml"])
         {
             if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
@@ -42,6 +42,12 @@ public static class TaskDataDownload
                 name = name[..^extension.Length];
                 break;
             }
+        }
+
+        // It holds one set of several: not named as if it held them all.
+        if (opened.Chosen is { } chosen)
+        {
+            name += "-" + chosen.Label.Replace('/', '-').Replace(' ', '-');
         }
 
         if (opened.Conversion is { } conversion)

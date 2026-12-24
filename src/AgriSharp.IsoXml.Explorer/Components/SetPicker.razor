@@ -1,0 +1,86 @@
+@implements IDisposable
+@inject TaskDataSession Session
+@inject UnsavedChanges Unsaved
+
+@* Asks which set to open of a zip file or folder that holds several, over the homepage or the workspace. Closed without
+   a choice, nothing is opened, and the browser gives the focus back to what had it. *@
+<ModalDialog Id="set-picker" Title="Choose a set" OnClose="Session.CancelChoice" @ref="_dialog">
+    @if (Session.Choice is { } choice)
+    {
+        <p>
+            @choice.Name holds @Counts.Of(choice.Sets.Count, "set", "sets").
+            @(First(choice) is not null ? "Which one do you want to open?"
+                : ReferenceEquals(choice, Session.Current?.Sets) ? "No other one can be read." : "None of them can be read.")
+        </p>
+        <ul class="set-list" role="list">
+            @foreach (var set in choice.Sets)
+            {
+                <li>
+                    @if (set.Error is { } error)
+                    {
+                        <div class="set-choice">
+                            <strong>@set.Label</strong>
+                            <span class="set-about"><span class="badge badge-error">Not readable</span> @error</span>
+                        </div>
+                    }
+                    else if (ReferenceEquals(set, Session.Current?.Chosen))
+                    {
+                        <div class="set-choice">
+                            <strong>@set.Label <span class="badge">Open now</span></strong>
+                            <span class="set-about">@set.Description</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="set-choice" autofocus="@ReferenceEquals(set, First(choice))" @onclick="() => OpenAsync(choice, set)">
+                            <strong>@set.Label</strong>
+                            <span class="set-about">@set.Description</span>
+                        </button>
+                    }
+                </li>
+            }
+        </ul>
+        <div class="button-row">
+            <button type="button" class="button" @onclick="() => _dialog!.CloseAsync()">Cancel</button>
+        </div>
+    }
+</ModalDialog>
+
+@code {
+    private ModalDialog? _dialog;
+    private SourceSets? _asked;
+
+    protected override void OnInitialized() => Session.Changed += OnChanged;
+
+    public void Dispose() => Session.Changed -= OnChanged;
+
+    // Opened once its choices are on the page, so that the first of them gets the focus.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ReferenceEquals(_asked, Session.Choice))
+        {
+            _asked = Session.Choice;
+            if (_asked is not null)
+            {
+                await _dialog!.OpenAsync();
+            }
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private SourceSet? First(SourceSets choice) =>
+        choice.Sets.FirstOrDefault(s => s.Error is null && !ReferenceEquals(s, Session.Current?.Chosen));
+
+    private async Task OpenAsync(SourceSets choice, SourceSet set)
+    {
+        // For a file or folder just chosen, the user was asked about changes before it was read.
+        if (ReferenceEquals(choice, Session.Current?.Sets) && !await Unsaved.MayOpenAsync(choice.NameOf(set)))
+        {
+            return;
+        }
+
+        await _dialog!.CloseAsync();
+        await Session.OpenAsync(choice.NameOf(set), () => choice.OpenAsync(set));
+    }
+}

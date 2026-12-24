@@ -1,5 +1,6 @@
 using AgriSharp.IsoXml.Explorer.Components;
 using AgriSharp.IsoXml.Explorer.Core;
+using AgriSharp.IsoXml.Explorer.Services;
 using AgriSharp.IsoXml.Model;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
@@ -66,6 +67,9 @@ public sealed partial class Home : IAsyncDisposable
 
     [Inject]
     private ElementSelection Selection { get; set; } = null!;
+
+    [Inject]
+    private UnsavedChanges Unsaved { get; set; } = null!;
 
     // The element the views are narrowed to: chosen in the tree, together with the selection. Choosing elsewhere, e.g. in
     // a list or on the map, changes only the selection. Kept by address like the selection, so that it stays after a
@@ -643,6 +647,22 @@ public sealed partial class Home : IAsyncDisposable
         }
 
         if (Session.Current is { } current && await Session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current)))
+        {
+            FocusSet();
+        }
+    }
+
+    // Opens another set of the same zip file or folder, from the list of files, which it replaces: continue from the
+    // new set's row in the navigator.
+    private async Task OpenSetAsync(SourceSet set)
+    {
+        // While busy the session says why it does not open it, as for another file.
+        if (Session.Current?.Sets is not { } sets || (!Session.Busy && !await Unsaved.MayOpenAsync(sets.NameOf(set))))
+        {
+            return;
+        }
+
+        if (await Session.OpenAsync(sets.NameOf(set), () => sets.OpenAsync(set)))
         {
             FocusSet();
         }

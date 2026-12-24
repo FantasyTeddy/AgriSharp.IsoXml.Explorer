@@ -33,14 +33,10 @@ public static class TaskDataOpener
             // TASKDATA.XML, as the library does with a stream (it tells them apart by the same first bytes).
             if (IsZip(bytes.AsSpan(0, length)))
             {
-                var source = new ZipTaskDataSource(memory);
-                var loadedZip = await TaskDataSet.LoadAsync(source, cancellationToken: cancellationToken).ConfigureAwait(false);
-                var listing = await SourceListing.CreateAsync(source, loadedZip, cancellationToken).ConfigureAwait(false);
-
-                // Reading the original again uses the same bytes through a stream of its own, as the set keeps
-                // reading from the first one.
-                return OpenOutcome.Success(new OpenedTaskData(name, loadedZip, listing, token =>
-                    TaskDataSet.LoadAsync(new ZipTaskDataSource(new MemoryStream(bytes, 0, length, writable: false)), cancellationToken: token)));
+                // Each set, and the original read again, uses the same bytes through a stream of its own, as a set
+                // keeps reading from its stream.
+                return await OpenSourceAsync(
+                    name, () => new ZipTaskDataSource(new MemoryStream(bytes, 0, length, writable: false)), cancellationToken).ConfigureAwait(false);
             }
 
             var loaded = await TaskDataSet.LoadAsync(memory, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -115,12 +111,40 @@ public static class TaskDataOpener
                 store.SetFile(file.RelativePath, content);
             }
 
-            var loaded = await TaskDataSet.LoadAsync(store, cancellationToken: cancellationToken).ConfigureAwait(false);
-            var listing = await SourceListing.CreateAsync(store, loaded, cancellationToken).ConfigureAwait(false);
-
             // A conversion changes only the set, never the store it was read from.
-            return OpenOutcome.Success(new OpenedTaskData(name, loaded, listing, token => TaskDataSet.LoadAsync(store, cancellationToken: token)));
+            return await OpenSourceAsync(name, () => store, cancellationToken).ConfigureAwait(false);
         }).ConfigureAwait(false);
+    }
+
+    /// <summary>Opens one set out of several.</summary>
+    /// <param name="name">The set's name.</param>
+    /// <param name="open">Gives a source with only the set's files, each time for a set of its own to read from.</param>
+    /// <param name="sets">All sets of the file or folder.</param>
+    /// <param name="chosen">The set.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    internal static Task<OpenOutcome> OpenSetAsync(
+        string name, Func<ITaskDataSource> open, SourceSets sets, SourceSet chosen, CancellationToken cancellationToken) =>
+        OpenAsync(name, async () =>
+        {
+            // Reading never waits on a single-threaded host such as the browser: let the page show it first.
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+            return await LoadAsync(name, open, sets, chosen, cancellationToken).ConfigureAwait(false);
+        });
+
+    // Opens the set of a zip archive or folder, or gives the sets to choose from if it holds several.
+    private static async Task<OpenOutcome> OpenSourceAsync(string name, Func<ITaskDataSource> open, CancellationToken cancellationToken) =>
+        await SourceSets.FindAsync(name, open, cancellationToken).ConfigureAwait(false) is { } sets
+            ? OpenOutcome.Several(sets)
+            : await LoadAsync(name, open, null, null, cancellationToken).ConfigureAwait(false);
+
+    private static async Task<OpenOutcome> LoadAsync(
+        string name, Func<ITaskDataSource> open, SourceSets? sets, SourceSet? chosen, CancellationToken cancellationToken)
+    {
+        var source = open();
+        var loaded = await TaskDataSet.LoadAsync(source, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var listing = await SourceListing.CreateAsync(source, loaded, cancellationToken).ConfigureAwait(false);
+        return OpenOutcome.Success(new OpenedTaskData(
+            name, loaded, listing, token => TaskDataSet.LoadAsync(open(), cancellationToken: token), sets, chosen));
     }
 
     /// <summary>Reads an opened set again from its file or folder, as it was before any conversion.</summary>
@@ -134,7 +158,7 @@ public static class TaskDataOpener
             // Reading never waits on a single-threaded host such as the browser: let the page show it first.
             await Task.Delay(1, cancellationToken).ConfigureAwait(false);
             var loaded = await opened.Reload(cancellationToken).ConfigureAwait(false);
-            return OpenOutcome.Success(new OpenedTaskData(opened.Name, loaded, opened.Source, opened.Reload));
+            return OpenOutcome.Success(new OpenedTaskData(opened.Name, loaded, opened.Source, opened.Reload, opened.Sets, opened.Chosen));
         });
     }
 

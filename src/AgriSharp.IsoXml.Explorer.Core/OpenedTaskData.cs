@@ -34,7 +34,8 @@ public sealed class OpenedTaskData
     // Completes when the set may be read: a grid asked for while the set changes is read after the change.
     private Task _unchanging = Task.CompletedTask;
 
-    internal OpenedTaskData(string name, LoadResult loaded, SourceListing source, Func<CancellationToken, Task<LoadResult>> reload)
+    internal OpenedTaskData(string name, LoadResult loaded, SourceListing source, Func<CancellationToken, Task<LoadResult>> reload,
+        SourceSets? sets = null, SourceSet? chosen = null)
     {
         Name = name;
         Source = source;
@@ -42,6 +43,8 @@ public sealed class OpenedTaskData
         LoadDiagnostics = loaded.Diagnostics;
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, null);
         Reload = reload;
+        Sets = sets;
+        Chosen = chosen;
     }
 
     private OpenedTaskData(OpenedTaskData converted, ConversionReport conversion, IReadOnlyList<Diagnostic> loadDiagnostics, List<NameChange> changes)
@@ -52,12 +55,20 @@ public sealed class OpenedTaskData
         LoadDiagnostics = loadDiagnostics;
         Diagnostics = DiagnosticList.Create(LoadDiagnostics, null);
         Reload = converted.Reload;
+        Sets = converted.Sets;
+        Chosen = converted.Chosen;
         Conversion = conversion;
         _changes = changes;
     }
 
-    /// <summary>The name of the file or folder that was opened.</summary>
+    /// <summary>The name of the file or folder that was opened; of one with several sets, with the set's (<see cref="SourceSets.NameOf"/>).</summary>
     public string Name { get; }
+
+    /// <summary>All sets of the file or folder it was opened from, if that holds several.</summary>
+    public SourceSets? Sets { get; }
+
+    /// <summary>Which of <see cref="Sets"/> this is.</summary>
+    public SourceSet? Chosen { get; }
 
     /// <summary>The files of the opened zip file or folder, as they are stored there; a conversion does not change them.</summary>
     public SourceListing Source { get; }

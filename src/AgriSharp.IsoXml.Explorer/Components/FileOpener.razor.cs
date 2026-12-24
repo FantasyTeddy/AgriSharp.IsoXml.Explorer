@@ -75,6 +75,16 @@ public sealed partial class FileOpener : IAsyncDisposable
     // A choice made in the menu: it closes, and the focus goes back to its icon.
     private Task CloseMenuAsync() => _menu?.CloseAsync() ?? Task.CompletedTask;
 
+    // The picker gives the focus back to the menu's button, which has it when the picker opens.
+    private async Task ChooseAnotherSetAsync()
+    {
+        if (!Session.Busy)
+        {
+            await CloseMenuAsync();
+            Session.ChooseAnotherSet();
+        }
+    }
+
     private async Task OpenFolderAsync(InputFileChangeEventArgs e)
     {
         if (e.FileCount == 0)

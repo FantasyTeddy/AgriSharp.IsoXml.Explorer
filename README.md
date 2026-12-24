@@ -20,7 +20,8 @@ There is nothing to install, and there are two examples to try it with.
 
 ## What it does
 
-It opens a TASKDATA zip file, a single TASKDATA.XML or an export folder.
+It opens a TASKDATA zip file, a single TASKDATA.XML or an export folder. If one holds several sets, e.g. a USB stick with
+an export per folder, it asks which to open.
 
 - **Map:** partfields with their boundaries, guidance lines and points, a task's grid as coloured cells, and the track
   a TimeLog recorded.

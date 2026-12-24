@@ -20,6 +20,13 @@ else
             An export folder
             <span class="menu-hint">the folder that holds TASKDATA.XML</span>
         </label>
+        @if (Session.Current?.Sets is { } sets)
+        {
+            <button type="button" class="menu-choice" aria-haspopup="dialog" aria-disabled="@(Session.Busy ? "true" : "false")" @onclick="ChooseAnotherSetAsync">
+                Another set in @sets.Name…
+                <span class="menu-hint">one of the @sets.Sets.Count sets it holds</span>
+            </button>
+        }
     </IconMenu>
 }
 

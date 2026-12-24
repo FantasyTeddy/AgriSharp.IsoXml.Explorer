@@ -5,3 +5,15 @@
 .file-unread {
     margin: var(--space-1) 0 0;
 }
+
+.other-set {
+    margin-top: var(--space-5);
+}
+
+.other-set h3 {
+    margin: 0 0 var(--space-1);
+}
+
+.other-set p {
+    margin: 0 0 var(--space-2);
+}

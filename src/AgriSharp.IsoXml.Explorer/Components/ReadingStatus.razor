@@ -8,7 +8,7 @@
         <span class="spinner" aria-hidden="true"></span>
         @:Reading @name …
     }
-    else if (Session.Failure is null && Session.Current is { } current)
+    else if (Session.Failure is null && Session.Choice is null && Session.Current is { } current)
     {
         @:Opened @current.Name.
     }

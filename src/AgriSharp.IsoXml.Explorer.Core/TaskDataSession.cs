@@ -49,10 +49,36 @@ public sealed class TaskDataSession
     /// <summary>The outcome of the last attempt to open something that failed, until the next attempt.</summary>
     public OpenOutcome? Failure { get; private set; }
 
+    /// <summary>
+    /// The sets the user is asked to choose from: of a file or folder just read that holds several, or of the open one
+    /// (<see cref="ChooseAnotherSet"/>). Until one is opened or the choice cancelled, the open set stays.
+    /// </summary>
+    public SourceSets? Choice { get; private set; }
+
+    /// <summary>Asks for another set of the file or folder that is open, if it holds several. Does nothing while busy.</summary>
+    public void ChooseAnotherSet()
+    {
+        if (!Busy && Current?.Sets is { } sets)
+        {
+            Choice = sets;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Stops asking for a set; nothing is opened.</summary>
+    public void CancelChoice()
+    {
+        if (Choice is not null)
+        {
+            Choice = null;
+            Changed?.Invoke();
+        }
+    }
+
     /// <summary>Opens a file or folder and validates the set, unless one is being read already.</summary>
     /// <param name="name">The name of the file or folder, shown while it is read.</param>
     /// <param name="open">Reads it, e.g. with <see cref="TaskDataOpener"/>.</param>
-    /// <returns>Whether it was opened.</returns>
+    /// <returns>Whether a set was opened; not if there are several to choose from (<see cref="Choice"/>).</returns>
     public async Task<bool> OpenAsync(string name, Func<Task<OpenOutcome>> open)
     {
         ArgumentNullException.ThrowIfNull(open);
@@ -78,6 +104,7 @@ public sealed class TaskDataSession
         Activity = SessionActivity.Reading;
         Reading = name;
         Failure = null;
+        Choice = null;
         Changed?.Invoke();
         try
         {
@@ -96,6 +123,10 @@ public sealed class TaskDataSession
                 ConversionFailure = null;
                 LastSave = null;
                 SaveFailure = null;
+            }
+            else if (outcome.Sets is { } sets)
+            {
+                Choice = sets;
             }
             else
             {

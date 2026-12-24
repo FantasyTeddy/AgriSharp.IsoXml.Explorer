@@ -564,6 +564,99 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await NoErrorsAsync();
     }
 
+    [Fact]
+    public async Task Asks_which_set_of_a_zip_to_open_and_leads_to_the_others()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        static byte[] Set(string task) => Encoding.UTF8.GetBytes(
+            "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + $"<TSK A=\"TSK1\" B=\"{task}\" G=\"1\"/></ISO11783_TaskData>");
+        var usb = new FilePayload { Name = "usb.zip", MimeType = "application/zip", Buffer = Zip(
+            ("USB/2023/TASKDATA.XML", Set("Sowing")), ("USB/2024/TASKDATA.XML", Set("Baling")), ("USB/Broken/TASKDATA.XML", [1])) };
+        var picker = _page.GetByRole(AriaRole.Dialog, new() { Name = "Choose a set" });
+        var title = _page.Locator(".nav-set strong");
+
+        // Asked over the homepage; closed without a choice, the homepage stays, and the same file can be chosen again.
+        await _page.Locator("#home-file").SetInputFilesAsync(usb);
+        await Expect(picker).ToContainTextAsync("usb.zip holds 3 sets");
+        await Expect(picker).ToContainTextAsync("Not readable");
+        await Expect(picker.GetByRole(AriaRole.Button, new() { Name = "2023" })).ToBeFocusedAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(picker).ToBeHiddenAsync();
+        await Expect(_page.Locator(".home")).ToBeVisibleAsync();
+        await _page.Locator("#home-file").SetInputFilesAsync(usb);
+        await picker.GetByRole(AriaRole.Button, new() { Name = "2024" }).ClickAsync();
+        await Expect(title).ToHaveTextAsync("usb.zip › 2024");
+        await Expect(TreeItem("Baling")).ToBeVisibleAsync();
+
+        // Another one from the list of files.
+        await _page.GetByRole(AriaRole.Tab, new() { Name = "Files" }).ClickAsync();
+        await Expect(_page.Locator("#view-files tbody tr")).ToHaveCountAsync(1);
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Open this set: 2023" }).ClickAsync();
+        await Expect(title).ToHaveTextAsync("usb.zip › 2023");
+        await Expect(TreeItem("Sowing")).ToBeVisibleAsync();
+
+        // And from the menu; the open one is not offered.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Open another…" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Another set in usb.zip…" }).ClickAsync();
+        await Expect(picker).ToContainTextAsync("Open now");
+        await Expect(picker.GetByRole(AriaRole.Button, new() { Name = "2023" })).ToHaveCountAsync(0);
+        await picker.GetByRole(AriaRole.Button, new() { Name = "2024" }).ClickAsync();
+        await Expect(picker).ToBeHiddenAsync();
+        await Expect(title).ToHaveTextAsync("usb.zip › 2024");
+
+        // With a change that no download holds, both places ask first; declining keeps the set.
+        await TreeItem("Baling").ClickAsync();
+        var details = _page.Locator(".model-details");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
+        await details.GetByRole(AriaRole.Textbox, new() { Name = "Name (optional)" }).FillAsync("Baling hay");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await Expect(_page.Locator("#set-changes-button")).ToContainTextAsync("1 change in this tab");
+        var asked = new ConcurrentQueue<string>();
+        _page.Dialog += (_, dialog) =>
+        {
+            asked.Enqueue(dialog.Message);
+            _ = dialog.DismissAsync();
+        };
+        await _page.GetByRole(AriaRole.Tab, new() { Name = "Files" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Open this set: 2023" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Open another…" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Another set in usb.zip…" }).ClickAsync();
+        await picker.GetByRole(AriaRole.Button, new() { Name = "2023" }).ClickAsync();
+        await picker.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Expect(picker).ToBeHiddenAsync();
+        const string Question = "Open usb.zip › 2023 and drop the 1 change made in this tab? No download holds it yet.";
+        Assert.Equal([Question, Question], asked);
+        await Expect(title).ToHaveTextAsync("usb.zip › 2024");
+        await Expect(TreeItem("Baling hay")).ToBeVisibleAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Says_when_no_set_of_a_zip_can_be_read()
+    {
+        await _page.Locator("#home-file").SetInputFilesAsync(
+            new FilePayload { Name = "usb.zip", MimeType = "application/zip", Buffer = Zip(("A/TASKDATA.XML", [1]), ("B/TASKDATA.XML", [1])) });
+
+        await Expect(_page.GetByRole(AriaRole.Dialog, new() { Name = "Choose a set" })).ToContainTextAsync("None of them can be read.");
+        await NoErrorsAsync();
+    }
+
+    private static byte[] Zip(params (string Path, byte[] Content)[] files)
+    {
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (path, content) in files)
+            {
+                using var entry = archive.CreateEntry(path).Open();
+                entry.Write(content);
+            }
+        }
+
+        return zip.ToArray();
+    }
+
     // A made-up set as a machine may write it: no partfield, one task, and a TimeLog of three positions with the status
     // "not available" (15) and eight values.
     private static byte[] Recording()
@@ -592,20 +685,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
             + string.Concat(Enumerable.Range(1, Values).Select(v => $"<DLV A=\"{v:X4}\" B=\"\" C=\"DET1\"/>")) + "</TIM>";
         const string TaskData = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"2\">"
             + "<TSK A=\"TSK1\" B=\"Baling\" G=\"4\"><TLG A=\"TLG00001\" C=\"1\"/></TSK></ISO11783_TaskData>";
-        using var zip = new MemoryStream();
-        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            foreach (var (name, content) in new[]
-            {
-                ("TASKDATA.XML", Encoding.UTF8.GetBytes(TaskData)), ("TLG00001.XML", Encoding.UTF8.GetBytes(header)), ("TLG00001.BIN", log.ToArray()),
-            })
-            {
-                using var entry = archive.CreateEntry(name).Open();
-                entry.Write(content);
-            }
-        }
-
-        return zip.ToArray();
+        return Zip(("TASKDATA.XML", Encoding.UTF8.GetBytes(TaskData)), ("TLG00001.XML", Encoding.UTF8.GetBytes(header)), ("TLG00001.BIN", log.ToArray()));
     }
 
     [Fact]

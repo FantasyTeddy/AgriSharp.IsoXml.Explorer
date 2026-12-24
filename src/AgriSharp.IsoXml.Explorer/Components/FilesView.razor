@@ -3,6 +3,11 @@
 @* The set's files and what each is; those of a scope chosen in the tree are highlighted. *@
 <section class="panel" aria-labelledby="files-heading">
     <h2 id="files-heading" tabindex="-1">Files</h2>
+    @if (Set.Chosen is { } chosen)
+    {
+        <p>@Set.Sets!.Name holds @Counts.Of(Set.Sets.Sets.Count, "set", "sets"). One is open at a time, and a download holds only that one.</p>
+        <h3>@chosen.Label <span class="badge">Open now</span></h3>
+    }
     @if (Scope is { } scope)
     {
         <ScopeBar Scope="scope.Scope" Shown="_related" Total="Summary.Files.Count" Singular="file" Plural="files" Highlights="true"
@@ -26,7 +31,7 @@
                     var related = Scope?.Holds(file);
                     <tr class="@(related switch { true => "scope-in", false => "scope-out", null => null })">
                         <td>
-                            <code>@foreach (var part in Folders(file.Name)) {@part<wbr />}</code>
+                            <code>@foreach (var part in Folders(ShownName(file))) {@part<wbr />}</code>
                             @if (related == true)
                             {
                                 <span class="visually-hidden">, related to @ModelTree.Name(Scope!.Scope)</span>
@@ -46,11 +51,47 @@
             </tbody>
         </table>
     </div>
+
+    @if (Set.Sets is { } sets)
+    {
+        foreach (var other in sets.Sets.Where(s => !ReferenceEquals(s, Set.Chosen)))
+        {
+            <section class="other-set">
+                <h3>@other.Label</h3>
+                <p class="muted">
+                    @Counts.Of(other.Paths.Count, "file", "files") ·
+                    @if (other.Error is { } error)
+                    {
+                        <span class="badge badge-error">Not readable</span> @error
+                    }
+                    else
+                    {
+                        @other.Description
+                    }
+                </p>
+                @if (other.Error is null)
+                {
+                    <button type="button" class="button" aria-label="@($"Open this set: {other.Label}")" @onclick="() => OnOpenSet.InvokeAsync(other)">Open this set</button>
+                }
+            </section>
+        }
+
+        if (sets.OtherFiles > 0)
+        {
+            <p class="muted other-set">@Counts.Of(sets.OtherFiles, "file", "files") of @sets.Name @(sets.OtherFiles == 1 ? "is" : "are") in none of these folders.</p>
+        }
+    }
 </section>
 
 @code {
     [Parameter, EditorRequired]
-    public TaskDataSummary Summary { get; set; } = null!;
+    public OpenedTaskData Set { get; set; } = null!;
+
+    /// <summary>Called when the user asks to open another set of the same zip file or folder.</summary>
+    [Parameter]
+    public EventCallback<SourceSet> OnOpenSet { get; set; }
+
+    private TaskDataSummary Summary => Set.Summary;
 
     /// <summary>What the view is narrowed to, if anything: its files are highlighted, the others dimmed.</summary>
     [Parameter]
@@ -70,6 +111,10 @@
     }
 
     protected override object?[] Shows() => [Summary, Scope];
+
+    // Below the heading with its folder, a set's file goes without it.
+    private string ShownName(SetFileInfo file) =>
+        Set.Chosen is not null && file.Name.StartsWith(Set.Source.Folder, StringComparison.Ordinal) ? file.Name[Set.Source.Folder.Length..] : file.Name;
 
     // A path in parts, each folder with its slash, where a narrow table breaks it.
     private static IEnumerable<string> Folders(string path)
