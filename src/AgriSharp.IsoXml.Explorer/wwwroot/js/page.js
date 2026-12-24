@@ -148,9 +148,14 @@ export function watchNarrow(component) {
     };
 }
 
-// Scrolls the first element the selector finds within the container into view, e.g. a marked value.
-export function reveal(container, selector) {
-    container.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+// Scrolls the first element the selector finds within the container into view, e.g. a problem, and moves the
+// focus to it if asked.
+export function reveal(container, selector, focus) {
+    const shown = container.querySelector(selector);
+    shown?.scrollIntoView({ block: 'nearest' });
+    if (focus) {
+        shown?.focus({ preventScroll: true });
+    }
 }
 
 // Opens a <dialog> as a modal dialog; Blazor has no way to call showModal() itself.

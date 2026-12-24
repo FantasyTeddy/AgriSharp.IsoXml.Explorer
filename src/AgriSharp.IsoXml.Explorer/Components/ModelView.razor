@@ -1,11 +1,12 @@
 @using System.Globalization
+@using AgriSharp.IsoXml.Diagnostics
 @using AgriSharp.IsoXml.Model
 @inherits PanelBase
 
 @* The details pane: the set when nothing is chosen, else the chosen element. Each opens with its kind and name, a
-   line that counts its problems and what can be done with it, then the facts a reader looks for, its problems last.
-   Below, docked, the Properties: all values as the file states them, folded or as high as the user drags them; the
-   set's root values while nothing is chosen. *@
+   line that counts its problems, if it has any, and what can be done with it, then the facts a reader looks for.
+   Below, docked, the Properties: all values as the file states them, each problem at the value it is about, folded or
+   as high as the user drags them; the set's root values while nothing is chosen. *@
 <div class="model-details" @ref="_root">
     <div class="details-scroll">
         @if (_details is not { } details)
@@ -17,16 +18,14 @@
                 </div>
                 <p class="details-kind" id="details-kind">Set <span class="model-code">ISOXML @Set.Summary.Version</span></p>
             </div>
-            <p class="details-report">
-                <Icon Name="@ReportIcon(Set, Set.Diagnostics)" />
-                <span>
-                    @Set.Describe(Set.Diagnostics)
-                    @if (Set.Diagnostics.Count > 0)
-                    {
-                        <button type="button" class="link-button" @onclick="() => OnView.InvokeAsync(WorkspaceView.Problems)">Show the problems</button>
-                    }
-                </span>
-            </p>
+            @if (Set.Diagnostics.Count > 0)
+            {
+                @Report(Set.Diagnostics, "Show the problems", _ => OnView.InvokeAsync(WorkspaceView.Problems))
+            }
+            else
+            {
+                <p class="details-report"><Icon Name="@ReportIcon(Set, [])" /><span>@Set.Describe([])</span></p>
+            }
             @if (_setSummary is { } setSummary)
             {
                 @* The set at a glance, as an element's summary: a row per subject, each only if the set says something. *@
@@ -98,17 +97,16 @@
                 </p>
             </div>
 
-            @* The element's problems follow its facts, so that these stay in view; this line says how many there are. *@
-            <p class="details-report">
-                <Icon Name="@ReportIcon(Set, _problems)" />
-                <span>
-                    @Set.Describe(_problems)
-                    @if (_problems.Count > 0)
-                    {
-                        <button type="button" class="link-button" @onclick="ShowProblemsAsync">See them below</button>
-                    }
-                </span>
-            </p>
+            @* How many problems the element has; the Properties show each at its value. *@
+            @if (_places.InOrder is { Count: > 0 } problems)
+            {
+                @Report(problems, "Show the first in the Properties", severity => JumpToAsync(problems.First(p => p.Diagnostic.Severity == severity)))
+            }
+            else if (Set.ValidationDiagnostics is null)
+            {
+                @* None found, but the set could not be checked. *@
+                <p class="details-report"><Icon Name="@ReportIcon(Set, [])" /><span>@Set.Describe([])</span></p>
+            }
 
             @if (_names.Count > 0 && _renaming)
             {
@@ -919,18 +917,6 @@
                 </ul>
                 <MoreButton Shown="Math.Min(_referrerLimit, _referrers.Count)" Total="_referrers.Count" What="elements" Step="TasksShown" OnMore="() => _referrerLimit += TasksShown" />
             }
-
-            @if (_problems.Count > 0)
-            {
-                <h3 id="details-problems-heading" tabindex="-1" @ref="_problemsHeading">Problems</h3>
-                <ol class="diagnostic-list details-problems" role="list" aria-labelledby="details-problems-heading">
-                    @foreach (var entry in _problems.Take(_problemLimit))
-                    {
-                        <DiagnosticItem Entry="entry" Here="Target!.Element" HereElement="_deviceElement" OnShow="ShowWithinAsync" />
-                    }
-                </ol>
-                <MoreButton Shown="Math.Min(_problemLimit, _problems.Count)" Total="_problems.Count" What="problems" Step="ProblemsShown" OnMore="() => _problemLimit += ProblemsShown" />
-            }
         }
     </div>
     @if ((_details ?? _rootDetails) is { } values)
@@ -967,6 +953,20 @@
 </div>
 
 @code {
+    // How many problems of each severity there are, a coloured button each.
+    private RenderFragment Report(IReadOnlyList<DiagnosticEntry> problems, string title, Func<DiagnosticSeverity, Task> choose) =>
+        @<div class="details-report" role="group" aria-label="Problems">
+            @if (Set.ValidationDiagnostics is null)
+            {
+                <span>When read:</span>
+            }
+            @foreach (var (severity, text) in DiagnosticList.Counted(problems))
+            {
+                var icon = DiagnosticItem.Severity(severity).Icon;
+                <button type="button" class="report-count report-count-@icon" title="@title" @onclick="() => choose(severity)"><Icon Name="@icon" />@text</button>
+            }
+        </div>;
+
     // A name, as a link to its element where the tree shows it.
     private RenderFragment Link(Named value) => value.Target is { } target
         ? @<button type="button" class="link-button" data-map-field="@Set.Fields.AddressFor(target)" @onclick="() => SelectAsync(target)">@value.Text</button>
@@ -1361,10 +1361,14 @@
     // that fold. A value the file leaves out keeps its row, dimmed, as in an IDE's property grid.
     private RenderFragment Values(ModelDetails details) =>
         @<div class="prop-sections">
-            @Section("Values", Fields(details.Fields.Where(f => !f.IsReference).ToList()), details.Fields.Any(f => !f.IsReference))
-            @Section("References", Fields(details.Fields.Where(f => f.IsReference).ToList()), details.Fields.Any(f => f.IsReference))
-            @Section("Child elements", Children(details.Children), details.Children.Count > 0)
-            @Section("Not defined by the standard", Unknown(details), details.UnknownAttributes.Count + details.UnknownElements.Count > 0)
+            @if (Places.At(new(ProblemArea.Element)).Count > 0)
+            {
+                <div class="prop-problems">@Marks(new(ProblemArea.Element))</div>
+            }
+            @Section(ValuesSection, Fields(details.Fields.Where(f => !f.IsReference).ToList()), details.Fields.Any(f => !f.IsReference))
+            @Section(ReferencesSection, Fields(details.Fields.Where(f => f.IsReference).ToList()), details.Fields.Any(f => f.IsReference))
+            @Section(ChildrenSection, Children(details.Children), details.Children.Count > 0)
+            @Section(UnknownSection, Unknown(details), details.UnknownAttributes.Count + details.UnknownElements.Count > 0)
         </div>;
 
     // A section: a bar that folds it.
@@ -1434,18 +1438,15 @@
                             @if (field.Value.Length == 0)
                             {
                                 <span class="value-problem">(empty)</span>
-                                <span class="muted"> (cannot be read)</span>
                             }
                             else
                             {
                                 <span class="value-problem">@field.Value</span>
-                                <span class="muted"> (as written; cannot be read)</span>
                             }
                         }
                         else if (field.Problem == ValueProblem.Missing)
                         {
                             <span class="value-problem">@field.Value</span>
-                            <span class="muted"> (required)</span>
                         }
                         else
                         {
@@ -1455,16 +1456,8 @@
                         {
                             <span class="prop-note">@note</span>
                         }
-                        @if (NameProblems(field.Name) is { Count: > 0 } nameProblems)
-                        {
-                            <ul class="field-problems" role="list">
-                                @foreach (var problem in nameProblems)
-                                {
-                                    <li>@problem</li>
-                                }
-                            </ul>
-                        }
                     </dd>
+                    @Below(new(ProblemArea.Field, field.Name))
                 </div>
             }
         </dl>;
@@ -1492,6 +1485,10 @@
                         }
                     </span>
                     <span class="prop-value">@kind.Count</span>
+                    @if (Places.At(new(ProblemArea.Children, kind.Name)).Count > 0)
+                    {
+                        <div class="prop-row-problems">@Marks(new(ProblemArea.Children, kind.Name))</div>
+                    }
                     @if (open)
                     {
                         var limit = ChildLimit(kind.Name);
@@ -1522,7 +1519,7 @@
             }
         </ul>;
 
-    private static RenderFragment Unknown(ModelDetails details) =>
+    private RenderFragment Unknown(ModelDetails details) =>
         @<div>
             <p class="hint prop-hint">Kept as read, e.g. a manufacturer's own content.</p>
             @if (details.UnknownAttributes.Count > 0)
@@ -1533,13 +1530,27 @@
                         <div class="prop-row">
                             <dt title="@unknown.Key"><code class="prop-label">@unknown.Key</code></dt>
                             <dd>@unknown.Value</dd>
+                            @Below(new(ProblemArea.UnknownAttribute, unknown.Key))
                         </div>
                     }
                 </dl>
             }
-            @foreach (var xml in details.UnknownElements)
+            @foreach (var (xml, index) in details.UnknownElements.Select((x, i) => (x, i)))
             {
                 <pre class="model-xml"><code>@xml</code></pre>
+                @if (Places.At(new(ProblemArea.UnknownElement, Index: index)).Count > 0)
+                {
+                    <div class="prop-problems">@Marks(new(ProblemArea.UnknownElement, Index: index))</div>
+                }
             }
         </div>;
+
+    // The problems of a value, below it across the row: the value's column is narrow for sentences.
+    private RenderFragment Below(ProblemPlace place) => Places.At(place).Count == 0 ? _ => { } :
+        @<dd class="prop-row-problems">@Marks(place)</dd>;
+
+    // The problems at one place, if any.
+    private RenderFragment Marks(ProblemPlace place) => Places.At(place) is not { Count: > 0 } entries ? _ => { } :
+        @<ProblemMarks Entries="entries" Limit="ProblemLimit(place)" What="@($"problems: {place.Name ?? "the element"}")" Shown="_shownProblem"
+                       Where="WithinText" CanOpen="IsPart" OnOpen="ShowProblemPartAsync" OnMore="() => _problemLimits[place] = ProblemLimit(place) + MoreButton.PageSize" />;
 }

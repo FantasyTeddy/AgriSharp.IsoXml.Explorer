@@ -30,7 +30,7 @@
                 </div>
                 @if (ElementTarget.Of(entry.Diagnostic) is { WithinText: { } inside } target)
                 {
-                    <button type="button" class="link-button problem-within" @onclick="() => OnShow.InvokeAsync(target)" @onclick:stopPropagation>@inside</button>
+                    <button type="button" class="link-button problem-within" @onclick="() => OnShow.InvokeAsync((target, entry))" @onclick:stopPropagation>@inside</button>
                 }
             }
         }
@@ -49,9 +49,9 @@
     [Parameter]
     public bool Chosen { get; set; }
 
-    /// <summary>Called with the element the problems are about, when the user chooses it.</summary>
+    /// <summary>Called with where a problem leads and the problem, when the user chooses it.</summary>
     [Parameter]
-    public EventCallback<ElementTarget> OnShow { get; set; }
+    public EventCallback<(ElementTarget Target, DiagnosticEntry Problem)> OnShow { get; set; }
 
     private RenderFragment Name =>
         @<text>
@@ -77,8 +77,8 @@
         return string.IsNullOrEmpty(text) ? _ => { } : @<span class="problem-where">@text</span>;
     }
 
-    // With one problem, exactly where it is, which may be inside the element; with more, the element.
+    // With one problem, exactly where it is, which may be inside the element; with more, the element and its first.
     private Task ShowAsync() => Subject.Element is not { } element
         ? Task.CompletedTask
-        : OnShow.InvokeAsync(Subject.Entries is [var only] ? ElementTarget.Of(only.Diagnostic)! : new ElementTarget(element, null));
+        : OnShow.InvokeAsync((Subject.Entries is [var only] ? ElementTarget.Of(only.Diagnostic)! : new ElementTarget(element, null), Subject.Entries[0]));
 }

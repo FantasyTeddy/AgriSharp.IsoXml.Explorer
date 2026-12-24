@@ -40,10 +40,16 @@ public sealed partial class ModelView : IAsyncDisposable
     private ModelDetails? _details;
     private IReadOnlyList<DiagnosticEntry>? _detailsFrom;
     private ElementReference _detailsHeading;
-    private ElementReference _problemsHeading;
     private bool _focusDetails;
+    // A jump to a problem: waiting for the element chosen with it, then for the render that shows it.
     private bool _showMarked;
+    private DiagnosticEntry? _problemToShow;
+    private bool _focusProblem;
     private bool _revealMarked;
+    private DiagnosticEntry? _shownProblem;
+
+    // Counts the jumps: one to another problem of the element shown must draw again, though nothing else changed.
+    private int _jumps;
     private bool _disposed;
 
     // The chosen element's names that can be changed, and whether they are being changed.
@@ -54,7 +60,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private int _detailsEdits;
     private IDdiDictionary? _detailsNamedBy;
 
-    // What the details say about the element by its kind, and the problems that lead to it.
+    // What the details say about the element by its kind.
     private TaskCard? _task;
     private FieldRow? _field;
     private FieldSummary? _fieldSummary;
@@ -79,7 +85,11 @@ public sealed partial class ModelView : IAsyncDisposable
     private DeviceElementView? _deviceElement;
     // Whether the details say which element inside the chosen one the choice leads to, e.g. from a problem.
     private bool _notesWithin;
-    private IReadOnlyList<DiagnosticEntry> _problems = [];
+
+    // Where the Properties show each problem: of the chosen element, and of the set's root while nothing is chosen.
+    private ProblemPlaces _places = ProblemPlaces.None;
+    private ProblemPlaces _rootPlaces = ProblemPlaces.None;
+    private ProblemPlaces Places => _details is null ? _rootPlaces : _places;
 
     // The pictures: the outline of the partfield or the task's partfield, a device's structure, and the colours of the
     // task's zones on its grid, once the grid's cells are read.
@@ -95,10 +105,8 @@ public sealed partial class ModelView : IAsyncDisposable
     private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
     private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
         new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
-    private int _problemLimit = ProblemsShown;
-
-    // The first problems of an element; the rest on request, so that the facts stay in view.
-    private const int ProblemsShown = 5;
+    private readonly Dictionary<ProblemPlace, int> _problemLimits = [];
+    private readonly Dictionary<string, bool> _parts = new(StringComparer.Ordinal);
 
     // The most cells of a grid read to colour the task's zones as the map does.
     private const long MostColouredCells = 1_000_000;
@@ -134,23 +142,57 @@ public sealed partial class ModelView : IAsyncDisposable
 
     /// <summary>
     /// Moves the focus to the chosen element's details once they are shown, e.g. after following a diagnostic. If
-    /// values of the element are marked, e.g. as missing, the Properties open to show them.
+    /// values of the element are missing or cannot be read, the Properties open to show the first.
     /// </summary>
     public void FocusDetails()
     {
         // The element chosen with it reaches the component later, with the page's next render: it is checked then.
         _focusDetails = true;
-        ShowMarked();
+        ShowProblem(null);
     }
 
     /// <summary>
-    /// Opens the Properties at the chosen element's marked values, if it has any, and leaves the focus where it is, e.g.
-    /// in the list the element was chosen in.
+    /// Opens the Properties at a problem of the chosen element and leaves the focus where it is, e.g. in the list the
+    /// problem was chosen in.
     /// </summary>
-    public void ShowMarked()
+    public void ShowProblem(DiagnosticEntry? problem)
     {
         _showMarked = true;
+        _jumps++;
+        _problemToShow = problem;
         StateHasChanged();
+    }
+
+    // A count in the line under the heading moves to a problem in the Properties, with the focus.
+    private Task JumpToAsync(DiagnosticEntry problem)
+    {
+        _focusProblem = true;
+        ShowProblem(problem);
+        OpenAtProblem();
+        return Task.CompletedTask;
+    }
+
+    // Opens what hides the problem to show: the Properties and its section. A long list shows it after its first ones.
+    private void OpenAtProblem()
+    {
+        var problem = _problemToShow ?? _places.InOrder.FirstOrDefault(p => _places.Of(p) is { Area: ProblemArea.Field } at
+            && _details?.Fields.Any(f => f.Name == at.Name && f.Problem != ValueProblem.None) == true);
+        if (problem is null || _places.Of(problem) is not { } place)
+        {
+            return;
+        }
+
+        _propertiesOpen = true;
+        _foldedSections.Remove(place.Area switch
+        {
+            ProblemArea.Field when _details!.Fields.First(f => f.Name == place.Name).IsReference => ReferencesSection,
+            ProblemArea.Field => ValuesSection,
+            ProblemArea.Children => ChildrenSection,
+            ProblemArea.UnknownAttribute or ProblemArea.UnknownElement => UnknownSection,
+            _ => "",
+        });
+        _shownProblem = problem;
+        _revealMarked = true;
     }
 
     /// <summary>Sets the height of the Properties, as a share of the pane, once the user dragged their separator.</summary>
@@ -182,6 +224,45 @@ public sealed partial class ModelView : IAsyncDisposable
         }
     }
 
+    // The sections of the Properties.
+    private const string ValuesSection = "Values";
+    private const string ReferencesSection = "References";
+    private const string ChildrenSection = "Child elements";
+    private const string UnknownSection = "Not defined by the standard";
+
+    private int ProblemLimit(ProblemPlace place) => _problemLimits.GetValueOrDefault(place, ProblemMarks.ShownAtFirst);
+
+    // Where a problem is inside the element shown, e.g. "PDV 1 in TZN 1".
+    private string? WithinText(DiagnosticEntry entry) =>
+        Target is null || ReferenceEquals(entry.Diagnostic.Element, Shown(Target)) ? null : ElementTarget.Of(entry.Diagnostic)?.WithinText;
+
+    // Whether a problem of the device shown is in one of its elements, which has details of its own.
+    private bool IsPart(DiagnosticEntry entry)
+    {
+        if (_deviceElement is not null
+            || ElementTarget.Of(entry.Diagnostic) is not { Element: IsoDevice device, Within: { } within }
+            || DeviceOverview.ElementPath(within) is not { } path)
+        {
+            return false;
+        }
+
+        // Asked for each problem in each render, and reads the device's whole tree: once per element.
+        if (!_parts.TryGetValue(path, out var isPart))
+        {
+            isPart = DeviceOverview.Element(device, path, ByElement().GetValueOrDefault(device, [])) is { StandsForDevice: false };
+            _parts.Add(path, isPart);
+        }
+
+        return isPart;
+    }
+
+    private async Task ShowProblemPartAsync(DiagnosticEntry entry)
+    {
+        await OnSelect.InvokeAsync(ElementTarget.Of(entry.Diagnostic)!);
+        _focusProblem = true;
+        ShowProblem(entry);
+    }
+
     private int ChildLimit(string name) => _childLimits.GetValueOrDefault(name, ChildrenShown);
 
     public async ValueTask DisposeAsync()
@@ -206,6 +287,7 @@ public sealed partial class ModelView : IAsyncDisposable
         if (!ReferenceEquals(_shownSet, Set))
         {
             _shownSet = Set;
+            _problemLimits.Clear();
             _shownTarget = null;
             _details = null;
             _names = [];
@@ -218,6 +300,8 @@ public sealed partial class ModelView : IAsyncDisposable
         {
             _rootFrom = Set.Diagnostics;
             _rootDetails = ModelTree.Details(Set.Set, Set.Set.TaskData, Set.Diagnostics.Select(d => d.Diagnostic));
+            // Its own problems only: the line under the heading leads to all of them.
+            _rootPlaces = ProblemPlaces.Create(Set.Set.TaskData, _rootDetails, Set.Diagnostics.Where(d => ReferenceEquals(d.Diagnostic.Element, Set.Set.TaskData)));
         }
 
         // The set at a glance, while nothing is chosen: again once edited, validated or its map read.
@@ -236,11 +320,9 @@ public sealed partial class ModelView : IAsyncDisposable
             Show(Target);
         }
 
-        // A jump to an element whose values are marked, e.g. as missing, opens the Properties to show them.
-        if (_showMarked && _details?.Fields.Any(f => f.Problem != ValueProblem.None) == true)
+        if (_showMarked)
         {
-            _propertiesOpen = true;
-            _revealMarked = true;
+            OpenAtProblem();
         }
 
         base.OnParametersSet();
@@ -263,7 +345,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
     }
 
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Target, Names];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Target, Names, _jumps];
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -294,6 +376,8 @@ public sealed partial class ModelView : IAsyncDisposable
         // Taken before the focus moves, which waits: a render meanwhile must not do it again.
         var showMarked = _showMarked;
         _showMarked = false;
+        var focus = showMarked && _focusProblem;
+        _focusProblem &= !showMarked;
         if (_focusDetails)
         {
             _focusDetails = false;
@@ -316,29 +400,27 @@ public sealed partial class ModelView : IAsyncDisposable
             _revealMarked = false;
             try
             {
-                await _page.InvokeVoidAsync("reveal", _root, "#properties-body .value-problem");
+                await _page.InvokeVoidAsync("reveal", _root, "#properties-body [data-shown]", focus);
             }
             catch (JSException)
             {
-                // The value stays where the Properties are scrolled.
+                // The problem stays where the Properties are scrolled.
             }
         }
     }
-
-    // The line under the heading moves to the element's problems after its facts; the focus scrolls them into view.
-    private async Task ShowProblemsAsync() => await _problemsHeading.FocusAsync();
 
     private void Show(ElementTarget? target)
     {
         if (target?.Element != _shownTarget?.Element || target?.Within != _shownTarget?.Within)
         {
             _renaming = false;
-            _problemLimit = ProblemsShown;
+            _problemLimits.Clear();
             _childLimits.Clear();
         }
 
         _shownTarget = target;
-        (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _problems, _referrers) = (null, null, null, [], null, null, null, [], []);
+        _parts.Clear();
+        (_task, _field, _fieldSummary, _fieldTasks, _device, _deviceSummary, _deviceElement, _places, _referrers) = (null, null, null, [], null, null, null, ProblemPlaces.None, []);
         (_farmSummary, _customerSummary, _productSummary, _workerSummary, _presentationSummary, _practiceSummary, _fileSummary, _cropSummary, _groupSummary, _legendSummary, _commentSummary, _commentGroupSummary, _stationSummary, _controllerSummary, _holderTasks) = (null, null, null, null, null, null, null, null, null, null, null, null, null, null, []);
         (_outline, _structure, _zoneKeys, _colourPending) = (null, null, NoKeys, null);
         if (target is null)
@@ -359,9 +441,8 @@ public sealed partial class ModelView : IAsyncDisposable
         _names = _deviceElement is null ? NameEdits.Of(target.Element) : [];
         _details = Details(shown);
         _detailsNamedBy = Names;
-        _problems = [.. ByElement().GetValueOrDefault(target.Element, [])
-            .Where(e => _deviceElement?.Holds(e.Diagnostic) != false)
-            .OrderByDescending(e => e.Diagnostic.Severity)];
+        _places = ProblemPlaces.Create(shown, _details, ByElement().GetValueOrDefault(target.Element, [])
+            .Where(e => _deviceElement?.Holds(e.Diagnostic) != false));
         if (_deviceElement is not null)
         {
             _referrers = [];
@@ -484,13 +565,6 @@ public sealed partial class ModelView : IAsyncDisposable
         return _byElement;
     }
 
-    // A problem about an element inside this one shows where it is.
-    private async Task ShowWithinAsync(ElementTarget target)
-    {
-        await OnSelect.InvokeAsync(target);
-        FocusDetails();
-    }
-
     // The element the details show: the chosen one, or the device element chosen within it.
     private IsoElement Shown(ElementTarget target) => _deviceElement?.Line.Element ?? target.Element;
 
@@ -595,12 +669,6 @@ public sealed partial class ModelView : IAsyncDisposable
         _renaming = false;
         _focusRename = true;
     }
-
-    // What validation reports about a name the user can change, e.g. that it is too long.
-    private List<string>? NameProblems(string property) =>
-        _names.FirstOrDefault(n => n.Property == property) is { } name
-            ? [.. Set.Diagnostics.Where(d => name.IsAbout(d.Diagnostic)).Select(d => d.Diagnostic.Message)]
-            : null;
 
     private ModelDetails Details(IsoElement element)
     {

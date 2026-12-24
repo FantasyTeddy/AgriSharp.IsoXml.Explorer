@@ -450,10 +450,6 @@
     height: 1rem;
 }
 
-.details-problems {
-    margin-bottom: var(--space-3);
-}
-
 /* The task at a glance: a picture per subject in the column of the header's icon, then what the file says. */
 .summary {
     display: grid;
@@ -796,14 +792,40 @@
 
 .details-report {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
-    align-items: flex-start;
+    align-items: center;
     margin: 0 0 var(--space-3);
     font-size: var(--text-sm);
 }
 
-.details-report .link-button {
-    margin-left: var(--space-1);
+/* A count of problems: a label in the colour of their severity, with an edge under the pointer. */
+.report-count {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+    padding: 0.125rem var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--fill);
+    color: var(--text-muted);
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.report-count:hover {
+    border-color: currentcolor;
+}
+
+.report-count-error {
+    background: var(--error-soft);
+    color: var(--error);
+}
+
+.report-count-warning {
+    background: var(--warning-soft);
+    color: var(--warning);
 }
 
 .details-hint {
@@ -971,6 +993,17 @@
     color: inherit;
 }
 
+/* The problems of a row, across both of its columns, in line with its name. */
+.prop-row > .prop-row-problems {
+    grid-column: 1 / -1;
+    padding: 0.125rem var(--space-2) 0.25rem 1.5rem;
+}
+
+/* Problems not beside a value: of the element as a whole, or below an unknown child element. */
+.prop-problems {
+    padding: 0.1875rem var(--space-2);
+}
+
 /* What a value says, read for a person, on its own line below it. */
 .prop-note {
     display: block;
@@ -1050,14 +1083,6 @@
 .model-references {
     margin: 0;
     padding-left: var(--space-4);
-}
-
-/* In the narrow pane, a problem's severity above its message. */
-.details-problems ::deep .diagnostic {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-    padding: var(--space-2) 0;
-    font-size: var(--text-sm);
 }
 
 /* A device element's values, as its device's tree lists them. */

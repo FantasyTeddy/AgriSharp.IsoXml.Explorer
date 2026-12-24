@@ -1,0 +1,79 @@
+@* The problems at one place in the Properties, e.g. below a value: icon, message and code each. *@
+
+<ul class="problem-marks" role="list">
+    @foreach (var entry in _drawn)
+    {
+        var (icon, name) = DiagnosticItem.Severity(entry.Diagnostic.Severity);
+        @* Focusable for the jump to it; marked, so that the page finds it. *@
+        <li class="problem-mark problem-mark-@icon" tabindex="-1" data-shown="@(ReferenceEquals(entry, Shown) ? "true" : null)">
+            <Icon Name="@icon" />
+            <span>
+                <span class="visually-hidden">@(name + ": ")</span>
+                @if (Where(entry) is { } where)
+                {
+                    @if (CanOpen(entry))
+                    {
+                        <button type="button" class="link-button" @onclick="() => OnOpen.InvokeAsync(entry)">@where</button>@(": ")
+                    }
+                    else
+                    {
+                        @(where + ": ")
+                    }
+                }
+                @(entry.Diagnostic.Message + " ")
+                @if (entry.HelpUrl is { } help)
+                {
+                    <a class="problem-mark-code" href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @entry.Diagnostic.Code means (opens in a new tab)">@entry.Diagnostic.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
+                }
+                else
+                {
+                    <span class="problem-mark-code">@entry.Diagnostic.Code</span>
+                }
+            </span>
+        </li>
+    }
+</ul>
+<MoreButton Shown="_drawn.Count" Total="Entries.Count" First="ShownAtFirst" What="@What" OnMore="OnMore" />
+
+@code {
+    private IReadOnlyList<DiagnosticEntry> _drawn = [];
+
+    /// <summary>How many problems a place shows until the user asks for more.</summary>
+    public const int ShownAtFirst = 5;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DiagnosticEntry> Entries { get; set; } = [];
+
+    /// <summary>How many of them are shown.</summary>
+    [Parameter]
+    public int Limit { get; set; } = ShownAtFirst;
+
+    /// <summary>What the list holds, for screen readers, e.g. "problems: TreatmentZones".</summary>
+    [Parameter, EditorRequired]
+    public string What { get; set; } = "";
+
+    /// <summary>The problem the user jumped to, if it is one of these.</summary>
+    [Parameter]
+    public DiagnosticEntry? Shown { get; set; }
+
+    /// <summary>Where in the element a problem is, e.g. "PDV 1 in TZN 1", or <see langword="null"/> if it is the element's own.</summary>
+    [Parameter, EditorRequired]
+    public Func<DiagnosticEntry, string?> Where { get; set; } = null!;
+
+    /// <summary>Whether what is at <see cref="Where"/> has details of its own to open.</summary>
+    [Parameter, EditorRequired]
+    public Func<DiagnosticEntry, bool> CanOpen { get; set; } = null!;
+
+    /// <summary>Called when the user opens those details.</summary>
+    [Parameter]
+    public EventCallback<DiagnosticEntry> OnOpen { get; set; }
+
+    [Parameter]
+    public EventCallback OnMore { get; set; }
+
+    // The first ones, and the one jumped to after them if it comes later: not all before it, which can be thousands.
+    protected override void OnParametersSet() =>
+        _drawn = Shown is { } shown && Entries.Skip(Limit).Any(e => ReferenceEquals(e, shown))
+            ? [.. Entries.Take(Limit), shown]
+            : [.. Entries.Take(Limit)];
+}

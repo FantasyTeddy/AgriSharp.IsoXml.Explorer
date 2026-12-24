@@ -74,23 +74,7 @@ public static class DiagnosticList
     /// <summary>A sentence on how many problems a list holds, e.g. "4 errors, 2 warnings and 2 notes."</summary>
     public static string Describe(IEnumerable<DiagnosticEntry> entries)
     {
-        var (errors, warnings, infos) = Count(entries);
-        var parts = new List<string>(3);
-        if (errors > 0)
-        {
-            parts.Add(Plural(errors, "error", "errors"));
-        }
-
-        if (warnings > 0)
-        {
-            parts.Add(Plural(warnings, "warning", "warnings"));
-        }
-
-        if (infos > 0)
-        {
-            parts.Add(Plural(infos, "note", "notes"));
-        }
-
+        var parts = Counted(entries).Select(c => c.Text).ToList();
         return parts.Count switch
         {
             0 => "No problems found.",
@@ -99,7 +83,18 @@ public static class DiagnosticList
         };
     }
 
-    private static string Plural(int count, string one, string many) => Counts.Of(count, one, many);
+    /// <summary>How many problems of each severity a list holds, as text, e.g. "4 errors"; the most severe first, none left out.</summary>
+    public static IReadOnlyList<(DiagnosticSeverity Severity, string Text)> Counted(IEnumerable<DiagnosticEntry> entries)
+    {
+        var (errors, warnings, infos) = Count(entries);
+        (DiagnosticSeverity Severity, int Count, string One, string Many)[] all =
+        [
+            (DiagnosticSeverity.Error, errors, "error", "errors"),
+            (DiagnosticSeverity.Warning, warnings, "warning", "warnings"),
+            (DiagnosticSeverity.Info, infos, "note", "notes"),
+        ];
+        return [.. all.Where(c => c.Count > 0).Select(c => (c.Severity, Counts.Of(c.Count, c.One, c.Many)))];
+    }
 
     // The file is part of the key: elements of external files have the same paths in every file. Loading and
     // validation name a file alike, with its folder in the zip file or folder.

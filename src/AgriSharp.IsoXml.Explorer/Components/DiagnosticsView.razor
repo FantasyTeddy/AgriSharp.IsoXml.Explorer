@@ -108,9 +108,9 @@
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
 
-    /// <summary>Called with the element a diagnostic is about, when the user asks to see it.</summary>
+    /// <summary>Called with where a problem leads and the problem, when the user chooses it.</summary>
     [Parameter]
-    public EventCallback<ElementTarget> OnShow { get; set; }
+    public EventCallback<(ElementTarget Target, DiagnosticEntry Problem)> OnShow { get; set; }
 
     /// <summary>The chosen element, whose rows are marked.</summary>
     [Parameter]
@@ -205,13 +205,13 @@
                 var limit = _limits.GetValueOrDefault(key, ProblemsShown);
                 var (severity, severityName) = DiagnosticItem.Severity(kind.Severity);
             }
-            <div class="problem-kind-bar">
+            <div class="problem-kind-bar problem-kind-bar-@severity">
                 @* Below the section's heading, if there is one. *@
                 <div class="problem-kind-heading" role="heading" aria-level="@(Scope is null ? 3 : 4)">
                     <button type="button" class="problem-kind-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@(open ? bodyId : null)"
                             @onclick="() => Fold((key.Code, key.Severity))">
                         <Icon Name="@(open ? "expanded" : "collapsed")" />
-                        <span class="severity-@severity"><Icon Name="@severity" /></span>
+                        <Icon Name="@severity" />
                         <span><span class="visually-hidden">@severityName: </span>@kind.Descriptor.Title</span>
                         <span class="problem-kind-count">@kind.Entries.Count<span class="visually-hidden">@(kind.Entries.Count == 1 ? " problem" : " problems")</span></span>
                     </button>

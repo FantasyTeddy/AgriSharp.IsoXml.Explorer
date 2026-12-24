@@ -1,0 +1,53 @@
+.problem-marks {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    /* Also in the dimmed row of a value the file leaves out. */
+    color: var(--text);
+}
+
+.problem-mark {
+    display: flex;
+    gap: var(--space-1);
+    align-items: flex-start;
+    margin: 0.125rem 0;
+    padding: 0.1875rem var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--fill);
+}
+
+/* On the soft colour of its severity, like the heading of its kind in the problems list; the text stays neutral. */
+.problem-mark-error {
+    background: var(--error-soft);
+}
+
+.problem-mark-warning {
+    background: var(--warning-soft);
+}
+
+/* The icon in the middle of the first line. */
+.problem-mark ::deep > .icon {
+    flex: none;
+    margin-top: 0.125rem;
+}
+
+.problem-mark > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.problem-mark-error ::deep > .icon {
+    color: var(--error);
+}
+
+.problem-mark-warning ::deep > .icon {
+    color: var(--warning);
+}
+
+.problem-mark-info ::deep > .icon {
+    color: var(--text-muted);
+}
+
+.problem-mark-code {
+    white-space: nowrap;
+}

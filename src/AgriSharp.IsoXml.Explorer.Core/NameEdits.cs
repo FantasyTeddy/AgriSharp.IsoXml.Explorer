@@ -43,14 +43,7 @@ public sealed class NameField
     public bool IsAbout(Diagnostic diagnostic)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
-        if (!ReferenceEquals(diagnostic.Element, Element))
-        {
-            return false;
-        }
-
-        // Diagnostics name an attribute as "IsoPartfield.Designator (PFD.C)"; the library promises that format.
-        var prefix = $"{Element.GetType().Name}.{Property} (";
-        return diagnostic.Arguments.Any(a => a is string text && text.StartsWith(prefix, StringComparison.Ordinal));
+        return ReferenceEquals(diagnostic.Element, Element) && ProblemPlaces.Names(diagnostic, Element, Property);
     }
 
     /// <summary>Whether two fields are the same name of the same element.</summary>

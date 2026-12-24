@@ -326,7 +326,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Saved in an external file, which the line below the name names.
         await Expect(_page.Locator(".model-details .details-kind")).ToHaveTextAsync(new Regex(@"^\s*Partfield\s+PFD2\s+in the external file\s+PFD00001\s*$"));
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
-        await Expect(_page.Locator("#properties-body .value-problem")).ToBeInViewportAsync();
+        await Expect(_page.Locator("#properties-body .problem-mark")).ToBeInViewportAsync();
         // The focus stays in the list, so that the keyboard goes on to the next problem.
         await Expect(_page.Locator("#view-problems .problem-row[aria-current=true] .link-button").First).ToBeFocusedAsync();
         await NoErrorsAsync();
@@ -654,18 +654,101 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("7 errors, 3 warnings and 2 notes. (show the problems)");
 
-        // An element's details list its problems after its facts, without a button that leads to it again; a line
-        // under its heading counts them and leads there.
-        await TreeItem("South field, 1 error.").ClickAsync();
-        var details = _page.Locator(".model-details");
-        await Expect(details.Locator(".details-report")).ToHaveTextAsync(new Regex(@"^\s*1 error\.\s*See them below$"));
-        await details.GetByRole(AriaRole.Button, new() { Name = "See them below" }).ClickAsync();
-        await Expect(details.GetByRole(AriaRole.Heading, new() { Name = "Problems", Level = 3 })).ToBeFocusedAsync();
-        var problems = details.GetByRole(AriaRole.List, new() { Name = "Problems" });
-        await Expect(problems.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
-        await Expect(problems).ToContainTextAsync("'10.02 ha'");
-        await Expect(problems.GetByRole(AriaRole.Button, new() { Name = "Show element" })).ToHaveCountAsync(0);
+        // While nothing is chosen, the set's counts lead to the Problems view.
+        await Expect(_page.Locator(".details-report .report-count")).ToHaveTextAsync(["7 errors", "3 warnings", "2 notes"]);
+        await _page.Locator(".details-report").GetByRole(AriaRole.Button, new() { Name = "3 warnings" }).ClickAsync();
+        await Expect(_page.Locator("#view-problems")).ToBeVisibleAsync();
 
+        // A line under an element's heading counts its problems; the Properties show each once, at its value. A count
+        // leads there, also when what holds the value is folded.
+        var details = _page.Locator(".model-details");
+        await TreeItem("South field, 1 error.").ClickAsync();
+        await Expect(details.Locator(".details-report")).ToHaveTextAsync(new Regex(@"^\s*1 error\s*$"));
+        await details.GetByRole(AriaRole.Button, new() { Name = "Values", Exact = true }).ClickAsync();
+        await Expect(details.Locator(".problem-mark")).ToHaveCountAsync(0);
+        var properties = details.GetByRole(AriaRole.Button, new() { Name = "Properties" });
+        await properties.ClickAsync();
+        await details.GetByRole(AriaRole.Button, new() { Name = "1 error", Exact = true }).ClickAsync();
+        await Expect(properties).ToHaveAttributeAsync("aria-expanded", "true");
+        var mark = details.Locator(".problem-mark");
+        await Expect(mark).ToHaveCountAsync(1);
+        await Expect(mark).ToBeFocusedAsync();
+        await Expect(mark).ToBeInViewportAsync();
+        await Expect(mark).ToContainTextAsync("'10.02 ha'");
+        await Expect(details.Locator(".prop-row").Filter(new() { Has = _page.Locator(".problem-mark") }).Locator("dt")).ToHaveTextAsync("Area");
+
+        // A problem inside the element is at its kind of child element, and says where.
+        await TreeItem("Spring fertilizing").First.ClickAsync();
+        await Expect(details.Locator(".prop-row").Filter(new() { HasText = "TreatmentZones" }).Locator(".problem-mark").First).ToContainTextAsync("PDV 1 in TZN 1: ");
+
+        // An element without problems has no line about them.
+        await TreeItem("West field").ClickAsync();
+        await Expect(details.Locator("h2")).ToHaveTextAsync("West field");
+        await Expect(details.Locator(".details-report")).ToHaveCountAsync(0);
+
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Jumps_between_the_problems_of_one_element()
+    {
+        await TryTheExampleWithProblemsAsync();
+        await Tab("Problems").ClickAsync();
+        ILocator Row(string kind) => _page.Locator("#view-problems .problem-kind").Filter(new() { HasText = kind })
+            .Locator(".problem-row").Filter(new() { HasText = "Spring fertilizing" }).Locator(".problem-subject .link-button");
+        var shown = _page.Locator(".problem-mark[data-shown]");
+
+        await Row("ISOX2006").ClickAsync();
+        await Expect(shown).ToContainTextAsync("only numerically");
+        await Expect(shown).ToBeInViewportAsync();
+
+        // Another problem of the task that is shown already.
+        await Row("ISOX1003").ClickAsync();
+        await Expect(shown).ToContainTextAsync("'PExample'");
+        await Expect(shown).ToBeInViewportAsync();
+
+        // The same one again, once the Properties are folded.
+        var properties = _page.Locator(".model-details").GetByRole(AriaRole.Button, new() { Name = "Properties" });
+        await properties.ClickAsync();
+        await Expect(properties).ToHaveAttributeAsync("aria-expanded", "false");
+        await Row("ISOX1003").ClickAsync();
+        await Expect(properties).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(shown).ToBeInViewportAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Leads_from_a_devices_problems_to_the_element_that_has_them()
+    {
+        // A boom that refers to seven objects the device does not have.
+        var boom = string.Concat(Enumerable.Range(101, 7).Select(id => $"<DOR A=\"{id}\"/>"));
+        var xml = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<DVC A=\"DVC1\" B=\"Sprayer\" D=\"A000000000000000\" F=\"30303030303030\" G=\"FF000000406564\">"
+            + "<DET A=\"DET1\" B=\"1\" C=\"1\" D=\"Sprayer\" E=\"0\" F=\"0\"/>"
+            + $"<DET A=\"DET2\" B=\"2\" C=\"2\" D=\"Boom\" E=\"1\" F=\"1\">{boom}</DET></DVC></ISO11783_TaskData>";
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "TASKDATA.XML", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes(xml) });
+        await Tab("Problems").ClickAsync();
+        var details = _page.Locator(".model-details");
+        var marks = details.Locator(".problem-mark");
+
+        // The device shows the first five; choosing the last in the list shows it too, in the boom's own details.
+        await _page.Locator("#view-problems .problem-row .link-button").First.ClickAsync();
+        await Expect(details.Locator("h2")).ToHaveTextAsync("Sprayer");
+        await Expect(marks).ToHaveCountAsync(5);
+        await _page.Locator("#view-problems .more .button").First.ClickAsync();
+        await Expect(_page.Locator("#view-problems .problem-within")).ToHaveCountAsync(7);
+        await _page.Locator("#view-problems .problem-within").Last.ClickAsync();
+        await Expect(details.Locator("h2")).ToHaveTextAsync("Boom");
+        await Expect(details.Locator(".details-report")).ToContainTextAsync("7 errors");
+        await Expect(marks).ToHaveCountAsync(6);
+
+        // From the device, a problem's place leads to the boom, with the focus on the problem.
+        await _page.Locator("#view-problems .problem-subject .link-button").First.ClickAsync();
+        await Expect(details.Locator("h2")).ToHaveTextAsync("Sprayer");
+        await marks.GetByRole(AriaRole.Button, new() { Name = "DOR 2 in DET 2" }).ClickAsync();
+        await Expect(details.Locator("h2")).ToHaveTextAsync("Boom");
+        await Expect(marks.Nth(1)).ToBeFocusedAsync();
         await NoErrorsAsync();
     }
 
@@ -908,7 +991,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
         await name.FillAsync(new string('x', 40));
         await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
-        await Expect(details.Locator(".field-problems")).ToContainTextAsync("has 40 characters");
+        await Expect(details.Locator(".problem-mark")).ToContainTextAsync("has 40 characters");
 
         // The Download menu leads to the changes too.
         await _page.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync();
@@ -922,7 +1005,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(changes.Locator(".change")).ToHaveCountAsync(0);
         await Tab("Tasks").ClickAsync();
         await Expect(_page.Locator(".task-table").GetByRole(AriaRole.Button, new() { Name = "Spring fertilizing", Exact = true })).ToBeVisibleAsync();
-        await Expect(details.Locator(".field-problems")).ToHaveCountAsync(0);
+        await Expect(details.Locator(".problem-mark")).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }
 
