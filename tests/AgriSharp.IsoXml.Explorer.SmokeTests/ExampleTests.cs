@@ -321,12 +321,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // A problem about a partfield's area: its details, and the value marked in the Properties.
         await Tab("Problems").ClickAsync();
-        await _page.Locator(".diagnostics").GetByRole(AriaRole.Button, new() { Name = "Show element PFD2 · South field" }).First.ClickAsync();
+        await _page.Locator(".diagnostics").GetByRole(AriaRole.Button, new() { Name = "South field", Exact = true }).First.ClickAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
         // Saved in an external file, which the line below the name names.
         await Expect(_page.Locator(".model-details .details-kind")).ToHaveTextAsync(new Regex(@"^\s*Partfield\s+PFD2\s+in the external file\s+PFD00001\s*$"));
         await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
         await Expect(_page.Locator("#properties-body .value-problem")).ToBeInViewportAsync();
+        // The focus stays in the list, so that the keyboard goes on to the next problem.
+        await Expect(_page.Locator("#view-problems .problem-row[aria-current=true] .link-button").First).ToBeFocusedAsync();
         await NoErrorsAsync();
     }
 
@@ -597,7 +599,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Problems").ClickAsync();
         var problemsBar = _page.Locator("#view-problems .scope-bar");
         await Expect(problemsBar.Locator(".scope-bar-text")).ToHaveTextAsync(new Regex(@"^\s*Showing 4 of 12 problems related to\s+task\s+Spring fertilizing\s*$"));
-        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(4);
+        await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(4);
         await Expect(_page.Locator("#view-problems .chip").First).ToHaveTextAsync(new Regex(@"^\s*All\s+4\s*$"));
         await Tab("Devices").ClickAsync();
         await Expect(_page.Locator("#view-devices .device-card h3")).ToHaveTextAsync(["Sprayer", "Tractor"]);
@@ -616,14 +618,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.Locator("#devices-heading")).ToBeFocusedAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
         await Tab("Problems").ClickAsync();
-        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(12);
+        await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(12);
 
         // A partfield without problems says so; Show all moves the focus to the heading.
         await TreeItem("West field").ClickAsync();
-        await Expect(_page.Locator("#view-problems .diagnostic-list")).ToHaveCountAsync(0);
+        await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(0);
         await Expect(_page.GetByText("No problem relates to West field.")).ToBeVisibleAsync();
         await problemsBar.GetByRole(AriaRole.Button, new() { Name = "Show all problems" }).ClickAsync();
-        await Expect(_page.Locator("#view-problems .diagnostic-list > li")).ToHaveCountAsync(12);
+        await Expect(_page.Locator("#view-problems .problem-row")).ToHaveCountAsync(12);
         await Expect(_page.Locator("#diagnostics-heading")).ToBeFocusedAsync();
         await NoErrorsAsync();
     }
@@ -648,6 +650,34 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(problems).ToContainTextAsync("'10.02 ha'");
         await Expect(problems.GetByRole(AriaRole.Button, new() { Name = "Show element" })).ToHaveCountAsync(0);
 
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Lists_the_problems_by_kind_and_chooses_what_has_them()
+    {
+        await TryTheExampleWithProblemsAsync();
+        await Tab("Problems").ClickAsync();
+        var view = _page.Locator("#view-problems");
+
+        await Expect(view.Locator(".problem-kind")).ToHaveCountAsync(10);
+        var tooLong = _page.GetByRole(AriaRole.Button, new() { Name = "Error: Text too long 2 problems" });
+        var kind = view.Locator(".problem-kind").Filter(new() { Has = tooLong });
+        await Expect(kind.Locator(".problem-row")).ToHaveCountAsync(2);
+
+        // A kind folds.
+        await tooLong.ClickAsync();
+        await Expect(tooLong).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(kind.Locator(".problem-row")).ToHaveCountAsync(0);
+        await tooLong.ClickAsync();
+        await Expect(kind.Locator(".problem-row")).ToHaveCountAsync(2);
+
+        // A click anywhere in a row chooses the element, which is then marked in every kind; a problem inside it leads
+        // there.
+        await view.GetByText("Required attribute IsoProcessDataVariable.Value").ClickAsync();
+        await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Spring fertilizing");
+        await _page.WaitForURLAsync(new Regex("select=TSK1/TZN"));
+        await Expect(view.Locator(".problem-row[aria-current=true]")).ToHaveCountAsync(3);
         await NoErrorsAsync();
     }
 

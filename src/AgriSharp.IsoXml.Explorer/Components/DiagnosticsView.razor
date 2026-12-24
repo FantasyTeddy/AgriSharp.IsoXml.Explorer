@@ -58,25 +58,27 @@
             @FilterButton(DiagnosticSeverity.Info, "Notes", infos)
         </div>
 
-        @* role="list" keeps the list semantics in Safari, which drops them for unstyled lists. *@
-        <ol class="diagnostic-list" role="list">
-            @foreach (var entry in Shown().Take(_limit))
-            {
-                <DiagnosticItem Entry="entry" OnShow="OnShow" />
-            }
-        </ol>
-        <MoreButton Shown="Math.Min(_limit, Shown().Count)" Total="Shown().Count" What="diagnostics" OnMore="() => _limit += MoreButton.PageSize" />
+        @foreach (var kind in Shown())
+        {
+            @Kind(kind)
+        }
     }
 </section>
 
 @code {
     private DiagnosticSeverity? _filter;
     private OpenedTaskData? _shownSet;
-    private int _limit = MoreButton.PageSize;
-    private IReadOnlyList<DiagnosticEntry>? _sortedFrom;
-    private DiagnosticSeverity? _sortedFilter;
-    private IReadOnlyList<DiagnosticEntry> _sorted = [];
-    private ScopeContents? _sortedScope;
+    private IReadOnlyList<DiagnosticEntry>? _kindsFrom;
+    private DiagnosticSeverity? _kindsFilter;
+    private ScopeContents? _kindsScope;
+    private IReadOnlyList<ProblemKind> _kinds = [];
+
+    // The kinds folded, and how many problems are shown of those with more than the first.
+    private readonly HashSet<(string Code, DiagnosticSeverity Severity)> _folded = [];
+    private readonly Dictionary<(string Code, DiagnosticSeverity Severity), int> _limits = [];
+
+    // The first problems of a kind; the rest on request, so that one kind does not push the others far down.
+    private const int ProblemsShown = 5;
     private IsoElement? _shownScope;
     private IReadOnlyList<DiagnosticEntry>? _relatedFrom;
     private ScopeContents? _relatedScope;
@@ -88,6 +90,10 @@
     /// <summary>Called with the element a diagnostic is about, when the user asks to see it.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
+
+    /// <summary>The chosen element, whose rows are marked.</summary>
+    [Parameter]
+    public IsoElement? Selected { get; set; }
 
     /// <summary>
     /// What the view is narrowed to, if anything: the diagnostics about the element chosen in the tree, what is inside
@@ -102,27 +108,28 @@
 
     protected override void OnParametersSet()
     {
-        // Another set starts with all its diagnostics shown.
+        // Another set starts unfolded, with the first problems of each kind, of every severity.
         if (!ReferenceEquals(_shownSet, Set))
         {
             _shownSet = Set;
             _filter = null;
-            _limit = MoreButton.PageSize;
+            _folded.Clear();
+            _limits.Clear();
         }
 
-        // Another scope element starts at the first page, with all its diagnostics shown.
+        // Another scope element starts with the first problems of each kind, of every severity.
         if (!ReferenceEquals(_shownScope, Scope?.Scope))
         {
             _shownScope = Scope?.Scope;
             _filter = null;
-            _limit = MoreButton.PageSize;
+            _limits.Clear();
         }
 
         base.OnParametersSet();
     }
 
     // The page renders this panel when the session changes, e.g. when a change is checked.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Session.ValidationFailure, Scope];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Session.ValidationFailure, Scope, Selected];
 
     // The diagnostics the scope narrows the list to, all without one; found once per list and scope.
     private IReadOnlyList<DiagnosticEntry> Related()
@@ -136,20 +143,70 @@
         return _related;
     }
 
-    // Sorted and filtered once per list, scope and filter, not on every render.
-    private IReadOnlyList<DiagnosticEntry> Shown()
+    // Filtered and grouped once per list, scope and filter, not on every render.
+    private IReadOnlyList<ProblemKind> Shown()
     {
-        if (!ReferenceEquals(_sortedFrom, Set.Diagnostics) || _sortedFilter != _filter || !ReferenceEquals(_sortedScope, Scope))
+        if (!ReferenceEquals(_kindsFrom, Set.Diagnostics) || _kindsFilter != _filter || !ReferenceEquals(_kindsScope, Scope))
         {
-            _sortedFrom = Set.Diagnostics;
-            _sortedFilter = _filter;
-            _sortedScope = Scope;
-            _sorted = [.. Related()
-                .Where(e => _filter is null || e.Diagnostic.Severity == _filter)
-                .OrderByDescending(e => e.Diagnostic.Severity)];
+            (_kindsFrom, _kindsFilter, _kindsScope) = (Set.Diagnostics, _filter, Scope);
+            _kinds = ProblemKind.Of(Related().Where(e => _filter is null || e.Diagnostic.Severity == _filter));
         }
 
-        return _sorted;
+        return _kinds;
+    }
+
+    // A kind of problem: a bar that folds it, then what has this problem.
+    private RenderFragment Kind(ProblemKind kind) =>
+        @<section class="problem-kind" @key="Key(kind)">
+            @{
+                var key = Key(kind);
+                var open = !_folded.Contains(key);
+                var bodyId = $"problems-{key.Code}-{key.Severity}".ToLowerInvariant();
+                var limit = _limits.GetValueOrDefault(key, ProblemsShown);
+                var (severity, severityName) = DiagnosticItem.Severity(kind.Severity);
+            }
+            <div class="problem-kind-bar">
+                <h3>
+                    <button type="button" class="problem-kind-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@(open ? bodyId : null)"
+                            @onclick="() => Fold(key)">
+                        <Icon Name="@(open ? "expanded" : "collapsed")" />
+                        <span class="severity-@severity"><Icon Name="@severity" /></span>
+                        <span><span class="visually-hidden">@severityName: </span>@kind.Descriptor.Title</span>
+                        <span class="problem-kind-count">@kind.Entries.Count<span class="visually-hidden">@(kind.Entries.Count == 1 ? " problem" : " problems")</span></span>
+                    </button>
+                </h3>
+                @if (kind.Descriptor.HelpLink is { } help)
+                {
+                    <a class="problem-kind-code" href="@help.AbsoluteUri" target="_blank" rel="noopener" title="What @key.Code means (opens in a new tab)">@key.Code<span class="visually-hidden"> (opens in a new tab)</span></a>
+                }
+                else
+                {
+                    <span class="problem-kind-code">@key.Code</span>
+                }
+            </div>
+            @if (open)
+            {
+                <div id="@bodyId">
+                    @* role="list" keeps the list semantics in Safari, which drops them for unstyled lists. *@
+                    <ul class="problem-rows" role="list">
+                        @foreach (var subject in kind.First(limit))
+                        {
+                            <ProblemRow Subject="subject" Chosen="subject.Element is not null && ReferenceEquals(subject.Element, Selected)" OnShow="OnShow" />
+                        }
+                    </ul>
+                    <MoreButton Shown="Math.Min(limit, kind.Entries.Count)" Total="kind.Entries.Count" First="ProblemsShown" What="@($"problems: {kind.Descriptor.Title}")" OnMore="() => _limits[key] = limit + MoreButton.PageSize" />
+                </div>
+            }
+        </section>;
+
+    private static (string Code, DiagnosticSeverity Severity) Key(ProblemKind kind) => (kind.Descriptor.Id, kind.Severity);
+
+    private void Fold((string Code, DiagnosticSeverity Severity) key)
+    {
+        if (!_folded.Remove(key))
+        {
+            _folded.Add(key);
+        }
     }
 
     private RenderFragment FilterButton(DiagnosticSeverity? severity, string label, int count) =>
@@ -161,6 +218,6 @@
     private void Filter(DiagnosticSeverity? severity)
     {
         _filter = severity;
-        _limit = MoreButton.PageSize;
+        _limits.Clear();
     }
 }

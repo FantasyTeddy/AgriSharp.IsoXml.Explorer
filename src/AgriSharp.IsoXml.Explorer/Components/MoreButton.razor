@@ -1,6 +1,6 @@
 @* Shows more of a long list. It stays in place once all are shown, so that the focus is not lost, and says how many
    are shown. *@
-@if (Total > Step)
+@if (Total > (First ?? Step))
 {
     <p class="more">
         @if (Shown < Total)
@@ -24,6 +24,10 @@
     /// <summary>How many items each step adds, e.g. fewer for items that take long to draw.</summary>
     [Parameter]
     public int Step { get; set; } = PageSize;
+
+    /// <summary>How many items the list starts with, if not <see cref="Step"/>.</summary>
+    [Parameter]
+    public int? First { get; set; }
 
     [Parameter, EditorRequired]
     public int Shown { get; set; }

@@ -440,6 +440,13 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
+    // Chosen in the problems' list, like in the other lists, and the details show the value the problem is about.
+    private void ChooseProblem(ElementTarget target)
+    {
+        ChooseFromList(target);
+        _model?.ShowMarked();
+    }
+
     // Chosen in the tree: the element also narrows the views. A new scope adds a step to go back to, also if the element
     // was chosen already.
     private void ChooseFromTree(ElementTarget target)

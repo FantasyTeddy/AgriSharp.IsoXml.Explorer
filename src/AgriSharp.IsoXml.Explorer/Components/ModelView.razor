@@ -86,7 +86,7 @@
                 </div>
                 <p class="details-kind" id="details-kind">
                     @(ModelTree.Kind(element) + " ")
-                    @if (IdOf(element) is { } id)
+                    @if (ModelTree.Id(element) is { } id)
                     {
                         <span class="model-code">@id</span>
                     }

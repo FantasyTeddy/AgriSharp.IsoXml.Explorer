@@ -35,6 +35,11 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
     /// </summary>
     public Uri? HelpUrl => Diagnostic.Descriptor.HelpLink;
 
+    /// <summary>The file the problem is in with its line, each if known, e.g. "TASKDATA/TASKDATA.XML, line 9".</summary>
+    public string? FileText => Diagnostic.Location.FilePath is not { Length: > 0 } file
+        ? null
+        : (ReadAt?.Line ?? Diagnostic.Location.Line) is { } line ? $"{file}, line {line}" : file;
+
     /// <summary>
     /// Where the problem is, for the user: the file with its line, the element below the root (e.g. <c>TSK[1]</c>) and
     /// the element's ID, each if known.
@@ -45,9 +50,9 @@ public sealed record DiagnosticEntry(Diagnostic Diagnostic, DiagnosticOrigin Ori
         {
             var location = Diagnostic.Location;
             var parts = new List<string>(3);
-            if (location.FilePath is { Length: > 0 } file)
+            if (FileText is { } file)
             {
-                parts.Add((ReadAt?.Line ?? location.Line) is { } line ? $"{file}, line {line}" : file);
+                parts.Add(file);
             }
 
             if (location.ElementPath is { Length: > 0 } path)

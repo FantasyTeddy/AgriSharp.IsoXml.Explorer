@@ -1,0 +1,70 @@
+@using AgriSharp.IsoXml.Model
+@* What the problems of one kind are about, e.g. a partfield, with each of its problems below. The row answers a click
+   too; the name is its button for the keyboard. *@
+
+<li class="problem-row @(Subject.Element is null ? null : "problem-choice")" aria-current="@(Chosen ? "true" : null)" @onclick="ShowAsync">
+    <Icon Name="@(Subject.Element is { } kind ? KindIcons.Of(kind.ElementCode) : Subject.File is null ? "holds" : "file")" />
+    <div class="problem-body">
+        <p class="problem-subject">
+            @if (Subject.Element is { } element)
+            {
+                var name = ModelTree.Name(element);
+                <button type="button" class="link-button" @onclick="ShowAsync" @onclick:stopPropagation>@name</button>
+                @if (ModelTree.Id(element) is { } id && id != name)
+                {
+                    <span class="muted">@id</span>
+                }
+            }
+            else
+            {
+                <span>@(Subject.File ?? "The set")</span>
+            }
+        </p>
+        @foreach (var entry in Subject.Entries)
+        {
+            var target = ElementTarget.Of(entry.Diagnostic);
+            <p class="problem-message">
+                @entry.Diagnostic.Message
+                <span class="problem-where">
+                    @if (target?.WithinText is { } within)
+                    {
+                        @if (Subject.Entries.Count == 1)
+                        {
+                            <span>@within</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="link-button" @onclick="() => OnShow.InvokeAsync(target)" @onclick:stopPropagation>@within</button>
+                        }
+                    }
+                    @if (target is not null && entry.FileText is { } file)
+                    {
+                        <span>@file</span>
+                    }
+                    else if (target is null && entry.LocationText is { Length: > 0 } where && where != Subject.File)
+                    {
+                        <span>@where</span>
+                    }
+                </span>
+            </p>
+        }
+    </div>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProblemSubject Subject { get; set; } = null!;
+
+    /// <summary>Whether the element is the chosen one.</summary>
+    [Parameter]
+    public bool Chosen { get; set; }
+
+    /// <summary>Called with the element the problems are about, when the user chooses it.</summary>
+    [Parameter]
+    public EventCallback<ElementTarget> OnShow { get; set; }
+
+    // With one problem, exactly where it is, which may be inside the element; with more, the element.
+    private Task ShowAsync() => Subject.Element is not { } element
+        ? Task.CompletedTask
+        : OnShow.InvokeAsync(Subject.Entries is [var only] ? ElementTarget.Of(only.Diagnostic)! : new ElementTarget(element, null));
+}

@@ -213,7 +213,8 @@ public static class ModelTree
         _ => "Element",
     };
 
-    private static string? Id(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
+    /// <summary>The element's ID, or <see langword="null"/> if it has none.</summary>
+    public static string? Id(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
 
     private static string? NameOrNull(IsoElement element) =>
         element switch

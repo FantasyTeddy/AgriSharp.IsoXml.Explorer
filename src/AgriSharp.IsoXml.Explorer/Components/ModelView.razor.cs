@@ -42,6 +42,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private ElementReference _detailsHeading;
     private ElementReference _problemsHeading;
     private bool _focusDetails;
+    private bool _showMarked;
     private bool _revealMarked;
     private bool _disposed;
 
@@ -139,6 +140,16 @@ public sealed partial class ModelView : IAsyncDisposable
     {
         // The element chosen with it reaches the component later, with the page's next render: it is checked then.
         _focusDetails = true;
+        ShowMarked();
+    }
+
+    /// <summary>
+    /// Opens the Properties at the chosen element's marked values, if it has any, and leaves the focus where it is, e.g.
+    /// in the list the element was chosen in.
+    /// </summary>
+    public void ShowMarked()
+    {
+        _showMarked = true;
         StateHasChanged();
     }
 
@@ -153,7 +164,7 @@ public sealed partial class ModelView : IAsyncDisposable
     // What the Properties show: the kind, e.g. "Task", or "Set" for the root, with the ID beside it.
     private string PropertiesKind() => _details is null ? "Set" : ModelTree.Kind(Shown(Target!));
 
-    private string? PropertiesId(ModelDetails values) => _details is null ? null : IdOf(Shown(Target!)) ?? values.Code;
+    private string? PropertiesId(ModelDetails values) => _details is null ? null : ModelTree.Id(Shown(Target!)) ?? values.Code;
 
     private void Fold(string section)
     {
@@ -226,7 +237,7 @@ public sealed partial class ModelView : IAsyncDisposable
         }
 
         // A jump to an element whose values are marked, e.g. as missing, opens the Properties to show them.
-        if (_focusDetails && _details?.Fields.Any(f => f.Problem != ValueProblem.None) == true)
+        if (_showMarked && _details?.Fields.Any(f => f.Problem != ValueProblem.None) == true)
         {
             _propertiesOpen = true;
             _revealMarked = true;
@@ -280,24 +291,15 @@ public sealed partial class ModelView : IAsyncDisposable
             }
         }
 
+        // Taken before the focus moves, which waits: a render meanwhile must not do it again.
+        var showMarked = _showMarked;
+        _showMarked = false;
         if (_focusDetails)
         {
             _focusDetails = false;
 
-            // Focusing also scrolls the details to their heading; a marked value is scrolled into the Properties' view.
+            // Focusing also scrolls the details to their heading.
             await _detailsHeading.FocusAsync();
-            if (_revealMarked && _page is not null)
-            {
-                _revealMarked = false;
-                try
-                {
-                    await _page.InvokeVoidAsync("reveal", _root, "#properties-body .value-problem");
-                }
-                catch (JSException)
-                {
-                    // The value stays where the Properties are scrolled.
-                }
-            }
         }
         else if (_focusRename)
         {
@@ -306,6 +308,19 @@ public sealed partial class ModelView : IAsyncDisposable
             if (_renameButton is not null && _names.Count > 0 && !_renaming)
             {
                 await _renameButton.FocusAsync();
+            }
+        }
+
+        if (showMarked && _revealMarked && _page is not null)
+        {
+            _revealMarked = false;
+            try
+            {
+                await _page.InvokeVoidAsync("reveal", _root, "#properties-body .value-problem");
+            }
+            catch (JSException)
+            {
+                // The value stays where the Properties are scrolled.
             }
         }
     }
@@ -475,8 +490,6 @@ public sealed partial class ModelView : IAsyncDisposable
         await OnSelect.InvokeAsync(target);
         FocusDetails();
     }
-
-    private static string? IdOf(IsoElement element) => (element as IIsoIdentifiable)?.Id?.ToString();
 
     // The element the details show: the chosen one, or the device element chosen within it.
     private IsoElement Shown(ElementTarget target) => _deviceElement?.Line.Element ?? target.Element;

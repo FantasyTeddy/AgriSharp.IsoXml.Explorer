@@ -160,6 +160,38 @@ public class DiagnosticListTests
     }
 
     [Fact]
+    public async Task Groups_the_problems_by_kind_the_worst_and_most_frequent_first()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ProblemsZipAsync();
+        await session.OpenAsync("problems.zip", () => TaskDataOpener.OpenFileAsync("problems.zip", zip.Length, new MemoryStream(zip)));
+
+        var kinds = ProblemKind.Of(session.Current!.Diagnostics);
+
+        Assert.Equal(
+            [
+                (DiagnosticSeverity.Error, 2), (DiagnosticSeverity.Error, 2), (DiagnosticSeverity.Error, 1), (DiagnosticSeverity.Error, 1), (DiagnosticSeverity.Error, 1),
+                (DiagnosticSeverity.Warning, 1), (DiagnosticSeverity.Warning, 1), (DiagnosticSeverity.Warning, 1),
+                (DiagnosticSeverity.Info, 1), (DiagnosticSeverity.Info, 1),
+            ],
+            kinds.Select(k => (k.Severity, k.Entries.Count)));
+        Assert.All(kinds, k => Assert.All(k.Entries, e => Assert.Equal(k.Descriptor.Id, e.Diagnostic.Code)));
+    }
+
+    [Fact]
+    public void Lists_the_problems_of_a_kind_by_their_file_if_they_have_no_element()
+    {
+        var entries = new[] { "a", null, "b", "a" }.Select(file => new DiagnosticEntry(Diagnostic("ISOX5003", null, file), DiagnosticOrigin.Loading));
+
+        var kind = Assert.Single(ProblemKind.Of(entries));
+
+        Assert.Equal([("a", 2), (null, 1), ("b", 1)], kind.First(5).Select(s => (s.File, s.Entries.Count)));
+        // The first problems, not the first files.
+        Assert.Equal([("a", 2), (null, 1)], kind.First(3).Select(s => (s.File, s.Entries.Count)));
+        Assert.All(kind.First(5), s => Assert.Null(s.Element));
+    }
+
+    [Fact]
     public void Keeps_where_loading_found_a_problem_that_validation_repeats()
     {
         var load = new[] { At("ISOX1005", "ISO11783_TaskData/CTR[1]", "TASKDATA/TASKDATA.XML", 9) };

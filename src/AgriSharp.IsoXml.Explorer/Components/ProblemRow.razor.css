@@ -1,0 +1,68 @@
+.problem-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+    /* The chosen row's line, without moving its text. */
+    border-left: 3px solid transparent;
+}
+
+.problem-row > ::deep .icon {
+    margin-top: 0.15em;
+    color: var(--text-muted);
+}
+
+.problem-choice {
+    cursor: pointer;
+}
+
+.problem-choice:not([aria-current="true"]):hover {
+    background: var(--fill-hover);
+}
+
+.problem-row[aria-current="true"] {
+    border-left-color: var(--selected);
+    background: var(--selected-soft);
+}
+
+@media (forced-colors: active) {
+    .problem-row {
+        border-left-color: Canvas;
+    }
+
+    .problem-row[aria-current="true"] {
+        border-left-color: Highlight;
+    }
+}
+
+.problem-subject,
+.problem-message {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.problem-subject {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    font-weight: 600;
+}
+
+.problem-subject .muted {
+    font-size: var(--text-sm);
+    font-weight: 400;
+}
+
+.problem-message + .problem-message {
+    margin-top: var(--space-2);
+}
+
+.problem-where {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}

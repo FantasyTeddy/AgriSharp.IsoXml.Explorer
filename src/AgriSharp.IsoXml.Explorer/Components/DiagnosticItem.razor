@@ -2,10 +2,13 @@
 @using AgriSharp.IsoXml.Model
 @* One diagnostic of a list: its severity, message, code with its documentation, and where it is. *@
 
-<li class="diagnostic severity-@SeverityClass(Entry.Diagnostic.Severity)">
+@{
+    var (icon, name) = Severity(Entry.Diagnostic.Severity);
+}
+<li class="diagnostic severity-@icon">
     <span class="severity">
-        <Icon Name="@SeverityClass(Entry.Diagnostic.Severity)" />
-        <span>@SeverityName(Entry.Diagnostic.Severity)</span>
+        <Icon Name="@icon" />
+        <span>@name</span>
     </span>
     <div class="diagnostic-body">
         <p class="diagnostic-message">@Entry.Diagnostic.Message</p>
@@ -49,18 +52,12 @@
     [Parameter]
     public EventCallback<ElementTarget> OnShow { get; set; }
 
-    private static string SeverityClass(DiagnosticSeverity severity) => severity switch
+    /// <summary>A severity as the page shows it: its icon, also the end of its class, and its name.</summary>
+    public static (string Icon, string Name) Severity(DiagnosticSeverity severity) => severity switch
     {
-        DiagnosticSeverity.Error => "error",
-        DiagnosticSeverity.Warning => "warning",
-        _ => "info",
-    };
-
-    private static string SeverityName(DiagnosticSeverity severity) => severity switch
-    {
-        DiagnosticSeverity.Error => "Error",
-        DiagnosticSeverity.Warning => "Warning",
-        _ => "Note",
+        DiagnosticSeverity.Error => ("error", "Error"),
+        DiagnosticSeverity.Warning => ("warning", "Warning"),
+        _ => ("info", "Note"),
     };
 
     // Whether the diagnostic leads to the details it is listed in.

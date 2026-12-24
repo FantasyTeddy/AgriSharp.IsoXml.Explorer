@@ -165,7 +165,7 @@
                                  Scope="ScopeIn(current)" Index="@(shownView == WorkspaceView.Devices ? _related.Of(current) : null)" OnShowAll="@(() => ShowAll(DevicesHeading))" />
                 </div>
                 <div role="tabpanel" id="view-problems" aria-labelledby="tab-problems" hidden="@(shownView != WorkspaceView.Problems)">
-                    <DiagnosticsView Set="current" OnShow="ShowElement" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll(Diagnostics))" />
+                    <DiagnosticsView Set="current" OnShow="ChooseProblem" Selected="Selection.In(current)?.Element" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll(Diagnostics))" />
                 </div>
                 <div role="tabpanel" id="view-files" aria-labelledby="tab-files" hidden="@(shownView != WorkspaceView.Files)">
                     <SummaryView Summary="current.Summary" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("files-heading"))" />
