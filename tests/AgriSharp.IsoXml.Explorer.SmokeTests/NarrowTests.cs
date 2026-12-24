@@ -30,6 +30,22 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
     public async ValueTask DisposeAsync() => await _context.DisposeAsync();
 
     [Fact]
+    public async Task Counts_the_problems_in_the_menu_of_views()
+    {
+        await _page.SetViewportSizeAsync(390, 800);
+        await _page.GotoAsync("about:blank");
+        await _page.GotoAsync(site.Address);
+        await _page.GetByRole(AriaRole.Button, new() { Name = "More examples" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Menuitem, new() { Name = "Example with problems" }).ClickAsync();
+
+        await _page.Locator("#view-menu-button").ClickAsync();
+        await _page.GetByRole(AriaRole.Menuitemradio, new() { Name = "Problems 7 errors and 3 warnings" }).ClickAsync();
+        // The button has the view's whole name: the counts are in the view itself.
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "View: Problems", Exact = true })).ToBeVisibleAsync();
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public async Task Opens_the_navigator_and_the_details_as_drawers()
     {
         var navigatorButton = _page.GetByRole(AriaRole.Button, new() { Name = "Navigator", Exact = true });

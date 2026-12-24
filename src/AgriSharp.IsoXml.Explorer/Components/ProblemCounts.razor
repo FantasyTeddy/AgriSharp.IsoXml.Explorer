@@ -1,0 +1,34 @@
+@* How many errors and warnings there are, each with its icon and colour; nothing without any. The one count of the
+   Problems tab, the navigator's groups and the Tasks table. Notes are left out: the Problems view and an element's
+   details show those. *@
+@if (Errors + Warnings > 0)
+{
+    <span class="problem-counts" title="@Text" aria-hidden="@(Hidden ? "true" : null)">
+        @if (!Hidden)
+        {
+            <span class="visually-hidden">@Text</span>
+        }
+        @if (Errors > 0)
+        {
+            <span class="badge badge-error" aria-hidden="true"><Icon Name="error" />@Errors</span>
+        }
+        @if (Warnings > 0)
+        {
+            <span class="badge badge-warning" aria-hidden="true"><Icon Name="warning" />@Warnings</span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int Errors { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Warnings { get; set; }
+
+    /// <summary>Whether assistive technology skips the counts, as a label nearby gives them.</summary>
+    [Parameter]
+    public bool Hidden { get; set; }
+
+    private string Text => DiagnosticList.DescribeCounts(Errors, Warnings);
+}

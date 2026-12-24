@@ -91,12 +91,12 @@ public static class TaskTable
     /// <param name="cards">The tasks, in the order of the file.</param>
     /// <param name="column">The column to sort by, if any.</param>
     /// <param name="descending">Whether the largest or last value comes first.</param>
-    /// <param name="problems">The number of errors, warnings and notes found for a task.</param>
+    /// <param name="problems">The number of errors and warnings found for a task.</param>
     public static IReadOnlyList<TaskCard> Sort(
         IReadOnlyList<TaskCard> cards,
         TaskColumn? column,
         bool descending,
-        Func<TaskCard, (int Errors, int Warnings, int Infos)> problems)
+        Func<TaskCard, (int Errors, int Warnings)> problems)
     {
         ArgumentNullException.ThrowIfNull(cards);
         ArgumentNullException.ThrowIfNull(problems);
@@ -109,7 +109,7 @@ public static class TaskTable
             TaskColumn.Farm => By(cards, c => Farm(c)?.Text, Text, descending),
             TaskColumn.When => By(cards, c => c.WorkedAt ?? c.PlannedAt, Comparer<long?>.Default, descending),
             TaskColumn.Data => By(cards, Data, Text, descending),
-            TaskColumn.Problems => By(cards, c => ((int, int, int)?)problems(c), Problems, descending),
+            TaskColumn.Problems => By(cards, c => ((int, int)?)problems(c), Problems, descending),
             _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
         };
     }
@@ -131,8 +131,8 @@ public static class TaskTable
         _ => 6 + (int)status,
     };
 
-    // By errors, then warnings, then notes: descending puts the most errors first.
-    private static readonly Comparer<(int, int, int)?> Problems = Comparer<(int, int, int)?>.Create((x, y) => x!.Value.CompareTo(y!.Value));
+    // By errors, then warnings: descending puts the most errors first.
+    private static readonly Comparer<(int, int)?> Problems = Comparer<(int, int)?>.Create((x, y) => x!.Value.CompareTo(y!.Value));
 
     private static List<TaskCard> By<T>(IReadOnlyList<TaskCard> cards, Func<TaskCard, T?> key, IComparer<T?> comparer, bool descending)
     {

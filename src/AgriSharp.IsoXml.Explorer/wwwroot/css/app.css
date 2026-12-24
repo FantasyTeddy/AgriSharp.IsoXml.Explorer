@@ -664,13 +664,6 @@ tbody th {
     color: var(--warning);
 }
 
-.badge-neutral {
-    /* Raised, with an edge: it also sits on table stripes, which are --fill. */
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--border);
-    color: var(--text-muted);
-}
-
 .message {
     margin-top: var(--space-4);
     padding: var(--space-3) var(--space-4);

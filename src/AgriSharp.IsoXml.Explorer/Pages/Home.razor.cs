@@ -325,20 +325,6 @@ public sealed partial class Home : IAsyncDisposable
 
     private static string Label(WorkspaceView view) => view.ToString();
 
-    // The number of problems, in the colour of the worst; none where there are none.
-    private static (string Text, string Class)? Badge(OpenedTaskData set, WorkspaceView view)
-    {
-        if (view != WorkspaceView.Problems || set.Diagnostics.Count == 0)
-        {
-            return null;
-        }
-
-        var (errors, warnings, _) = DiagnosticList.Count(set.Diagnostics);
-        return (Number(set.Diagnostics.Count), errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral");
-    }
-
-    private static string Number(int count) => count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
     private void ChooseView(WorkspaceView view)
     {
         _drawer = Drawer.None;

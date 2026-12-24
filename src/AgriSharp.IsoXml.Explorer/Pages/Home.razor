@@ -22,10 +22,6 @@
                 <button type="button" id="view-menu-button" class="view-menu-button" popovertarget="view-menu" aria-haspopup="menu">
                     <Icon Name="@PageAddress.Name(shownView)" />
                     <span><span class="view-menu-prefix">View: </span>@Label(shownView)</span>
-                    @if (Badge(current, shownView) is { } shownBadge)
-                    {
-                        <span class="badge @shownBadge.Class">@shownBadge.Text</span>
-                    }
                     <Icon Name="expanded" />
                 </button>
                 <div id="view-menu" class="view-menu-list" popover="auto" role="menu" aria-label="Views">
@@ -35,10 +31,7 @@
                                 aria-checked="@(view == shownView ? "true" : "false")" @onclick="() => ChooseView(view)">
                             <Icon Name="@PageAddress.Name(view)" />
                             <span>@Label(view)</span>
-                            @if (Badge(current, view) is { } badge)
-                            {
-                                <span class="badge @badge.Class">@badge.Text</span>
-                            }
+                            @Badge(current, view)
                         </button>
                     }
                 </div>
@@ -53,10 +46,7 @@
                             @onclick="() => ChooseView(view)">
                         <Icon Name="@name" />
                         <span class="narrow-hidden">@Label(view)</span>
-                        @if (Badge(current, view) is { } badge)
-                        {
-                            <span class="badge @badge.Class">@badge.Text</span>
-                        }
+                        @Badge(current, view)
                     </button>
                 }
             </div>
@@ -215,3 +205,17 @@
 <div class="reading-status @(Session.Current is null ? "visually-hidden" : null)">
     <ReadingStatus />
 </div>
+
+@code {
+    // The numbers of errors and warnings on the Problems view's tab.
+    private static RenderFragment Badge(OpenedTaskData set, WorkspaceView view)
+    {
+        if (view != WorkspaceView.Problems)
+        {
+            return _ => { };
+        }
+
+        var (errors, warnings, _) = DiagnosticList.Count(set.Diagnostics);
+        return @<ProblemCounts Errors="errors" Warnings="warnings" />;
+    }
+}

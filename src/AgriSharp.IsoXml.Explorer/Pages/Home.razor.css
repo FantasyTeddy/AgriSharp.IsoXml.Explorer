@@ -47,7 +47,7 @@
     margin-right: auto;
 }
 
-.view-menu-button > span:not(.badge) {
+.view-menu-button > span {
     position: relative;
     min-width: 0;
     overflow: hidden;
@@ -124,7 +124,7 @@
     font-weight: 600;
 }
 
-.view-menu-item .badge {
+.view-menu-item ::deep .problem-counts {
     margin-left: auto;
 }
 

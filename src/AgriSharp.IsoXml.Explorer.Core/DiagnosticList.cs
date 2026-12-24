@@ -75,18 +75,21 @@ public static class DiagnosticList
     public static string Describe(IEnumerable<DiagnosticEntry> entries)
     {
         var parts = Counted(entries).Select(c => c.Text).ToList();
-        return parts.Count switch
-        {
-            0 => "No problems found.",
-            1 => $"{parts[0]}.",
-            _ => $"{string.Join(", ", parts[..^1])} and {parts[^1]}.",
-        };
+        return parts.Count == 0 ? "No problems found." : $"{Joined(parts)}.";
     }
 
+    /// <summary>Numbers of errors and warnings as text, e.g. "4 errors and 2 warnings"; empty without any.</summary>
+    public static string DescribeCounts(int errors, int warnings) => Joined(Counted((errors, warnings, 0)).Select(c => c.Text).ToList());
+
+    private static string Joined(List<string> parts) =>
+        parts.Count < 2 ? string.Concat(parts) : $"{string.Join(", ", parts[..^1])} and {parts[^1]}";
+
     /// <summary>How many problems of each severity a list holds, as text, e.g. "4 errors"; the most severe first, none left out.</summary>
-    public static IReadOnlyList<(DiagnosticSeverity Severity, string Text)> Counted(IEnumerable<DiagnosticEntry> entries)
+    public static IReadOnlyList<(DiagnosticSeverity Severity, string Text)> Counted(IEnumerable<DiagnosticEntry> entries) => Counted(Count(entries));
+
+    private static IReadOnlyList<(DiagnosticSeverity Severity, string Text)> Counted((int Errors, int Warnings, int Infos) counts)
     {
-        var (errors, warnings, infos) = Count(entries);
+        var (errors, warnings, infos) = counts;
         (DiagnosticSeverity Severity, int Count, string One, string Many)[] all =
         [
             (DiagnosticSeverity.Error, errors, "error", "errors"),

@@ -110,6 +110,14 @@ public class DiagnosticListTests
     }
 
     [Theory]
+    [InlineData(0, 0, "")]
+    [InlineData(1, 0, "1 error")]
+    [InlineData(0, 2, "2 warnings")]
+    [InlineData(4, 1, "4 errors and 1 warning")]
+    public void Describes_numbers_of_errors_and_warnings(int errors, int warnings, string expected) =>
+        Assert.Equal(expected, DiagnosticList.DescribeCounts(errors, warnings));
+
+    [Theory]
     [InlineData("TASKDATA/TASKDATA.XML", 9, "ISO11783_TaskData/CTR[1]", "CTR2", "TASKDATA/TASKDATA.XML, line 9 · CTR[1] · CTR2")]
     [InlineData("TASKDATA.XML", null, "ISO11783_TaskData/CTR[1]", "CTR2", "TASKDATA.XML · CTR[1] · CTR2")]
     [InlineData("TASKDATA.XML", 2, "ISO11783_TaskData", null, "TASKDATA.XML, line 2 · root element")]

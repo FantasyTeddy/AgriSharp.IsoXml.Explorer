@@ -4,7 +4,7 @@ namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 
 public class TaskTableTests
 {
-    private static readonly (int, int, int) None = (0, 0, 0);
+    private static readonly (int, int) None = (0, 0);
 
     [Fact]
     public void Keeps_the_order_of_the_file_until_a_column_is_chosen()
@@ -105,10 +105,10 @@ public class TaskTableTests
     public void Sorts_problems_by_errors_then_warnings_and_keeps_the_file_order_of_equals()
     {
         TaskCard[] cards = [Card("clean"), Card("warned"), Card("broken"), Card("also clean")];
-        var found = new Dictionary<string, (int, int, int)>
+        var found = new Dictionary<string, (int, int)>
         {
-            ["warned"] = (0, 3, 0),
-            ["broken"] = (1, 0, 0),
+            ["warned"] = (0, 3),
+            ["broken"] = (1, 0),
         };
 
         Assert.Equal(

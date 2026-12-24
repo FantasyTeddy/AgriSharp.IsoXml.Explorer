@@ -60,8 +60,7 @@
                     @foreach (var row in _shown.Take(_limit))
                     {
                         var chosen = ReferenceEquals(row.Task, Selected);
-                        var entries = Entries(row);
-                        var (errors, warnings, infos) = DiagnosticList.Count(entries);
+                        var (errors, warnings) = Found(row);
                         @* The row answers a click too; the name is its button for the keyboard. *@
                         <tr @key="row.Task" aria-current="@(chosen ? "true" : null)" data-map-field="@Set.Fields.AddressFor(row.Task)" @onclick="() => ChooseAsync(row)">
                             <th scope="row">
@@ -73,16 +72,13 @@
                             <td>@Or(TaskTable.When(row))</td>
                             <td>@Or(TaskTable.Data(row))</td>
                             <td class="number">
-                                @if (errors + warnings + infos == 0)
+                                @if (errors + warnings == 0)
                                 {
                                     <span class="muted">0</span>
                                 }
                                 else
                                 {
-                                    <span class="badge @(errors > 0 ? "badge-error" : warnings > 0 ? "badge-warning" : "badge-neutral")" aria-hidden="true">
-                                        <Icon Name="@(errors > 0 ? "error" : warnings > 0 ? "warning" : "info")" />@(errors + warnings + infos)
-                                    </span>
-                                    <span class="visually-hidden">@Set.Describe(entries)</span>
+                                    <ProblemCounts Errors="errors" Warnings="warnings" />
                                 }
                             </td>
                         </tr>
@@ -154,7 +150,7 @@
         {
             (_cardsFrom, _cardsNamedBy, _cardsEdits) = (Set.Diagnostics, Names, Set.EditCount);
             _cards = [.. TaskOverview.Tasks(Set.Set, Set.Diagnostics.Select(d => d.Diagnostic), Names)];
-            _rows = TaskTable.Sort(_cards, _sortedBy, _descending, c => DiagnosticList.Count(Entries(c)));
+            _rows = TaskTable.Sort(_cards, _sortedBy, _descending, Found);
             narrow = true;
         }
 
@@ -203,7 +199,7 @@
 
     private void Sort()
     {
-        _rows = TaskTable.Sort(_cards, _sortedBy, _descending, c => DiagnosticList.Count(Entries(c)));
+        _rows = TaskTable.Sort(_cards, _sortedBy, _descending, Found);
         Narrow();
     }
 
@@ -232,6 +228,13 @@
     private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
     private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
         new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
+
+    // How many errors and warnings were found about a task.
+    private (int Errors, int Warnings) Found(TaskCard card)
+    {
+        var (errors, warnings, _) = DiagnosticList.Count(Entries(card));
+        return (errors, warnings);
+    }
 
     // What the diagnostics say about a task. Validation replaces the list, so it is grouped again only then.
     private IReadOnlyList<DiagnosticEntry> Entries(TaskCard card)

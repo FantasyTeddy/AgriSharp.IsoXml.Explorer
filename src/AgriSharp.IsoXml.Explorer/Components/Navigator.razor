@@ -37,10 +37,7 @@
                             <Icon Name="@(group.Expanded == true ? "expanded" : group.Expanded == false ? "collapsed" : "none")" Class="nav-chevron" />
                             <Icon Name="@KindIcons.Of(group.Group!.Code)" Class="nav-kind" />
                             <span class="nav-label">@group.Group!.Name</span>
-                            @if (marks.Errors > 0)
-                            {
-                                <span class="badge badge-error" aria-hidden="true">@marks.Errors</span>
-                            }
+                            <ProblemCounts Errors="marks.Errors" Warnings="marks.Warnings" Hidden="true" />
                             <span class="nav-count" aria-hidden="true">@group.Count</span>
                         </div>
                         @if (group.Expanded == true)
@@ -115,7 +112,7 @@
     private IReadOnlyList<DiagnosticEntry>? _groupedFrom;
     private IReadOnlyDictionary<IsoElement, IReadOnlyList<DiagnosticEntry>> _byElement =
         new Dictionary<IsoElement, IReadOnlyList<DiagnosticEntry>>();
-    private readonly Dictionary<string, int> _groupErrors = [];
+    private readonly Dictionary<string, (int Errors, int Warnings)> _groupCounts = [];
 
     [Parameter, EditorRequired]
     public OpenedTaskData Set { get; set; } = null!;
@@ -430,7 +427,7 @@
         return _byElement.TryGetValue(element, out var found) ? found : [];
     }
 
-    // The diagnostics by element, and the errors by group. Validation replaces the list, so it is grouped again only
+    // The diagnostics by element, and the errors and warnings by group. Validation replaces the list, so it is grouped again only
     // then, not on each key.
     private void Group()
     {
@@ -441,28 +438,28 @@
 
         _groupedFrom = Set.Diagnostics;
         _byElement = DiagnosticList.ByElement(Set.Diagnostics);
-        _groupErrors.Clear();
+        _groupCounts.Clear();
         foreach (var (element, entries) in _byElement)
         {
-            _groupErrors[element.ElementCode] = _groupErrors.GetValueOrDefault(element.ElementCode) + DiagnosticList.Count(entries).Errors;
+            var (errors, warnings, _) = DiagnosticList.Count(entries);
+            var counts = _groupCounts.GetValueOrDefault(element.ElementCode);
+            _groupCounts[element.ElementCode] = (counts.Errors + errors, counts.Warnings + warnings);
         }
     }
 
-    // The worst problem found about an element: its icon, and what was found, for screen readers.
+    // The worst problem found about an element: its icon, and what was found but notes, for screen readers.
     private (string Icon, string Text)? Worst(IsoElement element)
     {
         var entries = Entries(element);
         var (errors, warnings, _) = DiagnosticList.Count(entries);
-        return errors > 0 ? ("error", DiagnosticList.Describe(entries))
-            : warnings > 0 ? ("warning", DiagnosticList.Describe(entries))
-            : null;
+        return errors + warnings == 0 ? null : (errors > 0 ? "error" : "warning", DiagnosticList.DescribeCounts(errors, warnings) + ".");
     }
 
-    // The errors found about a group's elements.
-    private (int Errors, string Hidden) GroupMarks(ModelGroup group)
+    // The errors and warnings found about a group's elements.
+    private (int Errors, int Warnings, string Hidden) GroupMarks(ModelGroup group)
     {
         Group();
-        var errors = _groupErrors.GetValueOrDefault(group.Code);
-        return (errors, errors == 0 ? "" : $", {Counts.Of(errors, "error", "errors")}");
+        var (errors, warnings) = _groupCounts.GetValueOrDefault(group.Code);
+        return (errors, warnings, errors + warnings == 0 ? "" : $", {DiagnosticList.DescribeCounts(errors, warnings)}");
     }
 }

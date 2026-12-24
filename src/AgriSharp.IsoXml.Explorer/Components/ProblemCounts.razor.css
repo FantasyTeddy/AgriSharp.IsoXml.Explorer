@@ -1,0 +1,18 @@
+.problem-counts {
+    display: inline-flex;
+    flex: none;
+    gap: var(--space-1);
+    align-items: center;
+}
+
+.badge {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.badge ::deep .icon {
+    width: 0.875rem;
+    height: 0.875rem;
+}

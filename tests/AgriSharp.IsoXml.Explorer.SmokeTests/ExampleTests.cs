@@ -654,6 +654,16 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "example-problems.zip", Level = 1 })).ToHaveCountAsync(1);
         await Expect(Report()).ToHaveTextAsync("7 errors, 3 warnings and 2 notes. (show the problems)");
 
+        // The tab, the navigator and the tasks count errors and warnings each on their own, and no notes.
+        await Expect(Tab("Problems").Locator(".badge")).ToHaveTextAsync(["7", "3"]);
+        await Expect(_page.GetByRole(AriaRole.Tab, new() { Name = "Problems 7 errors and 3 warnings" })).ToHaveCountAsync(1);
+        await Expect(_page.Locator("#tab-problems .problem-counts")).ToHaveAttributeAsync("title", "7 errors and 3 warnings");
+        var tasks = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 4 elements, 2 errors and 2 warnings", Exact = true });
+        await Expect(tasks.Locator(".nav-group .badge")).ToHaveTextAsync(["2", "2"]);
+        await Tab("Tasks").ClickAsync();
+        var row = _page.Locator(".task-table tbody tr").Filter(new() { HasText = "Spring fertilizing" });
+        await Expect(row.Locator(".badge")).ToHaveTextAsync(["1", "1"]);
+
         // While nothing is chosen, the set's counts lead to the Problems view.
         await Expect(_page.Locator(".details-report .report-count")).ToHaveTextAsync(["7 errors", "3 warnings", "2 notes"]);
         await _page.Locator(".details-report").GetByRole(AriaRole.Button, new() { Name = "3 warnings" }).ClickAsync();
@@ -686,6 +696,22 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(details.Locator("h2")).ToHaveTextAsync("West field");
         await Expect(details.Locator(".details-report")).ToHaveCountAsync(0);
 
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Counts_no_notes_outside_the_problems_and_the_details()
+    {
+        // A task whose only finding is an attribute the standard does not define.
+        const string Xml = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<TSK A=\"TSK1\" B=\"Sowing\" G=\"1\" PNote=\"x\"/></ISO11783_TaskData>";
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "TASKDATA.XML", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes(Xml) });
+
+        await Expect(_page.Locator(".details-report .report-count")).ToHaveTextAsync(["1 note"]);
+        await Tab("Tasks").ClickAsync();
+        await Expect(_page.Locator(".task-table tbody td.number")).ToHaveTextAsync("0");
+        await Expect(_page.Locator(".problem-counts")).ToHaveCountAsync(0);
         await NoErrorsAsync();
     }
 
