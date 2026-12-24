@@ -702,6 +702,11 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(shown).ToContainTextAsync("only numerically");
         await Expect(shown).ToBeInViewportAsync();
 
+        // One inside the task: its message says where, so the details do not say it again.
+        await Row("ISOX1005").ClickAsync();
+        await Expect(shown).ToContainTextAsync("PDV 1 in TZN 1: ");
+        await Expect(_page.Locator(".model-details .message-info")).ToHaveCountAsync(0);
+
         // Another problem of the task that is shown already.
         await Row("ISOX1003").ClickAsync();
         await Expect(shown).ToContainTextAsync("'PExample'");

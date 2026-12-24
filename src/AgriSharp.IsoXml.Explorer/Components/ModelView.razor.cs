@@ -83,7 +83,7 @@ public sealed partial class ModelView : IAsyncDisposable
     private IReadOnlyList<TaskCard> _fieldTasks = [];
     private DeviceCard? _device;
     private DeviceElementView? _deviceElement;
-    // Whether the details say which element inside the chosen one the choice leads to, e.g. from a problem.
+    // Whether the details say which element inside the chosen one the choice leads to, e.g. from an address.
     private bool _notesWithin;
 
     // Where the Properties show each problem: of the chosen element, and of the set's root while nothing is chosen.
@@ -443,6 +443,8 @@ public sealed partial class ModelView : IAsyncDisposable
         _detailsNamedBy = Names;
         _places = ProblemPlaces.Create(shown, _details, ByElement().GetValueOrDefault(target.Element, [])
             .Where(e => _deviceElement?.Holds(e.Diagnostic) != false));
+        // A problem there says where it is itself, in the Properties.
+        _notesWithin = _notesWithin && !_places.InOrder.Any(p => ElementTarget.Of(p.Diagnostic)?.Within == target.Within);
         if (_deviceElement is not null)
         {
             _referrers = [];
