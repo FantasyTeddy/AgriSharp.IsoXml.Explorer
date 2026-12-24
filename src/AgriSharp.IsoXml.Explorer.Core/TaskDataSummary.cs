@@ -86,16 +86,17 @@ public sealed partial record TaskDataSummary(
     {
         var diagnostics = loadDiagnostics.ToList();
         var keptUnread = SourceListing.KeptUnread(diagnostics);
+        var external = SourceListing.ExternalFilesOf(set);
         var files = new List<SetFileInfo>();
 
         // TASKDATA.XML first, then the others in the order stored.
         foreach (var file in source.Files.OrderBy(f => f.Path == source.TaskDataPath ? 0 : 1))
         {
             var name = source.NameInFolder(file.Path);
-            var kind = file.Path == source.TaskDataPath ? SetFileKind.TaskData : KindOf(set, name ?? "");
+            var kind = file.Path == source.TaskDataPath ? SetFileKind.TaskData : KindOf(external, name ?? "");
             var reason = kind switch
             {
-                SetFileKind.External => set.ExternalFiles.FirstOrDefault(f => Same(f.Name + ".XML", name))?.UnavailableReason,
+                SetFileKind.External => external[name!].UnavailableReason,
                 SetFileKind.Other => set.Files.Find(name ?? "")?.UnavailableReason,
                 _ => null,
             } ?? diagnostics.FirstOrDefault(d => d.Location.FilePath == file.Path
@@ -103,13 +104,14 @@ public sealed partial record TaskDataSummary(
 
             // The set keeps a link list or external file it cannot read as it is stored; another file that cannot be
             // read is left out of a save elsewhere.
+            var inSet = source.InSet(file.Path, set, external);
             var (written, download) =
                 keptUnread.Contains(file.Path) ? (true, "Yes, unchanged (not read)")
-                : !source.InSet(file.Path, set) ? (false,
+                : !inSet ? (false,
                     converted && source.InSetWhenRead.Contains(file.Path) ? "No: removed by the conversion" : "No: not part of the set")
                 : reason is not null ? (false, "No: not read")
                 : (true, "Yes");
-            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, source.InSet(file.Path, set) ? name : null,
+            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, inSet ? name : null,
                 kind == SetFileKind.TaskData ? "Main file" : Holds(set, DiagnosticList.FileName(file.Path), name is not null && source.AttachedWhenRead.Contains(name)),
                 written, download));
         }
@@ -121,9 +123,9 @@ public sealed partial record TaskDataSummary(
         return files;
     }
 
-    private static SetFileKind KindOf(TaskDataSet set, string name) =>
+    private static SetFileKind KindOf(Dictionary<string, TaskDataSetExternalFile> external, string name) =>
         Same(name, "LINKLIST.XML") ? SetFileKind.LinkList
-        : set.ExternalFiles.Any(f => Same(f.Name + ".XML", name)) ? SetFileKind.External
+        : external.ContainsKey(name) ? SetFileKind.External
         : SetFileKind.Other;
 
     // What a file is, by the name the standard gives it, also where the set does not use the file: an external file's

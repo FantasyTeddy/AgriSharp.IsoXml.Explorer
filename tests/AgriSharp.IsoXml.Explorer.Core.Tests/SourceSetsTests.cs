@@ -76,6 +76,15 @@ public class SourceSetsTests
     }
 
     [Fact]
+    public async Task Of_two_names_that_differ_only_in_case_the_first_is_in_the_set()
+    {
+        var opened = (await OpenAsync(Zip(("TASKDATA.XML", Set("Sowing")), ("pnt00001.bin", "x"), ("PNT00001.BIN", "x")))).Opened!;
+
+        Assert.Equal(["TASKDATA.XML", "pnt00001.bin"], opened.Summary.Files.Where(f => f.InZip).Select(f => f.Name));
+        Assert.Equal(3, opened.Summary.Files.Count);
+    }
+
+    [Fact]
     public async Task The_open_set_stays_until_another_is_chosen()
     {
         var session = new TaskDataSession();

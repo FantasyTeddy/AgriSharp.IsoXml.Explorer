@@ -11,6 +11,9 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 public sealed record SourceListing(
     IReadOnlyList<TaskDataFile> Files, string TaskDataPath, IReadOnlySet<string> InSetWhenRead, IReadOnlySet<string> AttachedWhenRead)
 {
+    // Of paths that differ only in case, the first in the order listed; looked up for every file, of which there may be thousands.
+    private readonly HashSet<string> _firstPaths = new(Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase), StringComparer.Ordinal);
+
     /// <summary>The folder of TASKDATA.XML, with a trailing <c>/</c>, or empty if it is at the top.</summary>
     public string Folder => TaskDataPath[..(TaskDataPath.LastIndexOf('/') + 1)];
 
@@ -33,10 +36,11 @@ public sealed record SourceListing(
 
         // A link list or external file that cannot be read stays part of the set, kept as stored.
         var unreadable = KeptUnread(loaded.Diagnostics);
+        var external = ExternalFilesOf(loaded.TaskDataSet);
         return listing with
         {
             InSetWhenRead = new HashSet<string>(
-                files.Where(f => listing.InSet(f.Path, loaded.TaskDataSet) || unreadable.Contains(f.Path)).Select(f => f.Path),
+                files.Where(f => listing.InSet(f.Path, loaded.TaskDataSet, external) || unreadable.Contains(f.Path)).Select(f => f.Path),
                 StringComparer.Ordinal),
         };
     }
@@ -64,8 +68,26 @@ public sealed record SourceListing(
     internal static SourceListing SingleXml(long length) =>
         new([new TaskDataFile("TASKDATA.XML", length)], "TASKDATA.XML", new HashSet<string>(["TASKDATA.XML"], StringComparer.Ordinal), new HashSet<string>());
 
+    /// <summary>
+    /// The set's external files by file name, in any case. The set works its list out each time it is asked, which takes
+    /// long in a large set: ask once for all files.
+    /// </summary>
+    internal static Dictionary<string, TaskDataSetExternalFile> ExternalFilesOf(TaskDataSet set)
+    {
+        var files = new Dictionary<string, TaskDataSetExternalFile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in set.ExternalFiles)
+        {
+            files.TryAdd(file.Name + ".XML", file);
+        }
+
+        return files;
+    }
+
     /// <summary>Whether a file of the source is part of the set as it is now, and so written by a save.</summary>
-    internal bool InSet(string path, TaskDataSet set)
+    /// <param name="path">The file's path in the source.</param>
+    /// <param name="set">The set.</param>
+    /// <param name="external">The set's external files, from <see cref="ExternalFilesOf"/>.</param>
+    internal bool InSet(string path, TaskDataSet set, IReadOnlyDictionary<string, TaskDataSetExternalFile> external)
     {
         if (path == TaskDataPath)
         {
@@ -83,9 +105,7 @@ public sealed record SourceListing(
         }
 
         // Of two names that differ only in case, the set holds the first (in the order listed).
-        var first = Files.FirstOrDefault(f => string.Equals(f.Path, Folder + name, StringComparison.OrdinalIgnoreCase))?.Path;
-        return first == path
-            && (set.ExternalFiles.Any(f => string.Equals(f.Name + ".XML", name, StringComparison.OrdinalIgnoreCase))
-                || set.Files.Find(name) is not null);
+        return _firstPaths.Contains(path)
+            && (external.ContainsKey(name) || set.Files.Find(name) is not null);
     }
 }
