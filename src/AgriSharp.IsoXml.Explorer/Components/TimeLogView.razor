@@ -23,7 +23,7 @@
         @if (Track is { } shown)
         {
             var series = shown.Track.Series;
-            <span class="timelog-of">@shown.Choice.Title · @Span(series.Start, series.End) · @Counts.Of(_values.Count, "value", "values")</span>
+            <span class="timelog-of">@shown.Choice.Title · @Span(series.Start, series.End)@(shown.Offset is { } offset ? $" {offset}" : null) · @Counts.Of(_values.Count, "value", "values")</span>
             <HelpButton Id="timelog-help" Title="About the charts">
                 <p>
                     Values are in the device's units where the device states them, else in the data dictionary's
@@ -32,7 +32,18 @@
                 <p>
                     Each chart shows the least and the most value in each step of @Step(series.Step);
                     a value stays as last recorded until a record holds another, and the line breaks where no
-                    record was made. Times are as the TimeLog writes them, which states no time zone.
+                    record was made.
+                </p>
+                <p>
+                    Rate, yield, speed and area come first, then the other values that change, then those that
+                    stay the same.
+                </p>
+                <p>
+                    Times are as the TimeLog writes them, which states no time zone.
+                    @if (shown.Offset is { } clock)
+                    {
+                        <text>Compared with the times of its task, its clock is @clock.</text>
+                    }
                 </p>
                 <p>Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.</p>
             </HelpButton>
@@ -212,7 +223,7 @@
                 (series.Start - DateTime.UnixEpoch).TotalMilliseconds,
                 series.Step.TotalMilliseconds,
                 series.Buckets,
-                values.Take(_limit).Select(v => new { v.Values, v.Unit, v.Decimals }).ToList());
+                values.Take(_limit).Select(v => new { v.Values, v.Unit, v.Decimals, shown.Offset }).ToList());
         }
         catch (JSException ex)
         {

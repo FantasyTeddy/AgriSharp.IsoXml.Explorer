@@ -42,10 +42,11 @@ function format(value, decimals, unit) {
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// The tip of a time step: its time, and the least and the most value recorded in it, one value if they are the same.
-function tip(points, decimals, unit) {
+// The tip of a time step: its time, with the offset of the TimeLog's clock if known, e.g. "UTC+2", and the least and
+// the most value recorded in it, one value if they are the same.
+function tip(points, { decimals, unit, offset }) {
     const values = points.map((point) => point.value[1]).filter((value) => value !== null && value !== undefined);
-    const time = `<div>${escape(points[0]?.axisValueLabel ?? '')}</div>`;
+    const time = `<div>${escape(points[0]?.axisValueLabel ?? '')}${offset ? ` ${escape(offset)}` : ''}</div>`;
     if (values.length === 0) {
         return `${time}<div>Nothing recorded</div>`;
     }
@@ -74,7 +75,7 @@ function options(series, start, step, buckets, colours) {
         grid: { left: 64, right: 16, top: 12, bottom: 28 },
         tooltip: {
             trigger: 'axis',
-            formatter: (points) => tip(points, series.decimals, series.unit),
+            formatter: (points) => tip(points, series),
         },
         xAxis: {
             type: 'time',
@@ -108,7 +109,8 @@ const shown = new Map();
 // Counts the calls of render, so that one overtaken while ECharts loads draws nothing.
 let renders = 0;
 
-// Draws a chart in each `[data-chart]` element of `list`, from `series` in the same order: { values, unit, decimals }.
+// Draws a chart in each `[data-chart]` element of `list`, from `series` in the same order: { values, unit, decimals,
+// offset }.
 export async function render(list, start, step, buckets, series) {
     const call = ++renders;
     const echarts = await load();

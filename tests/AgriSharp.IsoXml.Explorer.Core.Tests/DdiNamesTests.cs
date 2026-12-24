@@ -99,8 +99,8 @@ public class DdiNamesTests
 
         Assert.Equal(
             [
-                ("Total area", "of Sprayer, Made-up Area, in ha", "ha"),
                 ("Rate", "of Boom, Made-up Rate, in l/ha", "l/ha"),
+                ("Total area", "of Sprayer, Made-up Area, in ha", "ha"),
             ],
             shown.Select(v => (v.Title, v.Detail, v.Unit)));
         Assert.Equal(series.Show(null)[1].Values, shown[1].Values);

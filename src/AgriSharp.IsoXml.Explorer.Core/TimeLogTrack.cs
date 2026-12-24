@@ -197,7 +197,16 @@ public sealed record TimeLogTrack(
 /// <param name="Set">The set or revision.</param>
 /// <param name="Choice">The TimeLog.</param>
 /// <param name="Track">Its track and values.</param>
-public sealed record ShownTrack(OpenedTaskData Set, TrackChoice Choice, TimeLogTrack Track);
+public sealed record ShownTrack(OpenedTaskData Set, TrackChoice Choice, TimeLogTrack Track)
+{
+    /// <summary>
+    /// The offset of the TimeLog's times, short, e.g. "UTC+2", as far as the task's times tell it (see
+    /// <see cref="TimeLogClock"/>); <see langword="null"/> if they do not.
+    /// </summary>
+    public string? Offset { get; } = Track.Series.Buckets == 0
+        ? null
+        : TaskOverview.Short(TimeLogClock.OffsetOf(Choice.Task, Track.Series.Start, Track.Series.End - Track.Series.Step));
+}
 
 /// <summary>The track of a TimeLog as the map draws it, or why it cannot be read.</summary>
 /// <param name="Track">The track, or <see langword="null"/> if it cannot be read.</param>

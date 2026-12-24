@@ -100,7 +100,7 @@ public sealed record LoggedValue(
 /// <param name="Start">The time of the first record, as the TimeLog writes it (it states no time zone).</param>
 /// <param name="Step">How long each time bucket is.</param>
 /// <param name="Buckets">How many time buckets there are, from <paramref name="Start"/>.</param>
-/// <param name="Logged">The values logged at least once, in the order of the header.</param>
+/// <param name="Logged">The values logged at least once, in the order of their charts (see <see cref="ChartOrder"/>).</param>
 /// <param name="NotLogged">How many values the header lists that no record holds.</param>
 public sealed record TimeLogSeries(DateTime Start, TimeSpan Step, int Buckets, IReadOnlyList<LoggedValue> Logged, int NotLogged)
 {
@@ -208,7 +208,7 @@ internal sealed class SeriesCollector
             }
         }
 
-        return new TimeLogSeries(start, TimeSpan.FromTicks(_step), _used, values, notLogged);
+        return new TimeLogSeries(start, TimeSpan.FromTicks(_step), _used, ChartOrder.Sort(values), notLogged);
     }
 
     // Each bucket takes in the next one; the step doubles.

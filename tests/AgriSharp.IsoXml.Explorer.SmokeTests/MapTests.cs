@@ -439,8 +439,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
         // Its values, charted in the dock below the map.
         var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog values" });
-        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex("^Spring fertilizing · .+ · 2 values$"));
-        await Expect(values.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToHaveTextAsync(["Total area", "Rate"]);
+        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex(@"^Spring fertilizing · .+ UTC\+1 · 2 values$"));
+        await Expect(values.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToHaveTextAsync(["Rate", "Total area"]);
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
@@ -449,8 +449,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var chart = (await values.Locator("[data-chart]").First.BoundingBoxAsync())!;
         await _page.Mouse.MoveAsync(chart.X + (chart.Width * 0.55f), chart.Y + (chart.Height / 2));
         await Expect(map).ToHaveAttributeAsync("data-moment", new Regex(@"^\d+$"));
-        // The tip names the least and the most area worked in the time step.
-        await Expect(values.Locator("[data-chart]").First).ToContainTextAsync(new Regex(@"Least [\d.]+ ha\s*Most [\d.]+ ha"));
+        // The tip of the other chart shows too, with the least and the most area worked in the time step.
+        await Expect(values.Locator("[data-chart]").Nth(1)).ToContainTextAsync(new Regex(@"UTC\+1\s*Least [\d.]+ ha\s*Most [\d.]+ ha"));
         await _page.Mouse.MoveAsync(5, chart.Y);
         await Expect(map).ToHaveAttributeAsync("data-moment", "");
 
