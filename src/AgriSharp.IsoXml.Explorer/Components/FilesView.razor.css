@@ -1,0 +1,7 @@
+.file-size {
+    white-space: nowrap;
+}
+
+.file-unread {
+    margin: var(--space-1) 0 0;
+}

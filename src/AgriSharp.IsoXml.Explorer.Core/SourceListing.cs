@@ -7,7 +7,9 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="Files">Every file, with its path in the zip file or folder and its length.</param>
 /// <param name="TaskDataPath">The path of the TASKDATA.XML the set was read from.</param>
 /// <param name="InSetWhenRead">The paths of the files that were part of the set when it was read.</param>
-public sealed record SourceListing(IReadOnlyList<TaskDataFile> Files, string TaskDataPath, IReadOnlySet<string> InSetWhenRead)
+/// <param name="AttachedWhenRead">The names of the attached files the set stated when it was read, in any case.</param>
+public sealed record SourceListing(
+    IReadOnlyList<TaskDataFile> Files, string TaskDataPath, IReadOnlySet<string> InSetWhenRead, IReadOnlySet<string> AttachedWhenRead)
 {
     /// <summary>The folder of TASKDATA.XML, with a trailing <c>/</c>, or empty if it is at the top.</summary>
     public string Folder => TaskDataPath[..(TaskDataPath.LastIndexOf('/') + 1)];
@@ -27,7 +29,7 @@ public sealed record SourceListing(IReadOnlyList<TaskDataFile> Files, string Tas
         // With several TASKDATA.XML, loading names the one it used; otherwise there is one.
         var taskData = loaded.Diagnostics.FirstOrDefault(d => d.Descriptor == IsoXmlDiagnostics.MultipleTaskDataFiles)?.Location.FilePath
             ?? files.First(f => string.Equals(f.Path[(f.Path.LastIndexOf('/') + 1)..], "TASKDATA.XML", StringComparison.OrdinalIgnoreCase)).Path;
-        var listing = new SourceListing(files, taskData, new HashSet<string>(StringComparer.Ordinal));
+        var listing = new SourceListing(files, taskData, new HashSet<string>(StringComparer.Ordinal), AttachedTo(loaded.TaskDataSet));
 
         // A link list or external file that cannot be read stays part of the set, kept as stored.
         var unreadable = KeptUnread(loaded.Diagnostics);
@@ -54,9 +56,13 @@ public sealed record SourceListing(IReadOnlyList<TaskDataFile> Files, string Tas
             StringComparer.Ordinal);
     }
 
+    /// <summary>The names of the attached files a set states, in any case.</summary>
+    internal static HashSet<string> AttachedTo(TaskDataSet set) =>
+        new(set.TaskData.AttachedFiles.Select(f => f.FileNameWithExtension), StringComparer.OrdinalIgnoreCase);
+
     /// <summary>A single TASKDATA.XML file of the given length.</summary>
     internal static SourceListing SingleXml(long length) =>
-        new([new TaskDataFile("TASKDATA.XML", length)], "TASKDATA.XML", new HashSet<string>(["TASKDATA.XML"], StringComparer.Ordinal));
+        new([new TaskDataFile("TASKDATA.XML", length)], "TASKDATA.XML", new HashSet<string>(["TASKDATA.XML"], StringComparer.Ordinal), new HashSet<string>());
 
     /// <summary>Whether a file of the source is part of the set as it is now, and so written by a save.</summary>
     internal bool InSet(string path, TaskDataSet set)

@@ -1,0 +1,86 @@
+@inherits PanelBase
+
+@* The set's files and what each is; those of a scope chosen in the tree are highlighted. *@
+<section class="panel" aria-labelledby="files-heading">
+    <h2 id="files-heading" tabindex="-1">Files</h2>
+    @if (Scope is { } scope)
+    {
+        <ScopeBar Scope="scope.Scope" Shown="_related" Total="Summary.Files.Count" Singular="file" Plural="files" Highlights="true"
+                  OnShowAll="OnShowAll" />
+    }
+
+    @* It scrolls sideways in narrow windows: in the tab order, so that the keys scroll it; nothing in it is focusable. *@
+    <div class="table-wrap" tabindex="0" role="region" aria-label="The set's files">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Holds</th>
+                    <th scope="col" class="number">Size</th>
+                    <th scope="col">In a zip</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var file in Summary.Files)
+                {
+                    var related = Scope?.Holds(file);
+                    <tr class="@(related switch { true => "scope-in", false => "scope-out", null => null })">
+                        <td>
+                            <code>@foreach (var part in Folders(file.Name)) {@part<wbr />}</code>
+                            @if (related == true)
+                            {
+                                <span class="visually-hidden">, related to @ModelTree.Name(Scope!.Scope)</span>
+                            }
+                        </td>
+                        <td>
+                            @file.Holds
+                            @if (file.UnavailableReason is { } reason)
+                            {
+                                <p class="file-unread"><span class="badge badge-error">Not read</span> @reason</p>
+                            }
+                        </td>
+                        <td class="number file-size">@(file.Size is { } size ? Counts.Size(size) : "–")</td>
+                        <td>@file.ZipDownload</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public TaskDataSummary Summary { get; set; } = null!;
+
+    /// <summary>What the view is narrowed to, if anything: its files are highlighted, the others dimmed.</summary>
+    [Parameter]
+    public ScopeContents? Scope { get; set; }
+
+    /// <summary>Called when the user asks for no highlight.</summary>
+    [Parameter]
+    public EventCallback OnShowAll { get; set; }
+
+    // How many of the files relate to the scope.
+    private int _related;
+
+    protected override void OnParametersSet()
+    {
+        _related = Scope is { } scope ? Summary.Files.Count(scope.Holds) : 0;
+        base.OnParametersSet();
+    }
+
+    protected override object?[] Shows() => [Summary, Scope];
+
+    // A path in parts, each folder with its slash, where a narrow table breaks it.
+    private static IEnumerable<string> Folders(string path)
+    {
+        var start = 0;
+        for (var slash = path.IndexOf('/'); slash >= 0; slash = path.IndexOf('/', start))
+        {
+            yield return path[start..(slash + 1)];
+            start = slash + 1;
+        }
+
+        yield return path[start..];
+    }
+}

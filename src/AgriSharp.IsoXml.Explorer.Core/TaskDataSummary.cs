@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
@@ -6,10 +7,6 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>What a task data set holds, at a glance.</summary>
 /// <param name="Version">The ISOXML version, e.g. <c>4.3</c>.</param>
-/// <param name="Origin">Which kind of system created the data.</param>
-/// <param name="ManagementSoftware">The farm management software's manufacturer and version, as the file states them.</param>
-/// <param name="TaskController">The task controller's manufacturer and version, if the file states them.</param>
-/// <param name="Language">The language of the texts, if the file states it.</param>
 /// <param name="Elements">How many elements of each kind the root holds, for the kinds that occur.</param>
 /// <param name="Files">
 /// Every file of the opened zip file or folder, by its path there (TASKDATA.XML first, then in the order stored), each
@@ -19,12 +16,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// not be read (an empty external file is not listed); LINKLIST.XML if it was read; and the other files, such as
 /// TimeLogs.
 /// </param>
-public sealed record TaskDataSummary(
+public sealed partial record TaskDataSummary(
     string Version,
-    string Origin,
-    string ManagementSoftware,
-    string? TaskController,
-    string? Language,
     IReadOnlyList<ElementCount> Elements,
     IReadOnlyList<SetFileInfo> Files)
 {
@@ -47,26 +40,13 @@ public sealed record TaskDataSummary(
         var root = set.TaskData;
         return new TaskDataSummary(
             Version: string.Create(CultureInfo.InvariantCulture, $"{(int)root.VersionMajor}.{root.VersionMinor}"),
-            Origin: root.DataTransferOrigin switch
-            {
-                IsoDataTransferOrigin.Fmis => "Farm management software",
-                IsoDataTransferOrigin.Mics => "Task controller",
-                var other => string.Create(CultureInfo.InvariantCulture, $"Not defined by the standard ({(int)other})"),
-            },
-            ManagementSoftware: Join(root.ManagementSoftwareManufacturer, root.ManagementSoftwareVersion) ?? "",
-            TaskController: Join(root.TaskControllerManufacturer, root.TaskControllerVersion),
-            Language: root.Language,
-            Elements: CountElements(root),
+            Elements: [.. CountElements(root).Where(e => e.Count > 0)],
             Files: source is null ? ListFiles(set) : ListFiles(set, source, converted, loadDiagnostics ?? []));
     }
 
-    private static string? Join(string? manufacturer, string? version) =>
-        string.Join(" ", new[] { manufacturer, version }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } text ? text : null;
-
     // The main kinds first, in the order people look for them; then the others by code.
-    private static List<ElementCount> CountElements(IsoTaskData root) =>
-        new ElementCount[]
-        {
+    private static ElementCount[] CountElements(IsoTaskData root) =>
+        [
             new("TSK", "Tasks", root.Tasks.Count),
             new("PFD", "Partfields", root.Partfields.Count),
             new("FRM", "Farms", root.Farms.Count),
@@ -85,18 +65,19 @@ public sealed record TaskDataSummary(
             new("PGP", "Product groups", root.ProductGroups.Count),
             new("TCC", "Task controller capabilities", root.TaskControllerCapabilities.Count),
             new("VPN", "Value presentations", root.ValuePresentations.Count),
-        }.Where(c => c.Count > 0).ToList();
+        ];
 
     private static List<SetFileInfo> ListFiles(TaskDataSet set)
     {
-        var files = new List<SetFileInfo> { new("TASKDATA.XML", SetFileKind.TaskData, null, null, "TASKDATA.XML") };
-        files.AddRange(set.ExternalFiles.Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, f.Name + ".XML")));
+        var files = new List<SetFileInfo> { new("TASKDATA.XML", SetFileKind.TaskData, null, null, "TASKDATA.XML", "Main file") };
+        files.AddRange(set.ExternalFiles.Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, f.Name + ".XML", Holds(set, f.Name + ".XML", attached: false))));
         if (set.LinkList is not null)
         {
-            files.Add(new SetFileInfo("LINKLIST.XML", SetFileKind.LinkList, null, null, "LINKLIST.XML"));
+            files.Add(new SetFileInfo("LINKLIST.XML", SetFileKind.LinkList, null, null, "LINKLIST.XML", "Link list"));
         }
 
-        files.AddRange(set.Files.Select(f => new SetFileInfo(f.Name, SetFileKind.Other, f.Length, f.UnavailableReason, f.Name)));
+        var attached = SourceListing.AttachedTo(set);
+        files.AddRange(set.Files.Select(f => new SetFileInfo(f.Name, SetFileKind.Other, f.Length, f.UnavailableReason, f.Name, Holds(set, f.Name, attached.Contains(f.Name)))));
         return files;
     }
 
@@ -128,13 +109,15 @@ public sealed record TaskDataSummary(
                     converted && source.InSetWhenRead.Contains(file.Path) ? "No: removed by the conversion" : "No: not part of the set")
                 : reason is not null ? (false, "No: not read")
                 : (true, "Yes");
-            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, source.InSet(file.Path, set) ? name : null, written, download));
+            files.Add(new SetFileInfo(file.Path, kind, file.Length, reason, source.InSet(file.Path, set) ? name : null,
+                kind == SetFileKind.TaskData ? "Main file" : Holds(set, DiagnosticList.FileName(file.Path), name is not null && source.AttachedWhenRead.Contains(name)),
+                written, download));
         }
 
         // An external file the set refers to but the source does not hold: there is nothing to write.
         files.AddRange(set.ExternalFiles
             .Where(f => !source.Files.Any(s => Same(source.NameInFolder(s.Path), f.Name + ".XML")))
-            .Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, f.Name + ".XML", false, "No: missing")));
+            .Select(f => new SetFileInfo(f.Name + ".XML", SetFileKind.External, null, f.UnavailableReason, f.Name + ".XML", Holds(set, f.Name + ".XML", attached: false), false, "No: missing")));
         return files;
     }
 
@@ -142,6 +125,41 @@ public sealed record TaskDataSummary(
         Same(name, "LINKLIST.XML") ? SetFileKind.LinkList
         : set.ExternalFiles.Any(f => Same(f.Name + ".XML", name)) ? SetFileKind.External
         : SetFileKind.Other;
+
+    // What a file is, by the name the standard gives it, also where the set does not use the file: an external file's
+    // starts with the code of the elements it holds, e.g. PFD00001.XML. An attached file has a name of its own.
+    private static string Holds(TaskDataSet set, string name, bool attached)
+    {
+        if (Same(name, "LINKLIST.XML"))
+        {
+            return "Link list";
+        }
+
+        if (StandardName().Match(name) is { Success: true } parts)
+        {
+            var code = parts.Groups["code"].Value.ToUpperInvariant();
+            var what = (code, parts.Groups["type"].Value.ToUpperInvariant()) switch
+            {
+                ("TLG", "XML") => "TimeLog header",
+                ("TLG", "BIN") => "TimeLog records",
+                ("GRD", "BIN") => "Grid",
+                ("PNT", "BIN") => "Points",
+                // Not the attached files themselves.
+                ("AFE", "XML") => "List of attached files",
+                (_, "XML") => CountElements(set.TaskData).FirstOrDefault(e => e.Code == code)?.Name,
+                _ => null,
+            };
+            if (what is not null)
+            {
+                return what;
+            }
+        }
+
+        return attached ? "Attached file" : "Other file";
+    }
+
+    [GeneratedRegex(@"^(?<code>[A-Z]{3})[0-9]{5}\.(?<type>XML|BIN)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StandardName();
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }
@@ -161,10 +179,11 @@ public sealed record ElementCount(string Code, string Name, int Count);
 /// The name the set knows the file by, e.g. <c>TLG00001.BIN</c> for <c>Export/TASKDATA/TLG00001.BIN</c> in a zip file;
 /// <see langword="null"/> for a file that is not part of the set.
 /// </param>
+/// <param name="Holds">What the file is, for the user, e.g. "TimeLog records".</param>
 /// <param name="InZip">Whether a zip download writes the file.</param>
 /// <param name="ZipDownload">What a zip download makes of the file, for the user, e.g. "No: removed by the conversion".</param>
 public sealed record SetFileInfo(
-    string Name, SetFileKind Kind, long? Size, string? UnavailableReason, string? NameInSet, bool InZip = true, string ZipDownload = "Yes");
+    string Name, SetFileKind Kind, long? Size, string? UnavailableReason, string? NameInSet, string Holds, bool InZip = true, string ZipDownload = "Yes");
 
 /// <summary>What a file of a set holds.</summary>
 public enum SetFileKind

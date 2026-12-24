@@ -158,7 +158,7 @@
                     <DiagnosticsView Set="current" OnShow="ChooseProblem" Selected="Selection.In(current)?.Element" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll(Diagnostics))" />
                 </div>
                 <div role="tabpanel" id="view-files" aria-labelledby="tab-files" hidden="@(shownView != WorkspaceView.Files)">
-                    <SummaryView Summary="current.Summary" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("files-heading"))" />
+                    <FilesView Summary="current.Summary" Scope="ScopeIn(current)" OnShowAll="@(() => ShowAll("files-heading"))" />
                 </div>
             </main>
 

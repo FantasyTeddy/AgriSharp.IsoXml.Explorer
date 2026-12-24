@@ -51,7 +51,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // It opens on the map; the other views are tabs, which the arrow keys go through.
         await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(_page.Locator(".map-panel")).ToBeVisibleAsync();
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Summary of the set", Exact = true })).Not.ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Files", Exact = true })).Not.ToBeVisibleAsync();
         await Tab("Map").FocusAsync();
         await _page.Keyboard.PressAsync("ArrowRight");
         await Expect(Tab("Tasks")).ToBeFocusedAsync();
@@ -60,7 +60,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks$"));
         await _page.Keyboard.PressAsync("End");
         await Expect(Tab("Files")).ToBeFocusedAsync();
-        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Summary of the set", Exact = true })).ToBeVisibleAsync();
+        await Expect(_page.GetByRole(AriaRole.Heading, new() { Name = "Files", Exact = true })).ToBeVisibleAsync();
 
         // The tasks as a table, in the order of the file until a column is chosen; again for the other way.
         await Tab("Tasks").ClickAsync();
@@ -512,6 +512,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         var filesBar = _page.Locator("#view-files .scope-bar");
         await Expect(filesBar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Highlighting 4 of 9 files related to\s+partfield\s+Meadow\s*$"));
         await Expect(_page.Locator("#view-files tbody tr")).ToHaveCountAsync(9);
+        await Expect(_page.Locator("#view-files tbody td:nth-child(2)")).ToHaveTextAsync(
+            ["Main file", "Partfields", "Grid", "Grid", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "Link list"]);
         await Expect(_page.Locator("#view-files tr.scope-in code")).ToHaveTextAsync(["TASKDATA.XML", "PFD00001.XML", "TLG00002.XML", "TLG00002.BIN"]);
         await filesBar.GetByRole(AriaRole.Button, new() { Name = "Clear the highlight" }).ClickAsync();
         await Expect(_page.Locator("#view-files tr.scope-in")).ToHaveCountAsync(0);

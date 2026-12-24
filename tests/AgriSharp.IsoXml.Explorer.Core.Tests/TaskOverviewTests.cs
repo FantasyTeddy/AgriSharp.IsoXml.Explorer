@@ -739,6 +739,21 @@ public class TaskOverviewTests
     }
 
     [Fact]
+    public void Names_both_systems_when_the_origin_is_not_defined()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, (IsoDataTransferOrigin)7);
+        set.TaskData.ManagementSoftwareManufacturer = "FarmOffice";
+        set.TaskData.TaskControllerManufacturer = "TC Vendor";
+
+        var summary = TaskOverview.Summary(set, TaskDataSummary.Create(set));
+
+        Assert.Equal(SetOrigin.Undefined, summary.Origin);
+        Assert.Equal(
+            new SummaryLine("Origin not known", "origin 7 (not defined by the standard); farm software FarmOffice; task controller TC Vendor"),
+            summary.Writer);
+    }
+
+    [Fact]
     public void Says_from_when_while_a_task_is_running()
     {
         var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
