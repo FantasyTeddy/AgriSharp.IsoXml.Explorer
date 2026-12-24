@@ -79,6 +79,11 @@
     display: inline-flex;
 }
 
+/* Nothing to filter by: the whole button is muted. */
+.chip:disabled > span {
+    color: inherit;
+}
+
 .problem-kind-count {
     color: var(--text-muted);
     font-weight: 400;

@@ -253,6 +253,11 @@
     private RenderFragment FilterButton(DiagnosticSeverity? severity, string label, int count) =>
         @<button type="button" class="chip" aria-pressed="@(_filter == severity ? "true" : "false")"
                  disabled="@(count == 0 && severity is not null)" @onclick="() => Filter(severity)">
+            @if (severity is { } shown)
+            {
+                var icon = DiagnosticItem.Severity(shown).Icon;
+                <span class="severity-@icon"><Icon Name="@icon" /></span>
+            }
             @label <span class="chip-count">@count</span>
         </button>;
 
