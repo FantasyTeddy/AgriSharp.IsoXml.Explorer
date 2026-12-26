@@ -91,8 +91,8 @@ public sealed class OpenedTaskData
     public int EditCount { get; private set; }
 
     /// <summary>
-    /// Whether there are changes that no download holds yet: none was saved since the last change. Closing the tab or
-    /// opening another set would lose them.
+    /// Whether there are changes that no download holds yet: none was saved since the last change. Closing the tab
+    /// or the set, or opening another one, would lose them.
     /// </summary>
     public bool HasChangesNotDownloaded => _changes.Count > 0 && _downloadedAt != EditCount;
 

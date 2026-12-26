@@ -5,8 +5,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>
 /// The task data the user has open, shared by the app's pages. Opening a new file or folder replaces it, and so does
-/// converting the set (see <see cref="OpenedTaskData"/>). One thing is done at a time (<see cref="Activity"/>); other
-/// requests meanwhile are ignored.
+/// converting the set (see <see cref="OpenedTaskData"/>); <see cref="Close"/> leaves none open.
+/// One thing is done at a time (<see cref="Activity"/>); other requests meanwhile are ignored.
 /// </summary>
 public sealed class TaskDataSession
 {
@@ -141,6 +141,29 @@ public sealed class TaskDataSession
             Reading = null;
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Closes the open set, with its changes, and forgets what was said about it: as before the first one was opened.
+    /// Does nothing while busy.
+    /// </summary>
+    public void Close()
+    {
+        if (Current is null || Busy)
+        {
+            return;
+        }
+
+        Current = null;
+        Choice = null;
+        Failure = null;
+        ValidationFailure = null;
+        Preview = null;
+        ConversionFailure = null;
+        LastSave = null;
+        SaveFailure = null;
+        _saved = null;
+        Changed?.Invoke();
     }
 
     /// <summary>

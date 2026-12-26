@@ -24,7 +24,8 @@ export function set(on) {
     }
 }
 
-// The page that handles the keys while a set is open: it receives Shortcut(key) with the key pressed.
+// The page that handles the keys while a set is open, so while the workspace shows: it receives Shortcut(key) with the
+// key pressed.
 let page = null;
 
 export function listen(dotnet) {
@@ -84,7 +85,8 @@ addEventListener('keydown', event => {
     const pressed = typed !== null && event.code === 'KeyM' && /^\p{L}$/u.test(typed) && !/^[a-z]$/.test(typed)
         ? 'm'
         : typed;
-    if (page === null || event.ctrlKey || event.altKey || event.metaKey || !keys.has(pressed) || !isOn()
+    if (page === null || !document.querySelector('.workspace')
+        || event.ctrlKey || event.altKey || event.metaKey || !keys.has(pressed) || !isOn()
         || typing(event.target, pressed) || document.querySelector('dialog[open]')
         || (event.target instanceof Element && event.target.closest('[role="menu"]'))) {
         return;

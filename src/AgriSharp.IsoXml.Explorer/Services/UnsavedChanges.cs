@@ -5,7 +5,7 @@ namespace AgriSharp.IsoXml.Explorer.Services;
 
 /// <summary>
 /// Keeps changes that no download holds yet from being lost unnoticed: while there are any, the browser asks before the
-/// tab is closed or reloaded, and opening another set asks first (js/page.js).
+/// tab is closed or reloaded, and opening another set or closing the open one asks first (js/page.js).
 /// </summary>
 public sealed class UnsavedChanges
 {
@@ -25,7 +25,13 @@ public sealed class UnsavedChanges
     /// Whether another set, <paramref name="name"/>, may replace the open one: yes if the open one has no changes that
     /// no download holds, or if the user says so; also yes if the browser cannot ask.
     /// </summary>
-    public async Task<bool> MayOpenAsync(string name)
+    public Task<bool> MayOpenAsync(string name) => MayDropAsync($"Open {name}");
+
+    /// <summary>Whether the open set may be closed, as for <see cref="MayOpenAsync"/>.</summary>
+    public Task<bool> MayCloseAsync() => MayDropAsync($"Close {_session.Current?.Name}");
+
+    // Asks whether to do what drops the changes, e.g. "Open other.zip".
+    private async Task<bool> MayDropAsync(string action)
     {
         if (_session.Current is not { HasChangesNotDownloaded: true } current)
         {
@@ -37,7 +43,7 @@ public sealed class UnsavedChanges
             _page ??= await _js.InvokeAsync<IJSObjectReference>("import", "./js/page.js");
             return await _page.InvokeAsync<bool>(
                 "ask",
-                $"Open {name} and drop the {Counts.Changes(current.Changes.Count)} made in this tab? No download holds {(current.Changes.Count == 1 ? "it" : "them")} yet.");
+                $"{action} and drop the {Counts.Changes(current.Changes.Count)} made in this tab? No download holds {(current.Changes.Count == 1 ? "it" : "them")} yet.");
         }
         catch (JSException)
         {

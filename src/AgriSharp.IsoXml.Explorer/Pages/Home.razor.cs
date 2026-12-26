@@ -44,6 +44,9 @@ public sealed partial class Home : IAsyncDisposable
     // The files of the set shown: the same for its revisions, new for each file or folder opened.
     private SourceListing? _shownSource;
 
+    // Whether the last set was closed, and none opened since: the browser's history still names what was chosen in it.
+    private bool _closed;
+
     private const string Diagnostics = "diagnostics-heading";
 
     // Below 1000 px the navigator and the details are drawers, and which of them is open; the button to return the focus
@@ -155,6 +158,12 @@ public sealed partial class Home : IAsyncDisposable
         {
             _wasOpen = true;
             FocusSet();
+        }
+        else if (_wasOpen && Session.Current is null)
+        {
+            // Closed: the workspace has left the page, and the homepage shows again.
+            _wasOpen = false;
+            await ReturnToHomepageAsync();
         }
 
         if (_focusToggle is { } toggle)
@@ -534,6 +543,13 @@ public sealed partial class Home : IAsyncDisposable
     private void FollowAddress(string uri)
     {
         _inAddressBar = PageAddress.FromUri(uri);
+        if (_closed)
+        {
+            // Going back to a step in the closed set: nothing of it is kept for the next one.
+            WriteAddress(replace: true);
+            return;
+        }
+
         if (_inAddressBar != new PageAddress(null, null) && _inAddressBar.ApplyTo(uri) is var written && written != uri)
         {
             Navigation.NavigateTo(written, new NavigationOptions { ReplaceHistoryEntry = true });
@@ -652,6 +668,30 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
+    // Closes the set, which shows the homepage again; asks first if changes would be lost.
+    private async Task CloseSetAsync()
+    {
+        // Like the other buttons, it waits for what is running.
+        if (!Session.Busy && await Unsaved.MayCloseAsync())
+        {
+            Session.Close();
+        }
+    }
+
+    // The homepage is outside the app: its script brings it up to date and moves the focus there.
+    private async Task ReturnToHomepageAsync()
+    {
+        try
+        {
+            await using var home = await JS.InvokeAsync<IJSObjectReference>("import", "./js/home.js");
+            await home.InvokeVoidAsync("shown");
+        }
+        catch (JSException)
+        {
+            // Without the script the homepage shows all the same.
+        }
+    }
+
     // Opens another set of the same zip file or folder, from the list of files, which it replaces: continue from the
     // new set's row in the navigator.
     private async Task OpenSetAsync(SourceSet set)
@@ -736,6 +776,19 @@ public sealed partial class Home : IAsyncDisposable
             }
 
             _shownSource = current.Source;
+            _closed = false;
+        }
+        else if (_shownSource is not null)
+        {
+            // Closed: nothing chosen in the set is kept for the next one, nor in the address.
+            _shownSource = null;
+            _closed = true;
+            _drawer = Drawer.None;
+            _view = null;
+            _track = null;
+            _scope.Select(null);
+            ReplaceSelection(null);
+            WriteAddress(replace: true);
         }
 
         _related.Keep(Session.Current);

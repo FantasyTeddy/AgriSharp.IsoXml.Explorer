@@ -22,6 +22,15 @@ export function ready(component) {
     }
 }
 
+// The homepage shows again, as the open set was closed: from its top, with the choices made in the workspace's settings.
+// The focus was on a button that has left: it goes to the heading.
+export function shown() {
+    showTheme();
+    showBasemap();
+    scrollTo(0, 0);
+    document.getElementById('home-title')?.focus();
+}
+
 // Something to read: { files, folder } or { example }. The last choice made while the app loads is the one read.
 function choose(chosen) {
     note.textContent = '';
@@ -143,8 +152,14 @@ showTheme();
 
 // The background maps switch, kept as the app keeps it; once the app runs, it is told too.
 const basemapSwitch = document.getElementById('home-basemap');
+function showBasemap() {
+    if (basemapSwitch) {
+        basemapSwitch.checked = basemap.isOn();
+    }
+}
+
+showBasemap();
 if (basemapSwitch) {
-    basemapSwitch.checked = basemap.isOn();
     basemapSwitch.addEventListener('change', () => {
         basemap.set(basemapSwitch.checked);
         app?.invokeMethodAsync('SetBasemap', basemapSwitch.checked).catch(() => {

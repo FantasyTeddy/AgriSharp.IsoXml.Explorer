@@ -174,6 +174,10 @@ public sealed class NarrowTests(PublishedSite site) : IClassFixture<PublishedSit
         await _page.SetViewportSizeAsync(320, 800);
         await Assertions.Expect(_page.Locator("html")).ToHaveJSPropertyAsync("scrollWidth", 320);
 
+        // The logo is the way back to the homepage there too.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "ISOXML Explorer: close example.zip" }).ClickAsync();
+        await Expect(_page.Locator(".home")).ToBeVisibleAsync();
+
         Assert.Empty(_errors);
     }
 

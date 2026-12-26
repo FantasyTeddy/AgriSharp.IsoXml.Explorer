@@ -29,8 +29,31 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    min-height: var(--control-height);
+    margin: 0 calc(-1 * var(--space-1));
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
     font-weight: 650;
     white-space: nowrap;
+    cursor: pointer;
+}
+
+.brand:hover {
+    background: var(--fill-hover);
+}
+
+.brand:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.brand[aria-disabled="true"] {
+    background: none;
+    cursor: default;
 }
 
 .view-tabs {
@@ -128,12 +151,8 @@
     margin-left: auto;
 }
 
-/* In the narrowest windows the view's name is shown without "View:", which is still read out, and without the logo. */
+/* In the narrowest windows the view's name is shown without "View:", which is still read out. */
 @media (max-width: 23rem) {
-    .brand {
-        display: none;
-    }
-
     .view-menu-button {
         gap: var(--space-1);
         padding: 0 var(--space-2);

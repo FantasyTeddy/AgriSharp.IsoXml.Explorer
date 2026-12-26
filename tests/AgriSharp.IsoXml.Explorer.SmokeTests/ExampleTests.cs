@@ -1043,6 +1043,92 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Closes_the_set_with_the_logo_and_shows_the_homepage()
+    {
+        var title = _page.GetByRole(AriaRole.Heading, new() { Name = "Look inside ISOXML task data, in your browser", Level = 1 });
+        var logo = _page.GetByRole(AriaRole.Button, new() { Name = "ISOXML Explorer: close example.zip and show the start page" });
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Tab("Tasks").ClickAsync();
+        await ChooseTaskAsync("Spring fertilizing");
+        await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#view=tasks&select=TSK"));
+
+        // Chosen in the workspace; the homepage's menu follows.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Settings" }).ClickAsync();
+        var settings = _page.GetByRole(AriaRole.Dialog, new() { Name = "Settings" });
+        await settings.GetByText("Dark", new() { Exact = true }).ClickAsync();
+        await _page.Keyboard.PressAsync("Escape");
+
+        // With a change that no download holds, it asks first; declining keeps the set.
+        var details = _page.Locator(".model-details");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Rename", Exact = true }).ClickAsync();
+        await details.GetByRole(AriaRole.Textbox, new() { Name = "Name (optional)" }).FillAsync("Spring spraying");
+        await details.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
+        await Expect(_page.Locator("#set-changes-button")).ToBeVisibleAsync();
+        await Expect(logo).ToHaveAttributeAsync("aria-disabled", "false");
+        var asked = new List<string>();
+        var accept = false;
+        _page.Dialog += (_, dialog) =>
+        {
+            asked.Add(dialog.Message);
+            _ = accept ? dialog.AcceptAsync() : dialog.DismissAsync();
+        };
+        await logo.ClickAsync();
+        Assert.Equal(["Close example.zip and drop the 1 change made in this tab? No download holds it yet."], asked);
+        await Expect(logo).ToBeVisibleAsync();
+
+        accept = true;
+        await logo.ClickAsync();
+        await Expect(title).ToBeFocusedAsync();
+        await Expect(_page.Locator(".workspace")).ToHaveCountAsync(0);
+        await Assertions.Expect(_page).ToHaveURLAsync(site.Address);
+        await Assertions.Expect(_page).ToHaveTitleAsync("ISOXML Explorer – view ISOXML task data in your browser");
+        await Expect(_page.Locator("[data-theme-choice=dark]")).ToHaveAttributeAsync("aria-checked", "true");
+
+        // Going back to a step in the closed set brings nothing of it back.
+        await _page.GoBackAsync();
+        await Assertions.Expect(_page).ToHaveURLAsync(site.Address);
+
+        // The next set opens as the first one did, without what was chosen or changed before; the keys work again.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(TreeItem("example.zip, version 4.3")).ToBeFocusedAsync();
+        await Expect(Tab("Map")).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(_page.Locator("#set-changes-button")).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".maplibregl-canvas")).ToHaveCountAsync(1);
+        await _page.Keyboard.PressAsync("2");
+        await Expect(Tab("Tasks")).ToBeFocusedAsync();
+
+        // Without changes it does not ask.
+        await logo.ClickAsync();
+        await Expect(title).ToBeFocusedAsync();
+        Assert.Equal(2, asked.Count);
+
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Closes_the_set_while_the_map_is_loading()
+    {
+        var mayLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _page.RouteAsync(new Regex(@"/js/map[^/]*\.js"), async route =>
+        {
+            asked.TrySetResult();
+            await mayLoad.Task;
+            await route.ContinueAsync();
+        });
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await _page.GetByRole(AriaRole.Button, new() { Name = "ISOXML Explorer: close example.zip" }).ClickAsync();
+        await Expect(_page.Locator(".workspace")).ToHaveCountAsync(0);
+        mayLoad.SetResult();
+
+        // The map of the next set is made all the same.
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Shows_views_with_single_keys_that_can_be_switched_off()
     {
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();

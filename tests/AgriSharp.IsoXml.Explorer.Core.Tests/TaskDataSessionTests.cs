@@ -18,6 +18,48 @@ public class TaskDataSessionTests
     }
 
     [Fact]
+    public async Task Closing_forgets_the_set_and_what_was_said_about_it()
+    {
+        var session = new TaskDataSession();
+        var changes = 0;
+        session.Close();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        await session.PreviewConversionAsync(IsoVersion.V3);
+        await session.SaveAsync(DownloadFormat.Zip);
+        await session.OpenAsync("empty.xml", () => TaskDataOpener.OpenFileAsync("empty.xml", 0, new MemoryStream()));
+        Assert.NotNull(session.Preview);
+        Assert.NotNull(session.LastSave);
+        Assert.NotNull(session.Failure);
+        session.Changed += () => changes++;
+
+        session.Close();
+
+        Assert.Null(session.Current);
+        Assert.Null(session.Preview);
+        Assert.Null(session.LastSave);
+        Assert.Null(session.Failure);
+        Assert.Equal(1, changes);
+        Assert.True(await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip))));
+    }
+
+    [Fact]
+    public async Task Does_not_close_the_set_while_busy()
+    {
+        var session = new TaskDataSession();
+        var zip = await TestFiles.ZipAsync();
+        await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
+        var reading = new TaskCompletionSource<OpenOutcome>();
+        var second = session.OpenAsync("slow.zip", () => reading.Task);
+
+        session.Close();
+
+        Assert.NotNull(session.Current);
+        reading.SetResult(new OpenOutcome("slow.zip", null, "failed"));
+        await second;
+    }
+
+    [Fact]
     public async Task Ignores_a_second_request_while_reading()
     {
         var session = new TaskDataSession();
