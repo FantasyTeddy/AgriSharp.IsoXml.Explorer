@@ -12,10 +12,20 @@ public sealed class ScopeSource : IDisposable
     // How long the reading of TimeLog headers runs before it lets the browser render.
     private static readonly TimeSpan WorkSlice = TimeSpan.FromMilliseconds(50);
 
+    private readonly Func<TaskDataSet, CancellationToken, Task<IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>>>> _readLogged;
     private OpenedTaskData? _set;
     private ScopeIndex? _index;
     private IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>>? _logged;
     private CancellationTokenSource? _reading;
+
+    public ScopeSource()
+        : this((set, cancellationToken) => ScopeIndex.LoggedDevicesAsync(set, WorkSlice, cancellationToken))
+    {
+    }
+
+    /// <summary>With another way to read the devices the TimeLogs log, e.g. for a test to say when they are read.</summary>
+    internal ScopeSource(Func<TaskDataSet, CancellationToken, Task<IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>>>> readLogged) =>
+        _readLogged = readLogged;
 
     /// <summary>Raised when the devices the TimeLogs log have been read, so that the index relates them too.</summary>
     public event Action? Changed;
@@ -61,7 +71,7 @@ public sealed class ScopeSource : IDisposable
     {
         try
         {
-            var logged = await ScopeIndex.LoggedDevicesAsync(set.Set, WorkSlice, cancellationToken).ConfigureAwait(false);
+            var logged = await _readLogged(set.Set, cancellationToken).ConfigureAwait(false);
             if (ReferenceEquals(_set, set))
             {
                 (_logged, _index) = (logged, null);

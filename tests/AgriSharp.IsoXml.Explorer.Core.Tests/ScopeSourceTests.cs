@@ -1,3 +1,5 @@
+using AgriSharp.IsoXml.Model;
+
 namespace AgriSharp.IsoXml.Explorer.Core.Tests;
 
 public class ScopeSourceTests
@@ -12,9 +14,12 @@ public class ScopeSourceTests
         var mowing = set.Set.TaskData.Tasks.Single(t => t.Designator == "Mowing");
         var tractor = set.Set.TaskData.Devices.Single(d => d.Designator == "Tractor");
         mowing.DeviceAllocations.Clear();
-        using var source = new ScopeSource();
-        var read = new TaskCompletionSource();
-        source.Changed += () => read.TrySetResult();
+        // The source is made for the browser's single thread: the devices are read when the test says so, on its thread.
+        var logged = await ScopeIndex.LoggedDevicesAsync(set.Set, cancellationToken: TestContext.Current.CancellationToken);
+        var read = new TaskCompletionSource<IReadOnlyDictionary<IsoTask, IReadOnlyList<IsoDevice>>>();
+        using var source = new ScopeSource((_, _) => read.Task);
+        var changes = 0;
+        source.Changed += () => changes++;
 
         // Asked again for the same revision and scope, the same index and contents.
         var first = source.Of(set);
@@ -22,7 +27,9 @@ public class ScopeSourceTests
         Assert.Same(first.Of(tractor), first.Of(tractor));
 
         // Once the TimeLogs are read, mowing relates to the tractor it logs.
-        await read.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(0, changes);
+        read.SetResult(logged);
+        Assert.Equal(1, changes);
         Assert.Contains(mowing, source.Of(set).Of(tractor).Tasks.Select(t => t.Task));
 
         // A rename changes no link: the index and the contents stay.

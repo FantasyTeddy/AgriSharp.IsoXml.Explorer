@@ -209,16 +209,28 @@ public class NameEditsTests
         Assert.NotSame(validatedBefore, session.Current.ValidationDiagnostics);
     }
 
+    // Keeps the session busy, reading a file, until what it returns is called; the file is then not opened.
+    private static Func<Task> KeepBusy(TaskDataSession session)
+    {
+        var file = new TaskCompletionSource<OpenOutcome>();
+        var reading = session.OpenAsync("slow.zip", () => file.Task);
+        return () =>
+        {
+            file.SetResult(new OpenOutcome("slow.zip", null, "failed"));
+            return reading;
+        };
+    }
+
     [Fact]
     public async Task Names_saved_together_are_all_refused_while_busy_or_for_a_set_no_longer_open()
     {
         var session = await OpenAsync();
         var last = Name(session, s => s.TaskData.Customers[0], "Last name");
         var first = Name(session, s => s.TaskData.Customers[0], "First name");
-        var previewing = session.PreviewConversionAsync(IsoVersion.V3);
+        var finish = KeepBusy(session);
 
         var refused = await session.RenameAsync([(last, "Smith"), (first, "Anna")]);
-        await previewing;
+        await finish();
 
         Assert.Contains("busy", refused[0], StringComparison.Ordinal);
         Assert.Null(refused[1]);
@@ -309,10 +321,10 @@ public class NameEditsTests
     {
         var session = await OpenAsync();
         var old = Name(session, s => s.TaskData.Partfields[0]);
-        var previewing = session.PreviewConversionAsync(IsoVersion.V3);
+        var finish = KeepBusy(session);
 
         Assert.Contains("busy", await session.RenameAsync(old, "North field"), StringComparison.Ordinal);
-        await previewing;
+        await finish();
 
         var current = session.Current!;
         await session.OpenAsync(current.Name, () => TaskDataOpener.ReopenAsync(current));

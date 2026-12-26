@@ -315,8 +315,14 @@ public class TaskDataSessionTests
         await session.OpenAsync("example.zip", () => TaskDataOpener.OpenFileAsync("example.zip", zip.Length, new MemoryStream(zip)));
         var original = session.Current!;
 
+        // The conversion waits for the grid being read, and that until it is released.
+        var release = await original.HoldForChangeAsync();
+        var grid = original.ReadGridAsync(original.Grids[0].Grid);
         var converting = session.ConvertAsync(IsoVersion.V3);
         var opened = await session.OpenAsync("other.zip", () => throw new InvalidOperationException("must not be called"));
+        Assert.False(converting.IsCompleted);
+        release();
+        await grid;
         await converting;
 
         Assert.False(opened);
