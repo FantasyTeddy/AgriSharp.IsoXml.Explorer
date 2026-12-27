@@ -391,6 +391,14 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         // Kept in the browser: read again on the next visit.
         await _page.ReloadAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        // A TimeLog's value opens what is known about its DDI from its name.
+        await Tab("Map").ClickAsync();
+        await TreeItem("Spring fertilizing").ClickAsync();
+        var logged = _page.Locator(".timelog-charts li").First;
+        await logged.GetByRole(AriaRole.Button, new() { Name = "Rate", Exact = true }).ClickAsync();
+        await Expect(logged.Locator(".ddi-popover:popover-open")).ToContainTextAsync("Made-up Rate");
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(logged.Locator(".timelog-detail")).ToHaveTextAsync(new Regex(@"^\s*Boom\s*Made-up Rate\s*$"));
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
         await devices.GetByRole(AriaRole.Button, new() { Name = "Elements 6 of Sprayer", Exact = true }).ClickAsync();

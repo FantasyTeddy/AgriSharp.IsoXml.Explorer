@@ -108,19 +108,6 @@
 
     // How the device shows the values, for the DDI's popover; nothing where a problem stands in the way, which the row
     // says. A property's Shown holds its value, a process data's the unit.
-    private string? ShownBy(DeviceValueLine value)
-    {
-        if (value.Problem is not null || value.Varies)
-        {
-            return null;
-        }
-
-        var by = string.IsNullOrWhiteSpace(Device.Designator) ? "by the device" : $"by the {Device.Designator}";
-        return value.Source switch
-        {
-            ValueSource.Device => value.Shown is null ? $"without a unit, {by}" : $"{value.Shown}, {by}",
-            ValueSource.Dictionary => "in the DDI's unit, as the device gives no usable value presentation",
-            _ => "raw, as the device gives no usable value presentation",
-        };
-    }
+    private string? ShownBy(DeviceValueLine value) =>
+        value.Problem is not null || value.Varies ? null : ValueText.ShownBy(value.Source, value.Shown, Device);
 }

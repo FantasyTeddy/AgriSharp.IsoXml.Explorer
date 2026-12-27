@@ -288,7 +288,7 @@
                  Progress="@(pending ? null : _state.TrackProgress)"
                  HasMap="_state.Extent is not null" OnMap="_state.TrackOnMap is not null" Names="Names" OnChoose="ChooseTimeLogAsync"
                  Value="@(pending ? null : _state.Value)" OnChooseValue="index => _state.ChooseValue(index)"
-                 Pinned="@(pending ? [] : _state.Pinned)" OnPin="index => _state.TogglePin(index)" />
+                 Pinned="@(pending ? [] : _state.Pinned)" OnPin="index => _state.TogglePin(index)" OnLoadNames="OnLoadNames" />
 }
 
 @code {

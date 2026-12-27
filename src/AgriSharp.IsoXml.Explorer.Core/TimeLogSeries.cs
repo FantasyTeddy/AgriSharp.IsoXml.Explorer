@@ -8,7 +8,10 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>One value of a TimeLog over time, as its chart shows it.</summary>
 /// <param name="Title">What the value is: the name of its process data, or its DDI.</param>
-/// <param name="Detail">Where it comes from: the device element, the DDI and the unit, as far as known.</param>
+/// <param name="Origin">The device element that logs it, as far as known.</param>
+/// <param name="Ddi">Its DDI, or <see langword="null"/> for a value of a PGN or one whose DDI cannot be read.</param>
+/// <param name="Note">How it is scaled, if not by the device.</param>
+/// <param name="Shown">How the device shows it, for what is told about the DDI; <see langword="null"/> if the device is not found.</param>
 /// <param name="Unit">
 /// The unit of <paramref name="Values"/>: the device's, else the data dictionary's, or <see langword="null"/> for raw
 /// values.
@@ -20,7 +23,12 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// without a logged value holds the last value before it, as a record holds only the values that changed or were due.
 /// </param>
 /// <param name="Range">The least and the most value, for reading, e.g. "from 150 l/ha to 250 l/ha".</param>
-public sealed record ValueSeries(string Title, string Detail, string? Unit, int Decimals, double?[] Values, string Range);
+/// <param name="Least">The least value, without its unit.</param>
+/// <param name="Most">The most value, without its unit.</param>
+/// <param name="Constant">Whether it was the same each time it was logged: nothing to chart.</param>
+public sealed record ValueSeries(
+    string Title, string Origin, DdiLabel? Ddi, string? Note, string? Shown, string? Unit, int Decimals, double?[] Values,
+    string Range, string Least, string Most, bool Constant);
 
 /// <summary>
 /// One value of a TimeLog as it was collected: its raw values per time bucket, and what the device says about it.
@@ -60,8 +68,20 @@ public sealed record LoggedValue(
         var range = Lowest == Highest
             ? $"always {scale.Text(Lowest)}"
             : $"from {scale.Text(Lowest)} to {scale.Text(Highest)}";
-        var (title, detail) = Describe(scale, names);
-        return new ValueSeries(title, detail, scale.Unit, scale.Decimals, values, range);
+        var note = scale.Source switch
+        {
+            ValueSource.Device => null,
+            ValueSource.Dictionary => "scaled by the data dictionary",
+            _ => "raw values",
+        };
+        // A value read from a PGN is described by it, whatever DDI the header also states: the library reads both.
+        var label = Definition.Pgn is null && Definition.Ddi is { } ddi ? ValueText.Label(ddi, names, Device) : null;
+        var origin = label is null || Element is not null
+            ? ElementName ?? "no element"
+            : $"{ElementName ?? "no element"} (not found in the devices)";
+        return new ValueSeries(
+            Title(names), origin, label, note, Device is null ? null : ValueText.ShownBy(scale.Source, scale.Unit, Device),
+            scale.Unit, scale.Decimals, values, range, scale.Number(Lowest), scale.Number(Highest), Lowest == Highest);
     }
 
     /// <summary>How the value is scaled and in which unit it is shown (see <see cref="Show"/>).</summary>
@@ -69,7 +89,13 @@ public sealed record LoggedValue(
         Definition.Pgn is null && Definition.Ddi is { } ddi ? ValueScale.Of(Presentation, ddi, names, Device) : ValueScale.Raw;
 
     /// <summary>What the value is: the name of its process data, or its DDI.</summary>
-    public string Title(IDdiDictionary? names) => Describe(Scale(names), names).Title;
+    public string Title(IDdiDictionary? names) =>
+        Definition.Pgn is { } number
+            ? string.Create(CultureInfo.InvariantCulture, $"PGN {number}, bits {Definition.PgnStartBit} to {Definition.PgnStopBit}")
+            // The header may state a DDI in a way that cannot be read.
+            : Definition.Ddi is not { } ddi ? "A value whose DDI cannot be read"
+            : string.IsNullOrWhiteSpace(Data?.ProcessData.Designator) ? ValueText.Ddi(ddi, names, Device)
+            : Data.ProcessData.Designator;
 
     /// <summary>The device element that logs it: by its name, else its ID.</summary>
     public string? ElementName => string.IsNullOrWhiteSpace(Element?.Element.Designator) ? Definition.DeviceElementId?.ToString() : Element.Element.Designator;
@@ -93,37 +119,6 @@ public sealed record LoggedValue(
         && Element is { Element: var mine } && other.Element is { Element: var theirs }
         && !ReferenceEquals(Device, other.Device)
         && mine.Type == theirs.Type && mine.Number == theirs.Number;
-
-    private (string Title, string Detail) Describe(ValueScale scale, IDdiDictionary? names)
-    {
-        // A value read from a PGN is described by it, whatever DDI the header also states: the library reads both.
-        if (Definition.Pgn is not null || Definition.Ddi is not { } ddi)
-        {
-            // A value of a PGN, or one whose DDI the header states in a way that cannot be read.
-            return Definition.Pgn is { } number
-                ? (string.Create(CultureInfo.InvariantCulture, $"PGN {number}, bits {Definition.PgnStartBit} to {Definition.PgnStopBit}"),
-                    $"of {Definition.DeviceElementId?.ToString() ?? "no element"}, raw values")
-                : ("A value whose DDI cannot be read", $"of {Definition.DeviceElementId?.ToString() ?? "no element"}, raw values");
-        }
-
-        var title = string.IsNullOrWhiteSpace(Data?.ProcessData.Designator) ? ValueText.Ddi(ddi, names, Device) : Data.ProcessData.Designator;
-        var parts = new List<string>(3);
-        parts.Add(Element is not null
-            ? $"of {(string.IsNullOrWhiteSpace(Element.Element.Designator) ? Definition.DeviceElementId.ToString() : Element.Element.Designator)}"
-            : $"of {Definition.DeviceElementId?.ToString() ?? "no element"} (not found in the devices)");
-        if (Data is not null)
-        {
-            parts.Add(ValueText.Ddi(ddi, names, Device));
-        }
-
-        parts.Add(scale.Source switch
-        {
-            ValueSource.Device => scale.Unit is { } unit ? $"in {unit}" : "as the device shows it",
-            ValueSource.Dictionary => scale.Unit is { } unit ? $"in {unit} by the data dictionary" : "scaled by the data dictionary",
-            _ => "raw values",
-        });
-        return (title, string.Join(", ", parts));
-    }
 }
 
 /// <summary>The values of a TimeLog over time, reduced to the least and the most value per time bucket.</summary>

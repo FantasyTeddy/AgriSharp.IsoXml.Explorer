@@ -108,16 +108,17 @@
                     Choose a value to see only its chart and the pinned ones@(HasMap ? ", and the tracks on the map coloured by it. The map's legend says what the colours stand for" : "").
                 </p>
                 <p>
-                    Pin charts to compare them: they stay on top, one below the other at the same times.
+                    Pin charts to compare them: they stay on top, one below the other at the same times. A value that never changed
+                    has no chart.
                 </p>
                 <p>
                     Values are in the device's units where the device states them, else in the data dictionary's
                     if you loaded it.
                 </p>
                 <p>
-                    Each chart shows the least and the most value in each step of @Step(series.Step);
-                    a value stays as last recorded until a record holds another, and the line breaks where no
-                    record was made.
+                    With its name, each value has the least and the most it was. Point at a chart to read all values
+                    at that moment, or the least and the most in that step of @Step(series.Step). A value stays as last
+                    recorded until a record holds another, and the line breaks where no record was made.
                 </p>
                 <p>
                     Rate, yield, speed and area come first, then the other values that change, then those that
@@ -155,15 +156,51 @@
             }
             else
             {
+                var count = ShownCount;
                 <ul class="timelog-charts" role="list" @ref="_list">
-                    @for (var i = 0; i < Math.Min(Limit, values.Count); i++)
+                    @for (var i = 0; i < count; i++)
                     {
                         var index = values[i];
                         var value = _values[index];
-                        var headingId = $"timelog-value-{Number(index)}";
                         var pinned = Pinned.Contains(index);
-                        <li @key="index" class="@(pinned ? "timelog-pinned" : null)">
-                            <h3 id="@headingId" class="timelog-title">@value.Title</h3>
+                        <li @key="index" class="@(value.Constant ? "timelog-constant" : IsStacked(index) ? "timelog-stacked" : null)">
+                            @* A DDI opens what is known about it as in the devices: from the title if it has a name or
+                               is the title, else from a chip after the element. *@
+                            <h3 class="timelog-title">
+                                @if (InTitle(value))
+                                {
+                                    <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="value.Ddi!" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames">@value.Title</DdiInfo>
+                                }
+                                else
+                                {
+                                    @value.Title
+                                }
+                            </h3>
+                            <div class="muted timelog-detail">
+                                <span class="timelog-fact" title="@value.Origin">@value.Origin</span>
+                                @if (value.Ddi is { } ddi && !InTitle(value))
+                                {
+                                    <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="ddi" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames" />
+                                }
+                                else if (value.Ddi?.Name is { } name && !string.Equals(name, value.Title, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="timelog-fact timelog-dictionary" title="@name">@name</span>
+                                }
+                                @if (value.Note is not null)
+                                {
+                                    <span class="timelog-fact timelog-note" title="@value.Note">@value.Note</span>
+                                }
+                            </div>
+                            <p class="timelog-range">
+                                @if (value.Constant)
+                                {
+                                    @value.Range
+                                }
+                                else
+                                {
+                                    <span class="muted">min</span>@($" {value.Least} ")<span class="muted timelog-most">max</span>@($" {value.Most} {value.Unit}")
+                                }
+                            </p>
                             @if (_values.Count > 1)
                             {
                                 <button type="button" class="icon-button timelog-pin" aria-pressed="@(pinned ? "true" : "false")" aria-label="@($"Pin {_names[index]}")"
@@ -171,12 +208,17 @@
                                     <Icon Name="pin" />
                                 </button>
                             }
-                            <p class="muted timelog-detail">@value.Detail; @value.Range.</p>
-                            <div class="timelog-chart" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
+                            @if (!value.Constant)
+                            {
+                                <div class="timelog-chart @(HasTimes(i) ? null : "timelog-timeless")" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
+                            }
                         </li>
                     }
                 </ul>
-                <MoreButton Shown="Math.Min(Limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
+                @if (values.Count(index => !_values[index].Constant) > PageSize)
+                {
+                    <MoreButton Shown="count" Total="values.Count" First="0" Step="ShownWith(_limit + PageSize) - count" What="values" OnMore="() => _limit += PageSize" />
+                }
             }
 
             @if (series.NotLogged > 0 && ValueIndex is null)
@@ -224,9 +266,8 @@
 
     private ElementReference _list;
     private IJSObjectReference? _module;
-    // How many charts are shown besides the pinned ones, and with them.
+    // How many charts are shown besides the pinned ones.
     private int _limit = PageSize;
-    private int Limit => _limit + Pinned.Count;
     private ShownTrack? _limitFor;
     private (ShownTrack? TimeLog, IReadOnlyList<int> Values, int Limit) _drawn;
     // All values of the TimeLog, their names in the picker, and the positions of those whose charts are shown: the one
@@ -300,6 +341,37 @@
     /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the device states none.</summary>
     [Parameter]
     public IDdiDictionary? Names { get; set; }
+
+    /// <summary>Called when the user asks to load a DDI export.</summary>
+    [Parameter]
+    public EventCallback OnLoadNames { get; set; }
+
+    // Whether a value's DDI opens from its title: where the data dictionary names it, or the title is its number.
+    private static bool InTitle(ValueSeries value) => value.Ddi is { } ddi && (ddi.Name is not null || value.Title == ddi.NumberText);
+
+    // How many of the values are shown: those without a chart do not count towards the limit.
+    private int ShownCount => ShownWith(_limit);
+
+    private int ShownWith(int limit)
+    {
+        var left = limit + Pinned.Count(index => index < _values.Count && !_values[index].Constant);
+        for (var i = 0; i < _charts.Count; i++)
+        {
+            if (!_values[_charts[i]].Constant && left-- == 0)
+            {
+                return i;
+            }
+        }
+
+        return _charts.Count;
+    }
+
+    // Charts one below the other, for the same times: the pinned ones, and the one of the value chosen.
+    private bool IsStacked(int index) => ValueIndex is not null || Pinned.Contains(index);
+
+    // The last of them has the times for all, and any other chart its own.
+    private bool HasTimes(int i) => !IsStacked(_charts[i])
+        || !_charts.Take(ShownCount).Skip(i + 1).Any(index => IsStacked(index) && !_values[index].Constant);
 
     protected override void OnParametersSet()
     {
@@ -436,7 +508,7 @@
         {
             _focusPin = null;
             // Gone with its chart if that was shown only as a pinned one, or is now behind "more". The list does not scroll after it.
-            var place = _charts.Take(Limit).Contains(moved) ? _pins[moved] : _body;
+            var place = _charts.Take(ShownCount).Contains(moved) ? _pins[moved] : _body;
             try
             {
                 await place.FocusAsync(preventScroll: true);
@@ -449,7 +521,7 @@
 
         var shown = _charts.Count > 0 ? TimeLog : null;
         var values = _charts;
-        var limit = Limit;
+        var limit = ShownCount;
         if (ReferenceEquals(_drawn.TimeLog, shown) && ReferenceEquals(_drawn.Values, values) && _drawn.Limit == limit)
         {
             return;
@@ -470,7 +542,7 @@
 
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/charts.js");
             // Another track, or none, or other names may have been chosen meanwhile: that render draws it.
-            if (!ReferenceEquals(_drawn.TimeLog, shown) || !ReferenceEquals(_drawn.Values, values) || _drawn.Limit != limit)
+            if (!ReferenceEquals(_drawn.TimeLog, shown) || !ReferenceEquals(_drawn.Values, values) || _drawn.Limit != ShownCount)
             {
                 return;
             }
@@ -483,7 +555,7 @@
                 (series.Start - DateTime.UnixEpoch).TotalMilliseconds,
                 series.Step.TotalMilliseconds,
                 series.Buckets,
-                values.Take(limit).Select(i => all[i]).Select(v => new { v.Values, v.Unit, v.Decimals, shown.Offset }).ToList());
+                values.Take(limit).Select((index, i) => all[index] is { Constant: false } v ? new { v.Values, v.Decimals, v.Unit, Times = HasTimes(i) } : null).ToList());
         }
         catch (JSException ex)
         {

@@ -99,10 +99,10 @@ public class DdiNamesTests
 
         Assert.Equal(
             [
-                ("Rate", "of Boom, Made-up Rate, in l/ha", "l/ha"),
-                ("Total area", "of Sprayer, Made-up Area, in ha", "ha"),
+                ("Rate", "Boom", "Made-up Rate", null, "l/ha"),
+                ("Total area", "Sprayer", "Made-up Area", null, "ha"),
             ],
-            shown.Select(v => (v.Title, v.Detail, v.Unit)));
+            shown.Select(v => (v.Title, v.Origin, v.Ddi?.Name, v.Note, v.Unit)));
         Assert.Equal(series.Show(null)[1].Values, shown[1].Values);
     }
 
@@ -116,9 +116,9 @@ public class DdiNamesTests
         var raw = logged.Show(null);
         var scaled = logged.Show(names);
 
-        Assert.Equal(("DDI 1", "of DET9 (not found in the devices), raw values", null, 0, "from 100 to 300"), (raw.Title, raw.Detail, raw.Unit, raw.Decimals, raw.Range));
-        Assert.Equal(("Made-up Rate", "of DET9 (not found in the devices), in mu by the data dictionary", "mu", 2, "from 1.00 mu to 3.00 mu"),
-            (scaled.Title, scaled.Detail, scaled.Unit, scaled.Decimals, scaled.Range));
+        Assert.Equal(("DDI 1", "DET9 (not found in the devices)", "raw values", null, 0, "from 100 to 300"), (raw.Title, raw.Origin, raw.Note, raw.Unit, raw.Decimals, raw.Range));
+        Assert.Equal(("Made-up Rate", "DET9 (not found in the devices)", "scaled by the data dictionary", "mu", 2, "from 1.00 mu to 3.00 mu"),
+            (scaled.Title, scaled.Origin, scaled.Note, scaled.Unit, scaled.Decimals, scaled.Range));
         Assert.Equal([1.0, 3.0, null, null], scaled.Values);
     }
 
@@ -131,7 +131,8 @@ public class DdiNamesTests
 
         var shown = logged.Show(names);
 
-        Assert.Equal(("PGN 1000, bits 0 to 15", "of DET9, raw values", null, "from 100 to 300"), (shown.Title, shown.Detail, shown.Unit, shown.Range));
+        Assert.Equal(("PGN 1000, bits 0 to 15", "DET9", null, "raw values", null, "from 100 to 300"),
+            (shown.Title, shown.Origin, shown.Ddi, shown.Note, shown.Unit, shown.Range));
     }
 
     [Fact]

@@ -149,6 +149,8 @@
 .timelog-charts {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+    /* A chart after a line as wide as the list fills the place beside the one before. */
+    grid-auto-flow: dense;
     gap: var(--space-4) var(--space-5);
     margin: 0;
     padding: 0;
@@ -157,18 +159,23 @@
 
 .timelog-charts li {
     display: grid;
-    grid-template: "title pin" auto "detail detail" auto "chart chart" 1fr / 1fr auto;
-    align-items: center;
+    grid-template: "name pin" auto "detail detail" auto "range range" auto "chart chart" 1fr / minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-2);
 }
 
 .timelog-title {
-    grid-area: title;
+    grid-area: name;
+    /* As high as the pin beside it. */
+    line-height: 1.75rem;
     margin: 0;
     font-size: var(--text-md);
 }
 
 .timelog-pin {
     grid-area: pin;
+    align-self: center;
+    justify-self: end;
     width: 1.75rem;
     height: 1.75rem;
 }
@@ -188,49 +195,148 @@
 }
 
 .timelog-detail {
+    display: flex;
     grid-area: detail;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--text-sm);
+}
+
+.timelog-range {
+    grid-area: range;
     margin: 0;
     font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.timelog-most {
+    margin-left: var(--space-1);
 }
 
 .timelog-chart {
     grid-area: chart;
     height: 10rem;
-    margin-top: var(--space-2);
+    margin-top: var(--space-1);
 }
 
-/* Pinned: as wide as the list, one below the other, so that the same times are above each other; and low, so that
-   several are in view. */
-.timelog-pinned {
+/* The moment pointed at, which the script draws over the chart: a line, the value beside it and the time below. */
+.timelog-chart ::deep .timelog-moment {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.timelog-chart ::deep .timelog-moment[hidden] {
+    display: none;
+}
+
+.timelog-chart ::deep .timelog-moment > * {
+    position: absolute;
+}
+
+.timelog-chart ::deep .timelog-moment-line {
+    width: 0;
+    border-left: 1px dashed var(--text-muted);
+}
+
+/* Outlined, as the part of the curve below it would else look like a pause in recording. */
+.timelog-chart ::deep .timelog-moment-text {
+    padding: 0 var(--space-1);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+}
+
+.timelog-chart ::deep [data-now] {
+    font-weight: 600;
+}
+
+/* Pinned, or of the value picked: as wide as the list, one below the other, so that the same times are above each
+   other; and low, so that several are in view. */
+.timelog-stacked,
+.timelog-constant {
     grid-column: 1 / -1;
 }
 
-.timelog-pinned .timelog-chart {
+.timelog-stacked .timelog-chart {
     height: 6rem;
     margin-top: 0;
 }
 
+/* Lower by the times it leaves to the last. */
+.timelog-stacked .timelog-timeless {
+    height: 4.75rem;
+}
+
 /* Closer than the others. */
-.timelog-charts li + .timelog-pinned {
+.timelog-charts li + .timelog-stacked,
+.timelog-constant + .timelog-constant {
     margin-top: calc(-1 * var(--space-3));
 }
 
-@media (min-width: 40.01rem) {
-    .timelog-charts .timelog-pinned {
-        grid-template: "title detail pin" auto "chart chart chart" 1fr / auto 1fr auto;
-        column-gap: var(--space-2);
+.timelog-charts .timelog-constant {
+    grid-template: "name range pin" auto "detail detail detail" auto / minmax(0, 1fr) auto auto;
+}
+
+/* By the width of the dock: the window's, less the 43rem of the panes beside it where it is wider than 62.5rem
+   (Home). A container query would say so directly, but crashed Chromium when the set was closed (2026). */
+/* From 27rem. */
+@media (27rem <= width <= 62.5rem), (width >= 70rem) {
+    .timelog-charts li {
+        grid-template: "name name pin" auto "detail range range" auto "chart chart chart" 1fr / minmax(0, 1fr) auto auto;
+    }
+
+    /* In one row, so that the charts beside each other start at the same height; all but the DDI gives way, first the
+       dictionary's name, which its popover also has, and last the device element. */
+    .timelog-detail {
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+
+    .timelog-fact {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* So much more that the next loses not even the part of a pixel that would shorten it. */
+    .timelog-note {
+        flex-shrink: 1000000;
+    }
+
+    .timelog-dictionary {
+        flex-shrink: 1000000000000;
     }
 }
 
-/* Both pickers with their texts whole: the second goes to a second row where they do not fit beside each other. */
-@media (max-width: 40rem) {
+/* From 43rem. */
+@media (43rem <= width <= 62.5rem), (width >= 86rem) {
+    .timelog-charts .timelog-stacked {
+        grid-template: "name detail range pin" auto "chart chart chart chart" 1fr / auto minmax(0, 1fr) auto auto;
+    }
+
+    .timelog-charts .timelog-constant {
+        grid-template: "name range detail pin" auto / auto auto minmax(0, 1fr) auto;
+    }
+}
+
+/* Both pickers with their texts whole: the second goes to a second row where they do not fit beside each other, up to
+   34rem. */
+@media (width <= 34rem), (62.5rem < width <= 77rem) {
     .timelog-bar {
         flex-wrap: wrap;
         row-gap: 0;
     }
 
     .timelog-value {
-        flex: 0 1 auto;
         max-width: 70%;
     }
 
@@ -250,8 +356,13 @@
 }
 
 .timelog-one .timelog-charts {
+    display: flex;
     flex: 1 0 auto;
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+}
+
+.timelog-one .timelog-stacked {
+    flex: 1 0 auto;
 }
 
 .timelog-one .timelog-chart {
@@ -260,4 +371,8 @@
     min-height: 6rem;
     /* Else what is drawn in it would keep it from getting lower again. */
     contain: size;
+}
+
+.timelog-one .timelog-timeless {
+    min-height: 4.75rem;
 }

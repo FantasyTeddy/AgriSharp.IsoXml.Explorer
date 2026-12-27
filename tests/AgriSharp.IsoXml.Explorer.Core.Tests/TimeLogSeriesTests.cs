@@ -24,10 +24,11 @@ public class TimeLogSeriesTests
         Assert.Equal(0, series.NotLogged);
         Assert.Equal(
             [
-                ("Rate", "of Boom, DDI 1, in l/ha", "l/ha", 0, "from 150 l/ha to 250 l/ha"),
-                ("Total area", "of Sprayer, DDI 116, in ha", "ha", 2, "from 0.01 ha to 5.84 ha"),
+                ("Rate", "Boom", "DDI 1", "l/ha, by the Sprayer", "l/ha", 0, "from 150 l/ha to 250 l/ha"),
+                ("Total area", "Sprayer", "DDI 116", "ha, by the Sprayer", "ha", 2, "from 0.01 ha to 5.84 ha"),
             ],
-            series.Show(null).Select(v => (v.Title, v.Detail, v.Unit, v.Decimals, v.Range)));
+            series.Show(null).Select(v => (v.Title, v.Origin, v.Ddi?.Text, v.Shown, v.Unit, v.Decimals, v.Range)));
+        Assert.Equal([("150", "250", false), ("0.01", "5.84", false)], series.Show(null).Select(v => (v.Least, v.Most, v.Constant)));
         Assert.All(series.Show(null), v => Assert.Equal(2 * 637, v.Values.Length));
         // The rate is recorded only when it changes, and holds until the next; nothing is recorded in the 25 s turns,
         // where the line breaks: the same steps for both values.
@@ -92,7 +93,9 @@ public class TimeLogSeriesTests
         var series = collector.Finish(new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis));
 
         var value = Assert.Single(series.Show(null));
-        Assert.Equal(("DDI 65280", "of DET9 (not found in the devices), raw values", null, "always 42"), (value.Title, value.Detail, value.Unit, value.Range));
+        Assert.Equal(("DDI 65280", "DET9 (not found in the devices)", "raw values", null, null, "always 42"),
+            (value.Title, value.Origin, value.Note, value.Shown, value.Unit, value.Range));
+        Assert.True(value.Constant);
         Assert.Equal(1, series.NotLogged);
     }
 

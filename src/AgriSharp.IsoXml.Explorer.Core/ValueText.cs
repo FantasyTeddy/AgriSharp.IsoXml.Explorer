@@ -163,6 +163,23 @@ public static partial class ValueText
     [GeneratedRegex(@"(?<![A-Za-z])([mcdhµ]?)l(?![A-Za-z])")]
     private static partial Regex Litre();
 
+    /// <summary>
+    /// How a device's values are shown, for what is told about their DDI, e.g. "ha, by the Sprayer".
+    /// </summary>
+    /// <param name="source">Where the scale of the values comes from.</param>
+    /// <param name="shown">The unit, or a value with it, if any.</param>
+    /// <param name="device">The device the values belong to.</param>
+    public static string ShownBy(ValueSource source, string? shown, IsoDevice device)
+    {
+        var by = string.IsNullOrWhiteSpace(device.Designator) ? "by the device" : $"by the {device.Designator}";
+        return source switch
+        {
+            ValueSource.Device => shown is null ? $"without a unit, {by}" : $"{shown}, {by}",
+            ValueSource.Dictionary => "in the DDI's unit, as the device gives no usable value presentation",
+            _ => "raw, as the device gives no usable value presentation",
+        };
+    }
+
     /// <summary>A DDI with what the data dictionary the user loaded says about it.</summary>
     public static DdiLabel Label(IsoDdi ddi, IDdiDictionary? names = null, IsoDevice? device = null) =>
         names?.Find(ddi, device) is { } entry

@@ -450,10 +450,36 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var chart = (await values.Locator("[data-chart]").First.BoundingBoxAsync())!;
         await _page.Mouse.MoveAsync(chart.X + (chart.Width * 0.55f), chart.Y + (chart.Height / 2));
         await Expect(map).ToHaveAttributeAsync("data-moment", new Regex(@"^\d+$"));
-        // The tip of the other chart shows too, with the least and the most area worked in the time step.
-        await Expect(values.Locator("[data-chart]").Nth(1)).ToContainTextAsync(new Regex(@"UTC\+1\s*Least [\d.]+ ha\s*Most [\d.]+ ha"));
+        // At the curves stands what each value is then: of the area, the least and the most in the time step; and the time
+        // below, as each chart has its own.
+        var now = values.Locator("[data-now]");
+        await Expect(now).ToHaveTextAsync([new Regex(@"^\d+ l/ha$"), new Regex(@"^[\d.]+ to [\d.]+ ha$")]);
+        await Expect(now.First).ToBeVisibleAsync();
+        var times = values.Locator("[data-time]");
+        await Expect(times).ToHaveTextAsync([new Regex(@"^09:1\d:\d\d$"), new Regex(@"^09:1\d:\d\d$")]);
+        // In a turn, only the time.
+        for (var x = 0.55f; x < 0.7f && await now.First.IsVisibleAsync(); x += 0.005f)
+        {
+            await _page.Mouse.MoveAsync(chart.X + (chart.Width * x), chart.Y + (chart.Height / 2));
+            await _page.WaitForTimeoutAsync(50);
+        }
+
+        await Expect(now.First).ToBeHiddenAsync();
+        await Expect(now.Nth(1)).ToBeHiddenAsync();
+        await Expect(times.First).ToBeVisibleAsync();
+        await Expect(times.Nth(1)).ToBeVisibleAsync();
         await _page.Mouse.MoveAsync(5, chart.Y);
         await Expect(map).ToHaveAttributeAsync("data-moment", "");
+        await Expect(times.First).ToBeHiddenAsync();
+        await Expect(values.Locator(".timelog-range")).ToHaveTextAsync(["min 150 max 250 l/ha", "min 0.01 max 5.84 ha"]);
+
+        // A DDI opens what is known about it, as in the devices.
+        await values.GetByRole(AriaRole.Button, new() { Name = "DDI 116", Exact = true }).ClickAsync();
+        var ddi = values.Locator(".ddi-popover:popover-open");
+        await Expect(ddi).ToContainTextAsync(new Regex(@"In the file\s*0074.*ha, by the ", RegexOptions.Singleline));
+        await Expect(ddi).ToContainTextAsync("Load a DDI export");
+        await _page.Keyboard.PressAsync("Escape");
+        await Expect(ddi).ToHaveCountAsync(0);
 
         // The map takes the height the dock leaves; the separator changes it, and the bar folds it.
         var frame = _page.Locator(".map-frame");
@@ -521,44 +547,81 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await NoErrorsAsync();
     }
 
-    [Fact]
-    public async Task Keeps_the_tip_of_a_chart_in_view_in_small_windows()
+    [Theory]
+    [InlineData(375)]
+    [InlineData(1024)]
+    [InlineData(1440)]
+    public async Task Keeps_the_charts_in_place_while_pointing_at_one(int width)
     {
-        // The dock is lower than a chart here, and the chart hardly wider than its tip.
-        await _page.SetViewportSizeAsync(1024, 768);
+        await _page.SetViewportSizeAsync(width, 812);
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
-        await TreeItem("Spring fertilizing").ClickAsync();
+        await _page.GotoAsync(new Uri(_page.Url).GetLeftPart(UriPartial.Path) + "#select=TSK1");
         await Expect(_page.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-kept", "true");
-        var chart = (await _page.Locator("[data-chart]").First.BoundingBoxAsync())!;
-        var dock = (await _page.Locator(".timelog-body").BoundingBoxAsync())!;
-        var visible = dock.Y + dock.Height - chart.Y;
-        Assert.True(visible < chart.Height);
-
-        foreach (var (x, y) in new[] { (0.3f, 0.3f), (0.55f, 0.3f), (0.9f, 0.3f), (0.9f, 0.9f), (0.55f, 0.9f), (0.3f, 0.9f) })
+        var chart = _page.Locator("[data-chart]").First;
+        await chart.ScrollIntoViewIfNeededAsync();
+        var before = (await chart.BoundingBoxAsync())!;
+        // Also at the end of the last pass, the value stays in the chart.
+        var value = _page.Locator("[data-now]").First;
+        foreach (var share in new[] { 0.55f, 1 })
         {
-            await _page.Mouse.MoveAsync(chart.X + (chart.Width * x), chart.Y + (visible * y));
-            // Once it has moved there.
-            await _page.WaitForFunctionAsync(
-                """
-                () => {
-                    const chart = document.querySelector('[data-chart]');
-                    const tip = [...chart.children].find((child) => child.textContent.includes('UTC+1'));
-                    if (!tip || getComputedStyle(tip).visibility === 'hidden' || tip.getAnimations().length > 0) {
-                        return false;
-                    }
-
-                    const inner = tip.getBoundingClientRect();
-                    return [chart, chart.closest('.timelog-body')].every((element) => {
-                        const outer = element.getBoundingClientRect();
-                        return inner.left >= outer.left - 1 && inner.right <= outer.right + 1
-                            && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
-                    });
+            // The first moment from there back that has a record.
+            for (var x = before.X + 64 + ((before.Width - 80) * share) - 1; x > before.X + 64; x--)
+            {
+                await _page.Mouse.MoveAsync(x, before.Y + 30);
+                await _page.WaitForTimeoutAsync(30);
+                if (await value.IsVisibleAsync())
+                {
+                    break;
                 }
-                """,
-                null,
-                new() { Timeout = 5000 });
+            }
+
+            await Expect(value).ToBeVisibleAsync();
+            var label = (await value.BoundingBoxAsync())!;
+            Assert.InRange(label.X, before.X, before.X + before.Width - label.Width);
+            Assert.InRange(label.Y, before.Y, before.Y + before.Height - label.Height);
+        }
+
+        var after = (await chart.BoundingBoxAsync())!;
+        Assert.Equal((before.X, before.Y, before.Width, before.Height), (after.X, after.Y, after.Width, after.Height));
+
+        // The bar has room for all in it.
+        Assert.True(await _page.Locator(".timelog-bar").EvaluateAsync<bool>("bar => bar.scrollWidth <= bar.clientWidth"));
+
+        // Nor does what stands in the headings run over each other or cut the device element, also
+        // when a DDI's name is long.
+        foreach (var pinned in new[] { false, true })
+        {
+            if (pinned)
+            {
+                await _page.GetByRole(AriaRole.Button, new() { Name = "Pin Rate" }).ClickAsync();
+                await Expect(_page.Locator(".timelog-stacked")).ToHaveCountAsync(1);
+            }
+
+            foreach (var name in new[] { "timelog-dictionary", "timelog-note" })
+            {
+                var spoilt = await _page.EvaluateAsync<bool>("""
+                name => {
+                    const heading = document.querySelector('.timelog-charts li');
+                    const fact = heading.querySelector('.timelog-detail').lastElementChild;
+                    const note = heading.querySelector('.timelog-fact').cloneNode();
+                    note.textContent = 'A name of the data dictionary that is far too long to fit into the row it stands in, whatever its width';
+                    fact.after(note);
+                    note.classList.add(name);
+                    const element = heading.querySelector('.timelog-fact');
+                    // Any part of a pixel too narrow, it is shortened.
+                    const text = document.createRange();
+                    text.selectNodeContents(element);
+                    const cut = text.getBoundingClientRect().width > element.getBoundingClientRect().width + 0.01;
+                    const range = heading.querySelector('.timelog-range').getBoundingClientRect();
+                    const box = note.getBoundingClientRect();
+                    note.remove();
+                    return cut || box.right > range.left && box.left < range.right && box.bottom > range.top + 1 && box.top < range.bottom - 1;
+                }
+                """, name);
+                Assert.False(spoilt);
+            }
         }
 
         await NoErrorsAsync();
@@ -821,7 +884,9 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var charts = dock.Locator(".timelog-charts");
         var value = dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true });
         await Expect(map).ToHaveAttributeAsync("data-others", new Regex(@"^\d+ \d+$"));
-        await Expect(charts).ToHaveAttributeAsync("data-drawn", "6");
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "5");
+        // What never changed has no chart.
+        await Expect(charts.Locator(".timelog-constant")).ToContainTextAsync(new Regex(@"Cutting width[\s\S]+always [\d.]+ m"));
         // Of the partfields, the legend has only what the task's has.
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend", Exact = true }).GetByRole(AriaRole.Listitem))
             .ToHaveTextAsync(["Chosen partfield", "Track of the TimeLog", "Other TimeLogs of the task"]);
@@ -874,16 +939,32 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var dock = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
         var charts = dock.Locator(".timelog-charts");
         var titles = charts.GetByRole(AriaRole.Heading);
-        await Expect(charts).ToHaveAttributeAsync("data-drawn", "6");
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "5");
         var names = await titles.AllTextContentsAsync();
+
+        // The axis of the harvested mass has three round numbers, others for the time zoomed into.
+        Task<double[]> AxisAsync() => _page.EvaluateAsync<double[]>(
+            "() => { const { min, max, interval } = echarts.getInstanceByDom(document.querySelectorAll('[data-chart]')[1]).getOption().yAxis[0]; return [min, max, interval]; }");
+        double[] whole = [0, 40, 20];
+        Assert.Equal(whole, await AxisAsync());
 
         // Zoomed, then pinned in this order: the charts drawn again keep the time zoomed into.
         await charts.Locator(".timelog-chart").First.HoverAsync();
         await _page.Keyboard.DownAsync("Control");
-        await _page.Mouse.WheelAsync(0, -300);
+        for (var turn = 0; turn < 100 && (await AxisAsync()).SequenceEqual(whole); turn++)
+        {
+            await _page.Mouse.WheelAsync(0, -300);
+            await _page.WaitForTimeoutAsync(50);
+        }
+
         await _page.Keyboard.UpAsync("Control");
         await Expect(charts).ToHaveAttributeAsync("data-zoom", new Regex(@"^(?!0 100$)\d+ \d+$"));
+        // Once the last turn has arrived.
+        await _page.WaitForTimeoutAsync(300);
         var zoom = await charts.GetAttributeAsync("data-zoom");
+        var axis = await AxisAsync();
+        Assert.NotEqual(whole, axis);
+        Assert.Equal(axis[1] - axis[0], 2 * axis[2], 6);
         ILocator Pin(string name) => dock.GetByRole(AriaRole.Button, new() { Name = $"Pin {name}", Exact = true });
         await Pin(names[3]).ClickAsync();
         await Expect(titles).ToHaveTextAsync([names[3], names[0], names[1], names[2], names[4], names[5]]);
@@ -891,7 +972,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(Pin(names[3])).ToBeFocusedAsync();
         await Pin(names[1]).ClickAsync();
         await Expect(titles).ToHaveTextAsync([names[3], names[1], names[0], names[2], names[4], names[5]]);
-        await Expect(charts).ToHaveAttributeAsync("data-drawn", "6");
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "5");
         await Expect(charts).ToHaveAttributeAsync("data-zoom", zoom!);
 
         // A value picked comes first, the pinned ones stay below it; unpinned, a chart goes.
@@ -915,6 +996,12 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Pin(names[3]).ClickAsync();
         await Expect(titles).ToHaveTextAsync([names[0], names[1]]);
         await Expect(dock.Locator(".timelog-body")).ToBeFocusedAsync();
+
+        // A value without a chart leaves the height to those with one.
+        await dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true }).SelectOptionAsync("Cutting width");
+        await Expect(titles).ToHaveTextAsync(["Cutting width", names[1]]);
+        Assert.InRange((await charts.Locator(".timelog-constant").BoundingBoxAsync())!.Height, 10, 60);
+        await dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true }).SelectOptionAsync(names[0]);
 
         // Another TimeLog, read already, takes over the list with its buttons.
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-others", new Regex(@"^\d+ \d+$"));
