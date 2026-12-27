@@ -73,7 +73,7 @@ function beside([x, y], [width, height], element) {
 
 // The options of one chart, drawn in `element`. `start` is the first record's time as written, in milliseconds since
 // 1970 read as UTC, so that the charts show times as written; `step` is the length of a time step in milliseconds.
-function options(element, series, start, step, buckets, colours) {
+function options(element, series, start, step, buckets, colours, zoom) {
     const data = new Array(series.values.length);
     for (let i = 0; i < series.values.length; i++) {
         // Both values of a step at its middle: a vertical stroke from the least to the most.
@@ -107,7 +107,7 @@ function options(element, series, start, step, buckets, colours) {
             splitLine: { lineStyle: { color: colours.border } },
         },
         // On a long page, the mouse wheel scrolls; Ctrl and the wheel zoom.
-        dataZoom: [{ type: 'inside', zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false, moveOnMouseMove: true }],
+        dataZoom: [{ type: 'inside', zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false, moveOnMouseMove: true, start: zoom.from, end: zoom.to }],
         series: [{
             type: 'line',
             data,
@@ -130,6 +130,8 @@ function scrollWithoutCtrl(event) {
 const shown = new Map();
 // Counts the calls of render, so that one overtaken while ECharts loads draws nothing.
 let renders = 0;
+// The part of the time zoomed into, in percent: kept while the charts of the same TimeLog change, e.g. one is pinned.
+let zoomed = null;
 
 // Draws a chart in each `[data-chart]` element of `list`, from `series` in the same order: { values, unit, decimals,
 // offset }.
@@ -141,6 +143,11 @@ export async function render(list, start, step, buckets, series) {
     }
 
     disposeAll();
+    if (zoomed?.start !== start || zoomed.step !== step || zoomed.buckets !== buckets) {
+        zoomed = { start, step, buckets, from: 0, to: 100 };
+    }
+
+    const zoom = zoomed;
     // Each chart with the series its element names.
     const charts = [...list.querySelectorAll('[data-chart]')]
         .map((element) => ({ element, data: series[Number(element.dataset.chart)] }))
@@ -155,12 +162,14 @@ export async function render(list, start, step, buckets, series) {
     const draw = () => {
         const colours = palette(list);
         for (const { chart, element, data } of charts) {
-            chart.setOption(options(element, data, start, step, buckets, colours), { notMerge: true });
+            chart.setOption(options(element, data, start, step, buckets, colours, zoom), { notMerge: true });
         }
     };
     draw();
     echarts.connect('timelog');
 
+    // For the tests, as the other data attributes.
+    const sayZoom = () => { list.dataset.zoom = `${Math.round(zoom.from)} ${Math.round(zoom.to)}`; };
     // The moment pointed at in a chart is marked on the map's track, and the one pointed at on the track is shown here
     // (map.js): an event on the document, `timelog-time`, with the time in milliseconds or null, and who pointed.
     let fromMap = false;
@@ -172,6 +181,11 @@ export async function render(list, start, step, buckets, series) {
             }
         });
         chart.on('globalout', () => tell(null));
+        chart.on('datazoom', (event) => {
+            const { start: from, end: to } = event.batch?.[0] ?? event;
+            Object.assign(zoom, { from, to });
+            sayZoom();
+        });
     }
 
     const onMapMoment = (event) => {
@@ -209,6 +223,7 @@ export async function render(list, start, step, buckets, series) {
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const media = matchMedia('(prefers-color-scheme: dark)');
     media.addEventListener('change', draw);
+    sayZoom();
     list.dataset.drawn = String(charts.length);
     shown.set(list, () => {
         document.removeEventListener('timelog-time', onMapMoment);
@@ -218,6 +233,7 @@ export async function render(list, start, step, buckets, series) {
         media.removeEventListener('change', draw);
         charts.forEach(({ chart }) => chart.dispose());
         delete list.dataset.drawn;
+        delete list.dataset.zoom;
     });
 }
 

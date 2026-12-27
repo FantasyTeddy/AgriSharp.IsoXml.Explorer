@@ -105,7 +105,10 @@
             var series = shown.Track.Series;
             <HelpButton Id="timelog-help" Title="About the charts">
                 <p>
-                    Choose a value to see only its chart@(HasMap ? ", and the tracks on the map coloured by it. The map's legend says what the colours stand for" : "").
+                    Choose a value to see only its chart and the pinned ones@(HasMap ? ", and the tracks on the map coloured by it. The map's legend says what the colours stand for" : "").
+                </p>
+                <p>
+                    Pin charts to compare them: they stay on top, one below the other at the same times.
                 </p>
                 <p>
                     Values are in the device's units where the device states them, else in the data dictionary's
@@ -133,7 +136,7 @@
     </div>
 
     @* It scrolls: in the tab order, so that the keys scroll it; the charts in it take no focus. *@
-    <div id="timelog-body" class="timelog-body @(ValueIndex is null ? null : "timelog-one")" hidden="@(!_open)" tabindex="0" role="group" aria-label="Values">
+    <div id="timelog-body" class="timelog-body @(ValueIndex is null ? null : "timelog-one")" hidden="@(!_open)" tabindex="0" role="group" aria-label="Values" @ref="_body">
         @if (Failure is not null)
         {
             <div class="message message-warning">The TimeLog cannot be read. @Failure</div>
@@ -153,18 +156,27 @@
             else
             {
                 <ul class="timelog-charts" role="list" @ref="_list">
-                    @for (var i = 0; i < Math.Min(_limit, values.Count); i++)
+                    @for (var i = 0; i < Math.Min(Limit, values.Count); i++)
                     {
-                        var value = values[i];
-                        var headingId = $"timelog-value-{i}";
-                        <li>
+                        var index = values[i];
+                        var value = _values[index];
+                        var headingId = $"timelog-value-{Number(index)}";
+                        var pinned = Pinned.Contains(index);
+                        <li @key="index" class="@(pinned ? "timelog-pinned" : null)">
                             <h3 id="@headingId" class="timelog-title">@value.Title</h3>
+                            @if (_values.Count > 1)
+                            {
+                                <button type="button" class="icon-button timelog-pin" aria-pressed="@(pinned ? "true" : "false")" aria-label="@($"Pin {_names[index]}")"
+                                        title="@(pinned ? "Unpin" : "Pin on top")" @onclick="() => PinAsync(index)" @ref="_pins[index]">
+                                    <Icon Name="pin" />
+                                </button>
+                            }
                             <p class="muted timelog-detail">@value.Detail; @value.Range.</p>
                             <div class="timelog-chart" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
                         </li>
                     }
                 </ul>
-                <MoreButton Shown="Math.Min(_limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
+                <MoreButton Shown="Math.Min(Limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
             }
 
             @if (series.NotLogged > 0 && ValueIndex is null)
@@ -212,15 +224,23 @@
 
     private ElementReference _list;
     private IJSObjectReference? _module;
+    // How many charts are shown besides the pinned ones, and with them.
     private int _limit = PageSize;
+    private int Limit => _limit + Pinned.Count;
     private ShownTrack? _limitFor;
-    private (ShownTrack? TimeLog, IReadOnlyList<ValueSeries> Values, int Limit) _drawn;
-    // All values of the TimeLog, their names in the picker, and those whose charts are shown: all, or the one chosen.
+    private (ShownTrack? TimeLog, IReadOnlyList<int> Values, int Limit) _drawn;
+    // All values of the TimeLog, their names in the picker, and the positions of those whose charts are shown: the one
+    // chosen and the pinned ones, or the pinned ones and all others.
     private IReadOnlyList<ValueSeries> _values = [];
     private IReadOnlyList<string> _names = [];
-    private IReadOnlyList<ValueSeries> _charts = [];
+    private IReadOnlyList<int> _charts = [];
     private (ShownTrack? TimeLog, IDdiDictionary? Names) _valuesOf;
-    private (IReadOnlyList<ValueSeries> Values, int? Index) _chartsOf;
+    private (IReadOnlyList<ValueSeries> Values, int? Index, IReadOnlyList<int> Pinned) _chartsOf;
+    // The buttons that pin, by the values' positions; the one used moves with its chart and keeps the focus.
+    // Never emptied: Blazor sets a reference only when it makes the element, which stays for another TimeLog.
+    private readonly Dictionary<int, ElementReference> _pins = [];
+    private int? _focusPin;
+    private ElementReference _body;
     private string? _failure;
 
     // The chosen task's TimeLogs, and when they start, once read: how the picker names them.
@@ -261,13 +281,21 @@
     [Parameter]
     public EventCallback<int> OnChoose { get; set; }
 
-    /// <summary>The value chosen, whose chart alone is shown, or <see langword="null"/> for all.</summary>
+    /// <summary>The value chosen, whose chart is shown with the pinned ones only, or <see langword="null"/> for all.</summary>
     [Parameter]
     public LoggedValue? Value { get; set; }
 
     /// <summary>Called with the position of the value picked among those logged, or <see langword="null"/> for all.</summary>
     [Parameter]
     public EventCallback<int?> OnChooseValue { get; set; }
+
+    /// <summary>The positions of the pinned values among those logged, whose charts stay on top, in this order.</summary>
+    [Parameter]
+    public IReadOnlyList<int> Pinned { get; set; } = [];
+
+    /// <summary>Called with the position of a value to pin, or to take the pin away from.</summary>
+    [Parameter]
+    public EventCallback<int> OnPin { get; set; }
 
     /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the device states none.</summary>
     [Parameter]
@@ -289,10 +317,12 @@
             _names = TimeLog?.Track.Series.Names(Names) ?? [];
         }
 
-        if (!ReferenceEquals(_chartsOf.Values, _values) || _chartsOf.Index != ValueIndex)
+        if (!ReferenceEquals(_chartsOf.Values, _values) || _chartsOf.Index != ValueIndex || !ReferenceEquals(_chartsOf.Pinned, Pinned))
         {
-            _chartsOf = (_values, ValueIndex);
-            _charts = ValueIndex is { } index ? [_values[index]] : _values;
+            _chartsOf = (_values, ValueIndex, Pinned);
+            _charts = [.. (ValueIndex is { } index ? Pinned.Prepend(index) : Pinned.Concat(Enumerable.Range(0, _values.Count)))
+                // None while the TimeLog is read.
+                .Where(i => i < _values.Count).Distinct()];
         }
 
         if (_choicesOf?.Set != Set || _choicesOf?.Task != Choice?.Task)
@@ -350,6 +380,12 @@
     private Task PickValueAsync(ChangeEventArgs e) =>
         OnChooseValue.InvokeAsync(int.TryParse(e.Value as string, CultureInfo.InvariantCulture, out var index) ? index : null);
 
+    private Task PinAsync(int index)
+    {
+        _focusPin = index;
+        return OnPin.InvokeAsync(index);
+    }
+
     // E.g. "2027-06-02 08:00:00–08:43:11 UTC+2"; without the start after the picker, which states it.
     private string About(ShownTrack read)
     {
@@ -360,7 +396,7 @@
         return span;
     }
 
-    protected override object?[] Shows() => [Set, Choice, TimeLog, Failure, Progress, HasMap, OnMap, Value, Names];
+    protected override object?[] Shows() => [Set, Choice, TimeLog, Failure, Progress, HasMap, OnMap, Value, Pinned, Names];
 
     /// <summary>Sets the height of the dock, as a share of the map view, once the user dragged its separator.</summary>
     [JSInvokable]
@@ -396,14 +432,30 @@
             }
         }
 
+        if (_focusPin is { } moved)
+        {
+            _focusPin = null;
+            // Gone with its chart if that was shown only as a pinned one, or is now behind "more". The list does not scroll after it.
+            var place = _charts.Take(Limit).Contains(moved) ? _pins[moved] : _body;
+            try
+            {
+                await place.FocusAsync(preventScroll: true);
+            }
+            catch (JSException)
+            {
+                // Gone meanwhile.
+            }
+        }
+
         var shown = _charts.Count > 0 ? TimeLog : null;
         var values = _charts;
-        if (ReferenceEquals(_drawn.TimeLog, shown) && ReferenceEquals(_drawn.Values, values) && _drawn.Limit == _limit)
+        var limit = Limit;
+        if (ReferenceEquals(_drawn.TimeLog, shown) && ReferenceEquals(_drawn.Values, values) && _drawn.Limit == limit)
         {
             return;
         }
 
-        _drawn = (shown, values, _limit);
+        _drawn = (shown, values, limit);
         try
         {
             if (shown is null)
@@ -418,19 +470,20 @@
 
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/charts.js");
             // Another track, or none, or other names may have been chosen meanwhile: that render draws it.
-            if (!ReferenceEquals(_drawn.TimeLog, shown) || !ReferenceEquals(_drawn.Values, values) || _drawn.Limit != _limit)
+            if (!ReferenceEquals(_drawn.TimeLog, shown) || !ReferenceEquals(_drawn.Values, values) || _drawn.Limit != limit)
             {
                 return;
             }
 
             var series = shown.Track.Series;
+            var all = _values;
             await _module.InvokeVoidAsync(
                 "render",
                 _list,
                 (series.Start - DateTime.UnixEpoch).TotalMilliseconds,
                 series.Step.TotalMilliseconds,
                 series.Buckets,
-                values.Take(_limit).Select(v => new { v.Values, v.Unit, v.Decimals, shown.Offset }).ToList());
+                values.Take(limit).Select(i => all[i]).Select(v => new { v.Values, v.Unit, v.Decimals, shown.Offset }).ToList());
         }
         catch (JSException ex)
         {

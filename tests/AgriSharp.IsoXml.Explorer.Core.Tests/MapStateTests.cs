@@ -503,6 +503,45 @@ public class MapStateTests
     }
 
     [Fact]
+    public async Task Keeps_pinned_values_in_their_order_and_through_a_task_that_does_not_log_them()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.TogglePin(0);
+        Assert.Empty(state.Pinned);
+        state.Show(opened, Task(opened, "Wheat harvest"));
+        await state.ReadTrackAsync(() => { });
+
+        var logged = state.Track!.Series.Logged;
+        int IndexOf(ushort ddi) => Enumerable.Range(0, logged.Count).Single(i => logged[i].Definition.Ddi?.Value == ddi);
+        var (moisture, yield) = (IndexOf(0x63), IndexOf(0x54));
+        state.TogglePin(moisture);
+        state.TogglePin(yield);
+        state.TogglePin(99);
+        Assert.Equal([moisture, yield], state.Pinned);
+        // Another of its TimeLogs may list them elsewhere.
+        var titles = state.Pinned.Select(i => state.Track!.Series.Logged[i].Title(null)).ToList();
+        state.ChooseTrack(2);
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal(titles, state.Pinned.Select(i => state.Track!.Series.Logged[i].Title(null)));
+
+        state.Show(opened, Task(opened, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Empty(state.Pinned);
+        state.Show(opened, Task(opened, "Wheat harvest"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal([moisture, yield], state.Pinned);
+        state.TogglePin(moisture);
+        Assert.Equal([yield], state.Pinned);
+
+        // Another file starts without pins.
+        var (_, another) = await OpenAsync();
+        state.Show(another, Task(another, "Wheat harvest"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Empty(state.Pinned);
+    }
+
+    [Fact]
     public async Task Colours_the_tracks_by_a_value_that_other_TimeLogs_and_tasks_keep_if_they_log_it()
     {
         var (_, opened) = await OpenAsync();

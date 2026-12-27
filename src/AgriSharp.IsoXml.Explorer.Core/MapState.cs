@@ -202,6 +202,15 @@ public sealed class MapState
     /// </summary>
     public LoggedValue? Value { get; private set; }
 
+    /// <summary>
+    /// The pinned values, whose charts stay on top: their positions among those of the TimeLog, in the order they were
+    /// pinned. Another TimeLog or task keeps those it logs too; the others are back with one that logs them.
+    /// </summary>
+    public IReadOnlyList<int> Pinned { get; private set; } = [];
+
+    // Also those that the TimeLog does not log.
+    private readonly List<LoggedValue> _pins = [];
+
     /// <summary>The colours of the tracks on the map by <see cref="Value"/>, or <see langword="null"/> for plain ones.</summary>
     public TrackColours? Colours
     {
@@ -276,6 +285,8 @@ public sealed class MapState
                 // Another file: its track lies elsewhere, and is brought into view like one just chosen.
                 TrackChoice = null;
                 Value = null;
+                Pinned = [];
+                _pins.Clear();
             }
 
             var bounds = Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, _trackFor) ? last.Bounds : null);
@@ -367,6 +378,32 @@ public sealed class MapState
             Value = index is { } chosen ? logged[chosen] : null;
         }
     }
+
+    /// <summary>Pins one of the TimeLog's values, by its position among those logged, or takes its pin away.</summary>
+    public void TogglePin(int index)
+    {
+        if (TimeLog is not { Track.Series: var series } || index < 0 || index >= series.Logged.Count)
+        {
+            return;
+        }
+
+        var value = series.Logged[index];
+        if (Pinned.Contains(index))
+        {
+            // Also that of another machine's value, which this one stands for here.
+            _pins.RemoveAll(p => ReferenceEquals(series.Find(p), value));
+        }
+        else
+        {
+            _pins.Add(value);
+        }
+
+        FindPinned();
+    }
+
+    private void FindPinned() => Pinned = Track?.Series is { } series
+        ? [.. _pins.Select(series.Find).OfType<LoggedValue>().Select(v => series.Logged.TakeWhile(l => !ReferenceEquals(l, v)).Count()).Distinct()]
+        : [];
 
     /// <summary>
     /// The track of another TimeLog of the chosen task was clicked on the map (<see cref="OtherTrack.Id"/>): it is chosen,
@@ -509,6 +546,7 @@ public sealed class MapState
             TrackFailure = read.Failure;
             // None for a TimeLog that cannot be read, too: it offers no values, and so no way back to all of them.
             Value = Value is { } value ? Track?.Series.Find(value) : null;
+            FindPinned();
 
             if (Track?.Bounds is { } bounds)
             {

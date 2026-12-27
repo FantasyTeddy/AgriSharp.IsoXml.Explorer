@@ -155,19 +155,71 @@
     list-style: none;
 }
 
+.timelog-charts li {
+    display: grid;
+    grid-template: "title pin" auto "detail detail" auto "chart chart" 1fr / 1fr auto;
+    align-items: center;
+}
+
 .timelog-title {
+    grid-area: title;
     margin: 0;
     font-size: var(--text-md);
 }
 
+.timelog-pin {
+    grid-area: pin;
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.timelog-pin ::deep .icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.timelog-pin[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.timelog-pin[aria-pressed="true"] ::deep .icon {
+    fill: currentColor;
+}
+
 .timelog-detail {
+    grid-area: detail;
     margin: 0;
     font-size: var(--text-sm);
 }
 
 .timelog-chart {
+    grid-area: chart;
     height: 10rem;
     margin-top: var(--space-2);
+}
+
+/* Pinned: as wide as the list, one below the other, so that the same times are above each other; and low, so that
+   several are in view. */
+.timelog-pinned {
+    grid-column: 1 / -1;
+}
+
+.timelog-pinned .timelog-chart {
+    height: 6rem;
+    margin-top: 0;
+}
+
+/* Closer than the others. */
+.timelog-charts li + .timelog-pinned {
+    margin-top: calc(-1 * var(--space-3));
+}
+
+@media (min-width: 40.01rem) {
+    .timelog-charts .timelog-pinned {
+        grid-template: "title detail pin" auto "chart chart chart" 1fr / auto 1fr auto;
+        column-gap: var(--space-2);
+    }
 }
 
 /* Both pickers with their texts whole: the second goes to a second row where they do not fit beside each other. */
@@ -191,7 +243,7 @@
     }
 }
 
-/* One value chosen: its chart takes the height there is. */
+/* One value chosen: its chart, and the pinned ones, take the height there is. */
 .timelog-one:not([hidden]) {
     display: flex;
     flex-direction: column;
@@ -202,12 +254,10 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
-.timelog-one .timelog-charts li {
-    display: flex;
-    flex-direction: column;
-}
-
 .timelog-one .timelog-chart {
-    flex: 1 0 8rem;
+    align-self: stretch;
     height: auto;
+    min-height: 6rem;
+    /* Else what is drawn in it would keep it from getting lower again. */
+    contain: size;
 }

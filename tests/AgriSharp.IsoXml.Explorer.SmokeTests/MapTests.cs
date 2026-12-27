@@ -866,6 +866,68 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Keeps_pinned_charts_on_top_with_the_time_zoomed_into()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await TreeItem("Wheat harvest").ClickAsync();
+        var dock = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
+        var charts = dock.Locator(".timelog-charts");
+        var titles = charts.GetByRole(AriaRole.Heading);
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "6");
+        var names = await titles.AllTextContentsAsync();
+
+        // Zoomed, then pinned in this order: the charts drawn again keep the time zoomed into.
+        await charts.Locator(".timelog-chart").First.HoverAsync();
+        await _page.Keyboard.DownAsync("Control");
+        await _page.Mouse.WheelAsync(0, -300);
+        await _page.Keyboard.UpAsync("Control");
+        await Expect(charts).ToHaveAttributeAsync("data-zoom", new Regex(@"^(?!0 100$)\d+ \d+$"));
+        var zoom = await charts.GetAttributeAsync("data-zoom");
+        ILocator Pin(string name) => dock.GetByRole(AriaRole.Button, new() { Name = $"Pin {name}", Exact = true });
+        await Pin(names[3]).ClickAsync();
+        await Expect(titles).ToHaveTextAsync([names[3], names[0], names[1], names[2], names[4], names[5]]);
+        await Expect(Pin(names[3])).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(Pin(names[3])).ToBeFocusedAsync();
+        await Pin(names[1]).ClickAsync();
+        await Expect(titles).ToHaveTextAsync([names[3], names[1], names[0], names[2], names[4], names[5]]);
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "6");
+        await Expect(charts).ToHaveAttributeAsync("data-zoom", zoom!);
+
+        // A value picked comes first, the pinned ones stay below it; unpinned, a chart goes.
+        await dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true }).SelectOptionAsync(names[0]);
+        await Expect(titles).ToHaveTextAsync([names[0], names[3], names[1]]);
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "3");
+        await Expect(charts).ToHaveAttributeAsync("data-zoom", zoom!);
+        // As high as the dock lets them, also once it is low again.
+        var chart = charts.Locator(".timelog-chart").First;
+        var separator = dock.GetByRole(AriaRole.Separator);
+        var height = (await chart.BoundingBoxAsync())!.Height;
+        await separator.PressAsync("ArrowUp");
+        await separator.PressAsync("ArrowUp");
+        await separator.PressAsync("ArrowUp");
+        await Expect(separator).Not.ToHaveAttributeAsync("aria-valuenow", "30");
+        await separator.PressAsync("ArrowDown");
+        await separator.PressAsync("ArrowDown");
+        await separator.PressAsync("ArrowDown");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "30");
+        Assert.Equal(height, (await chart.BoundingBoxAsync())!.Height, 1f);
+        await Pin(names[3]).ClickAsync();
+        await Expect(titles).ToHaveTextAsync([names[0], names[1]]);
+        await Expect(dock.Locator(".timelog-body")).ToBeFocusedAsync();
+
+        // Another TimeLog, read already, takes over the list with its buttons.
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-others", new Regex(@"^\d+ \d+$"));
+        await dock.GetByRole(AriaRole.Combobox, new() { Name = "TimeLog of the task" }).SelectOptionAsync("1");
+        await Expect(titles).ToHaveTextAsync([names[0], names[1]]);
+        await dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true }).SelectOptionAsync("");
+        await Pin(names[2]).ClickAsync();
+        await Expect(titles.Nth(1)).ToHaveTextAsync(names[2]);
+        await Expect(Pin(names[2])).ToBeFocusedAsync();
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Writes_the_numbers_of_a_scale_beside_each_other_in_one_row()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
