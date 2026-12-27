@@ -338,6 +338,7 @@ export async function render(list, start, step, buckets, series) {
         charts.forEach(({ chart }) => chart.dispose());
         delete list.dataset.drawn;
         delete list.dataset.zoom;
+        delete list.dataset.moment;
     });
 }
 

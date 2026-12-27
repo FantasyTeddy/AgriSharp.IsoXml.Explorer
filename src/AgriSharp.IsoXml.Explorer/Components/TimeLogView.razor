@@ -557,6 +557,12 @@
                 series.Step.TotalMilliseconds,
                 series.Buckets,
                 values.Take(limit).Select((index, i) => all[index] is { Constant: false } v ? new { v.Values, v.Decimals, v.Unit, Times = HasTimes(i) } : null).ToList());
+            // Drawn after all, e.g. as the chart library could be loaded this time.
+            if (_failure is not null)
+            {
+                _failure = null;
+                StateHasChanged();
+            }
         }
         catch (JSException ex)
         {

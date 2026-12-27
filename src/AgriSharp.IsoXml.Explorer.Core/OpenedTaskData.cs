@@ -296,6 +296,19 @@ public sealed class OpenedTaskData
     /// </summary>
     public void StopTrack() => StopRunningTrack();
 
+    /// <summary>
+    /// Stops the track being read, if any, unless it is one of the task's: a long read nobody waits for would slow down
+    /// the page.
+    /// </summary>
+    public void StopTrackOutside(IsoTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (_trackRunning is { } running && !task.TimeLogs.Any(t => ReferenceEquals(t, running.TimeLog)))
+        {
+            StopRunningTrack();
+        }
+    }
+
     private TrackReading? StopRunningTrack()
     {
         var running = _trackRunning;

@@ -84,7 +84,7 @@
         @* The map is drawn by js/map.js; the page renders its container once and leaves it alone. Over it: the layers,
            the buttons that move it, what a click found, and the legend, whose swatches' colours the script reads. The
            frame fills the screen as one. The map comes last, so that Tab reaches what is over it first. *@
-        <div class="map-frame" @ref="_frame">
+        <div class="map-frame">
         <div class="map-chips">@Layers</div>
         <div class="map-tools" role="group" aria-label="Map view">
             <TipButton Label="Zoom in" Icon="zoom-in" Class="map-tool" OnClick='() => ViewAsync("zoomIn")' />
@@ -324,7 +324,6 @@
         : null;
 
     private readonly MapState _state = new();
-    private ElementReference _frame;
     private ElementReference _popup;
     private ElementReference _tip;
 
@@ -367,7 +366,7 @@
     [Parameter]
     public EventCallback OnShowAll { get; set; }
 
-    /// <summary>Called with the partfield the user clicked on the map, or the task picked on the map.</summary>
+    /// <summary>Called with the partfield the user clicked on the map.</summary>
     [Parameter]
     public EventCallback<ElementTarget> OnSelect { get; set; }
 

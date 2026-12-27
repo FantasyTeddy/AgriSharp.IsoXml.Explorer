@@ -982,6 +982,21 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     }
 
     [Fact]
+    public async Task Draws_the_charts_after_all_once_their_library_can_be_loaded()
+    {
+        var refused = 0;
+        await _page.RouteAsync(new Regex(@"/lib/echarts/"), route => refused++ == 0 ? route.AbortAsync() : route.ContinueAsync());
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Spring fertilizing", Exact = true }).ClickAsync();
+        var failure = _page.GetByText("The charts could not be shown.");
+        await Assertions.Expect(failure).ToBeVisibleAsync();
+
+        await _page.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true }).SelectOptionAsync(new SelectOptionValue { Label = "Rate" });
+        await Assertions.Expect(_page.Locator("[data-chart] canvas").First).ToBeVisibleAsync();
+        await Assertions.Expect(failure).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task Keeps_pinned_charts_on_top_with_the_time_zoomed_into()
     {
         await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();

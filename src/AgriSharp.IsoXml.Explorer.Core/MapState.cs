@@ -226,7 +226,7 @@ public sealed class MapState
             }
 
             return _colours is { } last && ReferenceEquals(last.Value, value) && ReferenceEquals(last.Track, track)
-                    && last.Others.Select(o => o.Track).SequenceEqual(others.Select(o => o.Track), ReferenceEqualityComparer.Instance)
+                    && last.Others.SequenceEqual(others)
                 ? last
                 : _colours = new TrackColours(value, track, others);
         }
@@ -511,6 +511,8 @@ public sealed class MapState
             previous.StopTrack();
         }
 
+        // Asking for a track read before stops none.
+        set.StopTrackOutside(choice.Task);
         var reading = set.ReadTrack(choice.TimeLog);
         _reading = reading;
         _readFrom = set;
@@ -672,13 +674,14 @@ public sealed class MapState
             ScopeShown: Scope,
             OtherTracks: others,
             AddedTracks: Without(others, _othersDrawn),
-            Others: !others.Select(o => o.Track).SequenceEqual(_othersDrawn.Select(o => o.Track), ReferenceEqualityComparer.Instance),
+            Others: !others.SequenceEqual(_othersDrawn),
             RevealOthers: _revealOthers,
             Colour: !ReferenceEquals(colours, _coloursDrawn),
             Colours: colours);
 
+        // One whose title changed is added anew, as when another turns out to start at the same time.
         static OtherTrack[] Without(IReadOnlyList<OtherTrack> some, IReadOnlyList<OtherTrack> those) =>
-            some.Where(s => !those.Any(t => ReferenceEquals(t.Track, s.Track))).ToArray();
+            some.Where(s => !those.Contains(s)).ToArray();
     }
 
     // The addresses the map knows the related partfields by; those with nothing to draw have none.

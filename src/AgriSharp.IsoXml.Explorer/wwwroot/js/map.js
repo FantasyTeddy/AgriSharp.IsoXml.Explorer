@@ -1150,9 +1150,10 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
                 showGrid(reducedMotion() ? 0 : 400);
             }
         },
-        // Shows a track, or none for null: see trackFeatures for `bytes` and `parts`; `trackBounds` is [west, south, east,
-        // north]. If `reveal`, also moves the map to the track when it is not fully in view.
-        // `times` holds when each position was recorded, as little-endian 64-bit floating-point numbers.
+        // Shows a track, or none for null: `bytes` holds the `values` of trackFeatures as little-endian 64-bit floating-point
+        // numbers, for `parts` see there; `trackBounds` is [west, south, east, north]. If `reveal`, also moves the map to the
+        // track when it is not fully in view.
+        // `times` holds when each position was recorded, as such numbers too.
         setTrack(bytes, parts, times, trackBounds, reveal) {
             // Copied, as a Float64Array needs an offset that is a multiple of 8.
             const coordinates = bytes ? new Float64Array(bytes.slice().buffer) : null;

@@ -491,6 +491,50 @@ public class MapStateTests
         Assert.Equal(2, state.OthersOnMap.Count);
     }
 
+    [Fact]
+    public async Task Stops_reading_the_TimeLogs_of_a_task_left_for_one_read_before()
+    {
+        var (opened, task) = await OpenSeveralAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        state.Show(opened, task);
+        await state.ReadTrackAsync(() => { });
+
+        // Held back, so that it is still being read when the task is left.
+        var release = await opened.HoldForChangeAsync();
+        var others = state.ReadOthersAsync(() => Assert.Fail("Stopped for the other task."));
+        state.Show(opened, Task(opened, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        release();
+        await others;
+        Assert.Null(opened.ResultOf(task.TimeLogs[1]));
+        Assert.NotNull(state.Track);
+    }
+
+    [Fact]
+    public async Task Names_a_track_anew_when_another_turns_out_to_start_at_the_same_time()
+    {
+        var (opened, task) = await OpenSeveralAsync();
+        task.TimeLogs[2].FileName = task.TimeLogs[1].FileName;
+        var state = new MapState();
+        state.Show(opened, task);
+        await state.ReadTrackAsync(() => { });
+        state.ChooseValue(0);
+        var titles = new List<string[]>();
+        await state.ReadOthersAsync(() =>
+        {
+            var changes = state.Changes();
+            titles.Add([.. changes.AddedTracks!.Select(t => t.Title)]);
+            Assert.True(changes.Colour);
+            state.SendingOthers(changes);
+            state.SendingColours(changes);
+        });
+        Assert.Equal([1, 2], titles.Select(t => t.Length));
+        Assert.NotEqual(titles[0][0], titles[1][0]);
+        Assert.False(state.Changes().Others);
+    }
+
     // The example, whose first task with a TimeLog gets a second, that of another task, and a third that cannot be read.
     private static async Task<(OpenedTaskData Opened, IsoTask Task)> OpenSeveralAsync()
     {

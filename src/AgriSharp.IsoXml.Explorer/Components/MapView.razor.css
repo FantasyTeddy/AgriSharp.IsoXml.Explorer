@@ -184,9 +184,13 @@
     }
 }
 
+/* As wide as what it lists, so that it covers little of the map. */
 .map-legends {
-    flex: none;
+    flex: 0 1 auto;
+    align-self: flex-start;
+    max-width: 100%;
     min-height: 0;
+    overflow: auto;
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -194,14 +198,6 @@
     box-shadow: var(--shadow);
     font-size: var(--text-sm);
     pointer-events: auto;
-}
-
-/* As wide as what it lists, so that it covers little of the map. */
-.map-legends {
-    flex: 0 1 auto;
-    align-self: flex-start;
-    max-width: 100%;
-    overflow: auto;
 }
 
 .map-legends[hidden] {
