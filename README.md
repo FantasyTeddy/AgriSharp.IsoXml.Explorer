@@ -12,7 +12,7 @@ There is nothing to install, and there are two examples to try it with.
 <a href="https://fantasyteddy.github.io/AgriSharp.IsoXml.Explorer/">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="src/AgriSharp.IsoXml.Explorer/wwwroot/img/workspace-dark.webp">
-  <img src="src/AgriSharp.IsoXml.Explorer/wwwroot/img/workspace-light.webp" width="1280" alt="The example open in ISOXML Explorer: the list of partfields and tasks, the map with the grid and the track of a task, and the task's details.">
+  <img src="src/AgriSharp.IsoXml.Explorer/wwwroot/img/workspace-light.webp" width="1280" alt="The example open in ISOXML Explorer: the list of partfields and tasks, the map with a task's grid and its track coloured by the rate, the rate's chart below it, and the task's details.">
 </picture>
 </a>
 
@@ -27,7 +27,8 @@ an export per folder, it asks which to open.
   a TimeLog recorded.
 - **Tasks and devices:** when, where and with what each task is done, and each device's elements with their values in the
   device's own units.
-- **TimeLogs:** charts of the recorded values over time, linked to the track on the map.
+- **TimeLogs:** charts of the recorded values over time, linked to the track on the map. Choose a value to colour the
+  tracks by it, and pin charts to compare them.
 - **Problems:** what is wrong with the data, grouped by kind, with links to the elements and to an explanation of each
   kind.
 - **Details:** a summary of every partfield, task, farm, product and so on, and all its properties, including content

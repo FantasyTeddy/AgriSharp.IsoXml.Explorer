@@ -210,6 +210,11 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     let selected = null;
     let withBasemap = basemap.isOn();
     let styleLoaded = false;
+    // On a phone it would cover much of the map; the user opens it.
+    if (matchMedia('(width < 40rem)').matches) {
+        legend.open = false;
+    }
+
     let palette = colours(container, legend);
     let disposed = false;
     // The grid shown, if any: { colours (one byte per cell, row by row from the south), rows, columns, bounds, url }.

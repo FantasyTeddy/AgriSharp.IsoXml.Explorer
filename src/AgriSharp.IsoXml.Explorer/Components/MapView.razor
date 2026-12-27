@@ -57,6 +57,12 @@
                     layout or a TimeLog.
                 </p>
             }
+            else if (_state is { Extent: null, TrackChoice: not null, HasTrack: false })
+            {
+                <p class="muted">
+                    No partfield of the set has a boundary, line or point to show, and the chosen task has no track.
+                </p>
+            }
             else if (Set.Fields.Bounds is null)
             {
                 <p class="muted">
@@ -113,14 +119,15 @@
             }
         </div>
         @* What the colours of the track and the grid stand for first, then what else the map draws. Open at first, so
-           that colours never lack their meaning; folded, it stays so. The script reads the swatches, also hidden ones. *@
+           that colours never lack their meaning, but on a phone, where it covers much of the map: the script folds it
+           there. Then it stays as the user leaves it. The script reads the swatches, also hidden ones. *@
         <details class="map-legends" open hidden="@(!HasLegend)" @ref="_legend">
         <summary>Legend</summary>
         @if (_state.Colours is { } colours)
         {
             var track = colours.Legend(Names);
             <div class="map-scale">
-                <p class="map-scale-title">Track: <strong>@track.Title</strong> @(track.Unit ?? (track.Raw ? "raw values" : "no unit"))</p>
+                <p class="map-scale-title">@(colours.Others.Count > 0 ? "All TimeLogs" : "Track"): <strong>@track.Title</strong> @(track.Unit ?? (track.Raw ? "raw values" : "no unit"))</p>
                 @if (track.Strip is { } strip)
                 {
                     @Strip(strip, "Legend of the track", "map-key-value", track.Keys.FirstOrDefault(k => k.Key == "none"))

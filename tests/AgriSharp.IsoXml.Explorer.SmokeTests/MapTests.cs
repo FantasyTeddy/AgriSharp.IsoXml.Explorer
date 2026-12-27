@@ -661,6 +661,9 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.GotoAsync(new Uri(_page.Url).GetLeftPart(UriPartial.Path) + "#select=TSK1&scope=TSK1");
         // The bar that says what is highlighted takes height too.
         await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Button, new() { Name = "Clear" })).ToBeVisibleAsync();
+        // On a phone, the legend would cover much of the map: it starts folded.
+        await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(_page.Locator(".map-legends[open]")).ToHaveCountAsync(width < 640 ? 0 : 1);
         await Expect(_page.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         var separator = _page.GetByRole(AriaRole.Separator, new() { Name = "Height of the TimeLog" });
         await separator.PressAsync("Home");
@@ -950,6 +953,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-value", "true");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         var legend = _page.GetByRole(AriaRole.List, new() { Name = "Legend of the track" });
+        await Expect(_page.Locator(".map-legends")).ToContainTextAsync("All TimeLogs: Yield t/ha");
         await Expect(legend.Locator("li")).ToHaveCountAsync(6);
         await Expect(legend).ToBeVisibleAsync();
         // Nothing else to explain in this partfield.
@@ -1095,6 +1099,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         var dock = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
         await Expect(dock.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "6");
         await Expect(_page.Locator(".map-frame")).ToHaveCountAsync(0);
+        await Expect(_page.Locator(".map-panel")).ToContainTextAsync("and the chosen task has no track.");
 
         // Over a chart, the wheel scrolls the list, and zooms only with Ctrl.
         var body = dock.Locator(".timelog-body");

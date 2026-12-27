@@ -105,24 +105,16 @@
             var series = shown.Track.Series;
             <HelpButton Id="timelog-help" Title="About the charts">
                 <p>
-                    Choose a value to see only its chart and the pinned ones@(HasMap ? ", and the tracks on the map coloured by it. The map's legend says what the colours stand for" : "").
+                    Choose a value to see only its chart@(HasMap ? " and to colour the tracks on the map by it" : ""). Pinned charts stay on top, to compare them.
                 </p>
                 <p>
-                    Pin charts to compare them: they stay on top, one below the other at the same times. A value that never changed
-                    has no chart.
+                    Point at a chart to read the values at that moment. Ctrl and the mouse wheel zoom all charts at once;
+                    drag a chart to move along the time.
                 </p>
                 <p>
                     Values are in the device's units where the device states them, else in the data dictionary's
-                    if you loaded it.
-                </p>
-                <p>
-                    With its name, each value has the least and the most it was. Point at a chart to read all values
-                    at that moment, or the least and the most in that step of @Step(series.Step). A value stays as last
+                    if you loaded it. Each step of @Step(series.Step) shows the least and the most in it. A value stays as last
                     recorded until a record holds another, and the line breaks where no record was made.
-                </p>
-                <p>
-                    Rate, yield, speed and area come first, then the other values that change, then those that
-                    stay the same.
                 </p>
                 <p>
                     Times are as the TimeLog writes them, which states no time zone.
@@ -132,7 +124,6 @@
                     }
                 </p>
                 <p>The TimeLog has @Counts.Of(shown.Track.Records, "record", "records"). @(OnMap ? shown.Track.Drawn : null)</p>
-                <p>Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.</p>
             </HelpButton>
         }
     </div>

@@ -576,13 +576,16 @@ public class MapStateTests
         state.ShowTrack(true);
         Assert.NotNull(state.Colours);
 
-        // A task whose TimeLog does not log it: all values again.
+        // A task whose TimeLog does not log it: all values, until one that logs it is back.
         state.Show(opened, Task(opened, "Mowing"));
         await state.ReadTrackAsync(() => { });
         Assert.Null(state.Value);
         Assert.Null(state.Colours);
+        state.Show(opened, Task(opened, "Wheat harvest"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal("Yield", state.Colours!.Legend(null).Title);
 
-        // One that cannot be read offers no values: none stays chosen.
+        // One that cannot be read offers no values: none is chosen until another is.
         var (_, again) = await OpenAsync();
         Task(again, "Wheat harvest").TimeLogs.Add(new IsoTimeLog { FileName = "TLG09999", Type = IsoTimeLogType.Binary });
         state.Show(again, Task(again, "Wheat harvest"));
@@ -594,6 +597,7 @@ public class MapStateTests
         Assert.Null(state.Value);
         state.ChooseTrack(0);
         await state.ReadTrackAsync(() => { });
+        Assert.NotNull(state.Value);
 
         state.ChooseValue(0);
         state.ChooseValue(99);

@@ -198,9 +198,12 @@ public sealed class MapState
 
     /// <summary>
     /// The value chosen among those of the TimeLog, which colours the tracks; <see langword="null"/> for all, which
-    /// leaves them plain. Another TimeLog or task keeps it if it logs it too.
+    /// leaves them plain. Another TimeLog or task keeps it if it logs it too; else it is back with one that logs it.
     /// </summary>
     public LoggedValue? Value { get; private set; }
+
+    // The value last chosen, also while the TimeLog does not log it.
+    private LoggedValue? _chosenValue;
 
     /// <summary>
     /// The pinned values, whose charts stay on top: their positions among those of the TimeLog, in the order they were
@@ -284,7 +287,7 @@ public sealed class MapState
             {
                 // Another file: its track lies elsewhere, and is brought into view like one just chosen.
                 TrackChoice = null;
-                Value = null;
+                Value = _chosenValue = null;
                 Pinned = [];
                 _pins.Clear();
             }
@@ -375,7 +378,7 @@ public sealed class MapState
     {
         if (TimeLog is { Track.Series.Logged: var logged } && (index is null || (index >= 0 && index < logged.Count)))
         {
-            Value = index is { } chosen ? logged[chosen] : null;
+            Value = _chosenValue = index is { } chosen ? logged[chosen] : null;
         }
     }
 
@@ -545,7 +548,7 @@ public sealed class MapState
             TimeLog = read.Track is { } track ? new ShownTrack(set, choice, track) : null;
             TrackFailure = read.Failure;
             // None for a TimeLog that cannot be read, too: it offers no values, and so no way back to all of them.
-            Value = Value is { } value ? Track?.Series.Find(value) : null;
+            Value = _chosenValue is { } value ? Track?.Series.Find(value) : null;
             FindPinned();
 
             if (Track?.Bounds is { } bounds)
