@@ -119,6 +119,14 @@ function options(element, series, start, step, buckets, colours) {
     };
 }
 
+// ECharts stops every turn of the wheel over a chart, also one that does not zoom, so that the list would not scroll:
+// it gets only those with Ctrl.
+function scrollWithoutCtrl(event) {
+    if (!event.ctrlKey) {
+        event.stopPropagation();
+    }
+}
+
 const shown = new Map();
 // Counts the calls of render, so that one overtaken while ECharts loads draws nothing.
 let renders = 0;
@@ -140,6 +148,8 @@ export async function render(list, start, step, buckets, series) {
         .map(({ element, data }) => {
             const chart = echarts.init(element, null, { renderer: 'canvas' });
             chart.group = 'timelog';
+            // The same function each time: drawn again, the element does not get it twice.
+            element.addEventListener('wheel', scrollWithoutCtrl, { capture: true, passive: true });
             return { chart, element, data };
         });
     const draw = () => {

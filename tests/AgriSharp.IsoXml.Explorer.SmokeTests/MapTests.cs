@@ -810,6 +810,38 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-others", "");
     }
 
+    [Fact]
+    public async Task Fills_the_view_with_a_TimeLog_that_has_no_map_above_it()
+    {
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(new FilePayload
+        {
+            Name = "nowhere.zip",
+            MimeType = "application/zip",
+            Buffer = Recording("<TLG A=\"TLG00001\" C=\"1\"/>", ("TLG00001.XML", RecordingHeader(positions: false)), ("TLG00001.BIN", RecordingLog(10, positions: false))),
+        });
+        var dock = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
+        await Expect(dock.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "6");
+        await Expect(_page.Locator(".map-frame")).ToHaveCountAsync(0);
+
+        // Over a chart, the wheel scrolls the list, and zooms only with Ctrl.
+        var body = dock.Locator(".timelog-body");
+        const string Zoomed = "() => { const zoom = echarts.getInstanceByDom(document.querySelector('[data-chart]')).getOption().dataZoom[0]; return zoom.end - zoom.start < 100; }";
+        await dock.Locator("[data-chart]").First.HoverAsync();
+        await _page.Keyboard.DownAsync("Control");
+        await _page.Mouse.WheelAsync(0, -200);
+        await _page.WaitForFunctionAsync(Zoomed);
+        await _page.Keyboard.UpAsync("Control");
+        Assert.Equal(0, await body.EvaluateAsync<double>("e => e.scrollTop"));
+        await _page.Mouse.WheelAsync(0, 100);
+        await _page.WaitForFunctionAsync("() => document.querySelector('.timelog-body').scrollTop > 50");
+
+        // Nothing shares the height with it, so there is no separator to drag.
+        await Expect(dock.GetByRole(AriaRole.Separator)).ToHaveCountAsync(0);
+        var view = (await _page.Locator(".view-map").BoundingBoxAsync())!;
+        var box = (await dock.BoundingBoxAsync())!;
+        Assert.Equal(view.Y + view.Height, box.Y + box.Height, 1f);
+    }
+
     // A task with three TimeLogs side by side and a fourth far away, and one without any.
     private static byte[] RecordingsBeside() => Recording(
         string.Concat(Enumerable.Range(1, 4).Select(i => $"<TLG A=\"TLG0000{i}\" C=\"1\"/>")) + "</TSK><TSK A=\"TSK2\" B=\"Empty\" G=\"1\">",
