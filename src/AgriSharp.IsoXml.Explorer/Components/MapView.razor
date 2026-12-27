@@ -28,6 +28,7 @@
                                 The map shows the grid of the chosen task and the track of its TimeLog, where the machine
                                 recorded its positions. Switched off, the grid or track stays hidden for the tasks chosen
                                 next. Click a cell to see what it holds. What the TimeLog recorded is below the map.
+                                @OtherTimeLogs
                             </p>
                         }
                         else if (_state.Extent is not null && Set.Grids.Count > 0)
@@ -42,7 +43,7 @@
                             <p>
                                 The map shows the track of the chosen task's TimeLog, where the machine recorded its
                                 positions; switched off, it stays hidden for the tasks chosen next. What the TimeLog
-                                recorded is below the map.
+                                recorded is below the map. @OtherTimeLogs
                             </p>
                         }
                     </HelpButton>
@@ -123,6 +124,7 @@
             <li hidden="@(!Has("guidance"))"><span class="map-key map-key-dashed" data-key="guidance"></span> Guidance line</li>
             <li hidden="@(!Has("point"))"><span class="map-key map-key-point" data-key="point"></span> Point</li>
             <li hidden="@(_state.TrackOnMap is not { Points: > 0 })"><span class="map-key map-key-line" data-key="track"></span> Track of the TimeLog</li>
+            <li hidden="@(_state.OthersOnMap.Count == 0)"><span class="map-key map-key-line map-key-other" data-key="track-other"></span> Other TimeLogs of the task</li>
         </ul>
         @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
         {
@@ -258,11 +260,16 @@
             }
             @if (_state.HasTrack)
             {
-                <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.TrackOn ? "true" : "false")" @onclick="ToggleTrack">
+                <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.TrackOn ? "true" : "false")" @onclick="ToggleTrackAsync">
                     <Icon Name="track" /> Track
                 </button>
             }
         </div>;
+
+    // Only where a task has several.
+    private string? OtherTimeLogs => Set.Set.TaskData.Tasks.Any(t => t.TimeLogs.Count > 1)
+        ? "If the task has several TimeLogs, the tracks of the others are paler; click one to choose its TimeLog."
+        : null;
 
     private readonly MapState _state = new();
     private ElementReference _frame;
@@ -350,7 +357,7 @@
     // Whether the chosen task has a grid or track to switch.
     private bool HasLayers => _state.TaskGrid is not null || _state.HasTrack;
 
-    private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.TrackOnMap is { Points: > 0 } || _state.GridMap is not null;
+    private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.TrackOnMap is { Points: > 0 } || _state.OthersOnMap.Count > 0 || _state.GridMap is not null;
 
     protected override void OnParametersSet()
     {
@@ -407,6 +414,10 @@
         {
             await ReadTrackAsync();
         }
+        else if (_state.OthersPending)
+        {
+            await ReadOthersAsync();
+        }
     }
 
     // A large TimeLog takes a minute or more: the page shows how far it has come at each of the read's pauses. What was
@@ -417,7 +428,11 @@
         StateHasChanged();
         await reading;
         StateHasChanged();
+        await ReadOthersAsync();
     }
+
+    // The task's other TimeLogs, each drawn once it is read.
+    private Task ReadOthersAsync() => _state.ReadOthersAsync(StateHasChanged);
 
     private async Task ToggleGridAsync()
     {
@@ -428,7 +443,11 @@
         }
     }
 
-    private void ToggleTrack() => _state.ShowTrack(!_state.TrackOn);
+    private Task ToggleTrackAsync()
+    {
+        _state.ShowTrack(!_state.TrackOn);
+        return ReadOthersAsync();
+    }
 
     // One of the chosen task's several TimeLogs, by its position among them.
     private async Task ChooseTimeLogAsync(int index)
@@ -540,6 +559,25 @@
                 StateHasChanged();
             }
         }
+
+        changes = _state.Changes();
+        if (changes.Others)
+        {
+            _state.SendingOthers(changes);
+            try
+            {
+                foreach (var other in changes.AddedTracks!)
+                {
+                    await _map.InvokeVoidAsync("addOther", other.Id, other.Title, other.Track.Coordinates, other.Track.Parts, Bounds(other.Track.Bounds!));
+                }
+
+                await _map.InvokeVoidAsync("showOthers", changes.OtherTracks!.Select(o => o.Id).ToArray(), changes.RevealOthers);
+            }
+            catch (JSException)
+            {
+                // The chosen TimeLog's track, and what is below the map, stay.
+            }
+        }
     }
 
     // Zooms, or fills the screen with the map or leaves it.
@@ -561,7 +599,7 @@
     // Shows the partfields, and the grid and track shown, all of them.
     private async Task FitAsync()
     {
-        if (_map is not null && MapBounds.Around([_state.Extent, _state.GridMap?.Bounds, _state.TrackOnMap?.Bounds]) is { } bounds)
+        if (_map is not null && MapBounds.Around([_state.Extent, _state.GridMap?.Bounds, _state.TrackOnMap?.Bounds, .. _state.OthersOnMap.Select(o => o.Track.Bounds)]) is { } bounds)
         {
             try
             {
@@ -594,6 +632,17 @@
             await OnSelect.InvokeAsync(target);
             _popupFor = Narrow ? target.Element as IsoPartfield : null;
             StateHasChanged();
+        }
+    }
+
+    /// <summary>The track of another of the chosen task's TimeLogs was clicked on the map: that TimeLog is chosen.</summary>
+    [JSInvokable]
+    public async Task ChooseTimeLog(int id)
+    {
+        _state.ChooseOther(id);
+        if (_state.TrackPending)
+        {
+            await ReadTrackAsync();
         }
     }
 

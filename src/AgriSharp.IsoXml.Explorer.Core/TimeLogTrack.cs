@@ -240,6 +240,12 @@ public sealed record ShownTrack(OpenedTaskData Set, TrackChoice Choice, TimeLogT
         : TaskOverview.Short(TimeLogClock.OffsetOf(Choice.Task, Track.Series.Start, Track.Series.End - Track.Series.Step));
 }
 
+/// <summary>The track of one of the chosen task's other TimeLogs, which the map draws paler than the chosen one's.</summary>
+/// <param name="Id">The TimeLog's position in <see cref="OpenedTaskData.Tracks"/>, by which the map knows it.</param>
+/// <param name="Title">How the map names it, e.g. "TimeLog 2027-06-02 08:00:00".</param>
+/// <param name="Track">The track.</param>
+public sealed record OtherTrack(int Id, string Title, TimeLogTrack Track);
+
 /// <summary>The track of a TimeLog as the map draws it, or why it cannot be read.</summary>
 /// <param name="Track">The track, or <see langword="null"/> if it cannot be read.</param>
 /// <param name="Failure">Why it cannot be read, e.g. a TimeLog file the set lacks.</param>
@@ -264,6 +270,9 @@ public sealed class TrackReading
     /// another track.
     /// </summary>
     public Task<TrackRead?> Completion { get; internal set; } = null!;
+
+    /// <summary>The result, once there is one; <see langword="null"/> until then, and for a read that was stopped.</summary>
+    public TrackRead? Result { get; internal set; }
 
     internal CancellationTokenSource Stop { get; } = new();
 

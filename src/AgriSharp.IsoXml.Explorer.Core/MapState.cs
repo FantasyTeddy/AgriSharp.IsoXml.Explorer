@@ -32,6 +32,12 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// </param>
 /// <param name="FitScope">Whether to show all of them: the scope is another element, or the partfields were shown in full.</param>
 /// <param name="ScopeShown">The scope the related partfields are of.</param>
+/// <param name="OtherTracks">
+/// The tracks of the task's other TimeLogs to show; empty for none, e.g. while tracks are switched off.
+/// </param>
+/// <param name="AddedTracks">Those of them that the map does not show yet.</param>
+/// <param name="Others">Whether they are other ones than the map shows.</param>
+/// <param name="RevealOthers">Whether to bring them into view with the chosen one's: their task was just chosen.</param>
 public sealed record MapChanges(
     OpenedTaskData? Set,
     bool Fields,
@@ -49,13 +55,18 @@ public sealed record MapChanges(
     bool Scope = false,
     IReadOnlyList<string>? Related = null,
     bool FitScope = false,
-    ScopeContents? ScopeShown = null);
+    ScopeContents? ScopeShown = null,
+    IReadOnlyList<OtherTrack>? OtherTracks = null,
+    IReadOnlyList<OtherTrack>? AddedTracks = null,
+    bool Others = false,
+    bool RevealOthers = false);
 
 /// <summary>
 /// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, or the chosen
 /// task's partfield; the chosen task's grid and TimeLog; their content once read, a clicked cell, and why something
 /// cannot be shown. Only the chosen task's grid and TimeLog are shown, so that the map, the TimeLog below it and the
-/// details are about the same task. The grid and the TimeLog's track can be switched off; the TimeLog is read and shown
+/// details are about the same task. If the task has several TimeLogs, one is chosen; the tracks of the others are read
+/// after it, one after another, and drawn paler. The grid and the TimeLog's track can be switched off; the TimeLog is read and shown
 /// below the map all the same.
 /// </summary>
 /// <remarks>
@@ -72,6 +83,8 @@ public sealed class MapState
     private bool _reveal;
     private OpenedTaskData? _trackFor;
     private bool _revealTrack;
+    private bool _revealOthers;
+    private int _othersTurn;
     private TrackReading? _listening;
     private Action? _onProgress;
 
@@ -86,6 +99,7 @@ public sealed class MapState
     private string? _clicked;
     private GridMap? _gridDrawn;
     private TimeLogTrack? _trackDrawn;
+    private IReadOnlyList<OtherTrack> _othersDrawn = [];
     private ScopeContents? _scopeDrawn;
     private IsoElement? _scopeFitted;
     private IReadOnlyList<string>? _related;
@@ -127,12 +141,13 @@ public sealed class MapState
     public bool TrackOn { get; private set; } = true;
 
     /// <summary>
-    /// What the map shows at first: the partfields, or without them the grids and the track read; <see langword="null"/>
+    /// What the map shows at first: the partfields, or without them the grids and the tracks read; <see langword="null"/>
     /// for nothing. The last track read of the set still counts until another is read, also while it is read again for
     /// a converted revision, so that the map stays.
     /// </summary>
     public MapBounds? Extent => Set is null ? null : Set.Fields.Bounds ?? MapBounds.Around(Set.Grids.Select(g => g.Extent)
-        .Append(Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, Set) ? last.Bounds : null)));
+        .Append(Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, Set) ? last.Bounds : null))
+        .Concat(OthersRead().Select(o => o.Track.Bounds)));
 
     // Where the last track read of a set lies.
     private (OpenedTaskData Set, MapBounds Bounds)? _lastTrack;
@@ -168,6 +183,15 @@ public sealed class MapState
     /// <summary>The track the map draws: the chosen one once read, unless tracks are switched off or the map could not draw it.</summary>
     public TimeLogTrack? TrackOnMap => TrackOn && !TrackPending && TrackNotDrawnReason is null ? Track : null;
 
+    /// <summary>
+    /// The tracks of the chosen task's other TimeLogs that the map draws, as far as they are read
+    /// (<see cref="ReadOthersAsync"/>).
+    /// </summary>
+    public IReadOnlyList<OtherTrack> OthersOnMap => TrackOn ? OthersRead().ToArray() : [];
+
+    /// <summary>Whether other TimeLogs of the chosen task may still be to be read (<see cref="ReadOthersAsync"/>).</summary>
+    public bool OthersPending { get; private set; }
+
     /// <summary>Why the chosen TimeLog cannot be read, or <see langword="null"/>.</summary>
     public string? TrackFailure { get; private set; }
 
@@ -175,10 +199,12 @@ public sealed class MapState
     public string? TrackNotDrawnReason { get; private set; }
 
     /// <summary>
-    /// Whether there is a track to switch on or off: a TimeLog is chosen that is still being read, or whose positions
+    /// Whether there is a track to switch on or off: a TimeLog of the chosen task is still to be read, or its positions
     /// make a line.
     /// </summary>
-    public bool HasTrack => TrackChoice is not null && (TrackPending || (TrackFailure is null && Track is not { Points: 0 }));
+    public bool HasTrack => TrackChoice is not null
+        && (TrackPending || (TrackFailure is null && Track is not { Points: 0 })
+            || Others().Any(o => Set!.ResultOf(o.Choice.TimeLog) is null or { Track.Points: > 0 }));
 
     /// <summary>Whether the chosen TimeLog is still to be read (<see cref="ReadTrackAsync"/>).</summary>
     public bool TrackPending { get; private set; }
@@ -229,6 +255,7 @@ public sealed class MapState
 
             // The same TimeLog in another revision lies where it did while it is read again.
             _lastTrack = TrackChoice is not null && bounds is not null ? (set, bounds) : null;
+            _revealOthers = false;
         }
 
         if (!ReferenceEquals(_followed, selected))
@@ -263,6 +290,7 @@ public sealed class MapState
             TrackChoice = track;
             TrackPending = true;
             _revealTrack = track is not null;
+            _revealOthers = track is not null;
         }
     }
 
@@ -274,12 +302,15 @@ public sealed class MapState
     }
 
     /// <summary>
-    /// Switches the track on the map on or off; the setting stays for the TimeLogs chosen next. The TimeLog stays chosen.
+    /// Switches the tracks on the map on or off; the setting stays for the tasks chosen next. The TimeLog stays chosen.
+    /// While they are off, the task's other TimeLogs are not read.
     /// </summary>
     public void ShowTrack(bool on)
     {
         TrackOn = on;
         TrackNotDrawnReason = null;
+        // Those shown before are not brought into view again.
+        _revealOthers &= Others().Any(o => Set!.ResultOf(o.Choice.TimeLog) is null);
         _revealTrack = on && (TrackPending || TrackProgress is not null || Track?.Bounds is not null);
     }
 
@@ -287,11 +318,64 @@ public sealed class MapState
     public void ChooseTrack(int index)
     {
         var tracks = TaskTracks;
-        if (index >= 0 && index < tracks.Count && !ReferenceEquals(tracks[index], TrackChoice))
+        if (index >= 0 && index < tracks.Count)
         {
-            TrackChoice = tracks[index];
+            Choose(tracks[index], reveal: true);
+        }
+    }
+
+    /// <summary>
+    /// The track of another TimeLog of the chosen task was clicked on the map (<see cref="OtherTrack.Id"/>): it is chosen,
+    /// and the map need not bring it into view.
+    /// </summary>
+    public void ChooseOther(int id)
+    {
+        if (Others().FirstOrDefault(o => o.Id == id) is { Choice: { } choice })
+        {
+            Choose(choice, reveal: false);
+        }
+    }
+
+    private void Choose(TrackChoice choice, bool reveal)
+    {
+        if (!ReferenceEquals(choice, TrackChoice))
+        {
+            TrackChoice = choice;
             TrackPending = true;
-            _revealTrack = true;
+            _revealTrack = reveal;
+            _revealOthers = false;
+        }
+    }
+
+    // The chosen task's TimeLogs but the chosen one, with their positions among the set's.
+    private IEnumerable<(int Id, TrackChoice Choice)> Others() => Set is { } set && TrackChoice is { } chosen
+        ? set.Tracks.Select((t, i) => (i, t)).Where(o => ReferenceEquals(o.t.Task, chosen.Task) && !ReferenceEquals(o.t, chosen))
+        : [];
+
+    // Those of them that are read and have a line to draw.
+    private IEnumerable<OtherTrack> OthersRead()
+    {
+        var others = Others().Where(o => Set!.ResultOf(o.Choice.TimeLog)?.Track is { Points: > 0 }).ToList();
+        if (others.Count == 0)
+        {
+            yield break;
+        }
+
+        // Named as the picker names them.
+        var tracks = TaskTracks;
+        var starts = new Dictionary<IsoTimeLog, DateTime>(ReferenceEqualityComparer.Instance);
+        foreach (var timeLog in tracks.Select(t => t.TimeLog))
+        {
+            if (Set!.ResultOf(timeLog)?.Track?.Series is { Buckets: > 0 } series)
+            {
+                starts[timeLog] = series.Start;
+            }
+        }
+
+        var titles = tracks.Zip(TrackChoice.Labels(tracks, starts)).ToDictionary(t => t.First, t => t.Second);
+        foreach (var (id, choice) in others)
+        {
+            yield return new OtherTrack(id, $"TimeLog {titles[choice]}", Set!.ResultOf(choice.TimeLog)!.Track!);
         }
     }
 
@@ -326,6 +410,8 @@ public sealed class MapState
         TrackFailure = null;
         TrackNotDrawnReason = null;
         TrackProgress = null;
+        OthersPending = false;
+        _othersTurn++;
         StopListening();
         _reading = null;
         if (TrackChoice is not { } choice || Set is not { } set)
@@ -383,6 +469,49 @@ public sealed class MapState
             }
 
             _revealTrack &= Track?.Bounds is not null;
+            OthersPending = true;
+        }
+    }
+
+    /// <summary>
+    /// Reads the chosen task's other TimeLogs, one after another, once the chosen one is read and while tracks are
+    /// switched on; <paramref name="read"/> is called after each. It ends when another TimeLog is chosen, which starts it
+    /// anew after that one.
+    /// </summary>
+    public async Task ReadOthersAsync(Action read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        if (!OthersPending || !TrackOn || TrackPending || Set is not { } set)
+        {
+            return;
+        }
+
+        OthersPending = false;
+        var turn = ++_othersTurn;
+        while (Others().Select(o => o.Choice.TimeLog).FirstOrDefault(t => set.ResultOf(t) is null) is { } next)
+        {
+            if (!TrackOn)
+            {
+                // Read on once they are switched on again.
+                OthersPending = true;
+                return;
+            }
+
+            // The page's state: carry on where the page runs.
+            var result = await set.ReadTrack(next).Completion.ConfigureAwait(true);
+            if (turn != _othersTurn || TrackPending || !ReferenceEquals(set, Set))
+            {
+                return;
+            }
+
+            if (result is null)
+            {
+                // Stopped for a change of the set that did not come about: read again when the page renders next.
+                OthersPending = true;
+                return;
+            }
+
+            read();
         }
     }
 
@@ -432,6 +561,7 @@ public sealed class MapState
     {
         var address = Chosen is { } chosen && Set is not null ? ElementAddress.Of(Set.Set, new ElementTarget(chosen, null))?.ToString() : null;
         var fields = !ReferenceEquals(_drawn, Set) || !ReferenceEquals(_drawnFields, Set?.Fields);
+        var others = OthersOnMap;
         return new MapChanges(
             Set,
             Fields: fields,
@@ -450,7 +580,14 @@ public sealed class MapState
             Scope: !ReferenceEquals(_scopeDrawn, Scope) || (fields && Scope is not null),
             Related: Related(),
             FitScope: Scope is not null && (!ReferenceEquals(_scopeFitted, Scope.Scope) || (fields && !ReferenceEquals(_drawn, Set))),
-            ScopeShown: Scope);
+            ScopeShown: Scope,
+            OtherTracks: others,
+            AddedTracks: Without(others, _othersDrawn),
+            Others: !others.Select(o => o.Track).SequenceEqual(_othersDrawn.Select(o => o.Track), ReferenceEqualityComparer.Instance),
+            RevealOthers: _revealOthers);
+
+        static OtherTrack[] Without(IReadOnlyList<OtherTrack> some, IReadOnlyList<OtherTrack> those) =>
+            some.Where(s => !those.Any(t => ReferenceEquals(t.Track, s.Track))).ToArray();
     }
 
     // The addresses the map knows the related partfields by; those with nothing to draw have none.
@@ -524,6 +661,13 @@ public sealed class MapState
         }
     }
 
+    /// <summary>The map is about to be told the tracks of the other TimeLogs, as <paramref name="changes"/> said.</summary>
+    public void SendingOthers(MapChanges changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        _othersDrawn = changes.OtherTracks ?? [];
+    }
+
     /// <summary>The map could not show the track of <paramref name="changes"/>; the TimeLog's values stay.</summary>
     public void TrackNotDrawn(MapChanges changes, string reason)
     {
@@ -550,6 +694,7 @@ public sealed class MapState
         _marked = null;
         _gridDrawn = null;
         _trackDrawn = null;
+        _othersDrawn = [];
         _scopeDrawn = null;
         _scopeFitted = null;
     }

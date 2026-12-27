@@ -202,9 +202,9 @@ public class MapStateTests
         state.Show(opened, partfields[0]);
 
         var first = state.Changes();
-        Assert.Equal(new MapChanges(opened, true, opened.Fields, true, "PFD1", true, false, null, false, false, null, false), first);
+        Assert.Equal(new MapChanges(opened, true, opened.Fields, true, "PFD1", true, false, null, false, false, null, false, OtherTracks: [], AddedTracks: []), first);
         state.FieldsSent(first);
-        Assert.Equal(new MapChanges(opened, false, opened.Fields, false, "PFD1", true, false, null, false, false, null, false, true), state.Changes());
+        Assert.Equal(new MapChanges(opened, false, opened.Fields, false, "PFD1", true, false, null, false, false, null, false, true, OtherTracks: [], AddedTracks: []), state.Changes());
 
         state.Clicked("PFD2");
         state.Show(opened, partfields[1]);
@@ -399,6 +399,107 @@ public class MapStateTests
         await state.ReadTrackAsync(() => { });
         Assert.Equal((true, true), (state.Changes().Track, state.Changes().RevealTrack));
         Assert.Equal(ExampleSet.MowingRecords, state.Changes().TimeLogTrack!.Records);
+    }
+
+    [Fact]
+    public async Task Draws_the_tracks_of_the_other_TimeLogs_of_the_task_after_the_chosen_one()
+    {
+        var (opened, task) = await OpenSeveralAsync();
+        var state = new MapState();
+        state.Show(opened, task);
+        await state.ReadTrackAsync(() => { });
+        Assert.Empty(state.OthersOnMap);
+        Assert.False(state.Changes().Others);
+        Assert.True(state.OthersPending);
+
+        // One after another; the one that cannot be read is left out.
+        var drawn = new List<int>();
+        await state.ReadOthersAsync(() => drawn.Add(state.OthersOnMap.Count));
+        Assert.Equal([1, 1], drawn);
+        var other = Assert.Single(state.OthersOnMap);
+        Assert.StartsWith("TimeLog 20", other.Title, StringComparison.Ordinal);
+        var changes = state.Changes();
+        Assert.Equal((true, true), (changes.Others, changes.RevealOthers));
+        Assert.Same(other.Track, Assert.Single(changes.AddedTracks!).Track);
+        state.SendingOthers(changes);
+        Assert.False(state.Changes().Others);
+
+        // Switched off and on again, they do not move the map.
+        state.ShowTrack(false);
+        Assert.Equal((true, 0), (state.Changes().Others, state.Changes().OtherTracks!.Count));
+        state.ShowTrack(true);
+        Assert.False(state.Changes().RevealOthers);
+
+        // Clicked on the map: it is the chosen one, at once, and the first one of the others.
+        state.ChooseOther(other.Id);
+        Assert.True(state.TrackPending);
+        await state.ReadTrackAsync(() => { });
+        Assert.Same(other.Track, state.TrackOnMap);
+        changes = state.Changes();
+        Assert.Equal((false, false), (changes.RevealTrack, changes.RevealOthers));
+        Assert.Same(opened.Tracks[0].TimeLog, state.TaskTracks[0].TimeLog);
+        Assert.Equal(0, Assert.Single(changes.AddedTracks!).Id);
+
+        // Another task has its own.
+        state.Show(opened, Task(opened, "Mowing"));
+        Assert.Empty(state.OthersOnMap);
+    }
+
+    [Fact]
+    public async Task Reads_the_other_TimeLogs_only_while_tracks_are_on()
+    {
+        var (opened, task) = await OpenSeveralAsync();
+        var state = new MapState();
+        state.ShowTrack(false);
+        state.Show(opened, task);
+        await state.ReadTrackAsync(() => { });
+        await state.ReadOthersAsync(() => Assert.Fail("Not read while tracks are off."));
+        Assert.Null(opened.ResultOf(task.TimeLogs[1]));
+        Assert.True(state.HasTrack);
+
+        // Switched on, and off again while one is read: that one is finished, the next waits.
+        state.ShowTrack(true);
+        var reading = state.ReadOthersAsync(() => { });
+        state.ShowTrack(false);
+        await reading;
+        Assert.NotNull(opened.ResultOf(task.TimeLogs[1]));
+        Assert.Null(opened.ResultOf(task.TimeLogs[2]));
+        Assert.Empty(state.OthersOnMap);
+        Assert.True(state.OthersPending);
+
+        state.ShowTrack(true);
+        await state.ReadOthersAsync(() => { });
+        Assert.NotNull(opened.ResultOf(task.TimeLogs[2]));
+        Assert.Single(state.OthersOnMap);
+    }
+
+    [Fact]
+    public async Task Stops_reading_the_other_TimeLogs_for_one_just_chosen()
+    {
+        var (opened, task) = await OpenSeveralAsync();
+        var state = new MapState();
+        state.Show(opened, task);
+        await state.ReadTrackAsync(() => { });
+        var others = state.ReadOthersAsync(() => Assert.Fail("Stopped for the one chosen."));
+
+        state.ChooseTrack(2);
+        await state.ReadTrackAsync(() => { });
+        await others;
+        Assert.NotNull(state.TrackFailure);
+        Assert.True(state.OthersPending);
+        await state.ReadOthersAsync(() => { });
+        Assert.Equal(2, state.OthersOnMap.Count);
+    }
+
+    // The example, whose first task with a TimeLog gets a second, that of another task, and a third that cannot be read.
+    private static async Task<(OpenedTaskData Opened, IsoTask Task)> OpenSeveralAsync()
+    {
+        var (_, opened) = await OpenAsync();
+        var task = opened.Set.TaskData.Tasks.First(t => t.TimeLogs.Count > 0);
+        var other = opened.Set.TaskData.Tasks.Last(t => t.TimeLogs.Count > 0).TimeLogs[0];
+        task.TimeLogs.Add(new IsoTimeLog { FileName = other.FileName, Type = IsoTimeLogType.Binary });
+        task.TimeLogs.Add(new IsoTimeLog { FileName = "TLG09999", Type = IsoTimeLogType.Binary });
+        return (opened, task);
     }
 
     [Fact]

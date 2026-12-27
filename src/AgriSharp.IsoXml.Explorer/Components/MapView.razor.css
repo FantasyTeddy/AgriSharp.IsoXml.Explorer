@@ -266,7 +266,13 @@
 
 .map-key[data-key="point"] { background-color: var(--map-point); }
 
-.map-key[data-key="track"] { background-color: var(--map-track); }
+.map-key[data-key="track"],
+.map-key[data-key="track-other"] { background-color: var(--map-track); }
+
+/* As pale as js/map.js draws them. */
+.map-key-other {
+    opacity: 0.6;
+}
 
 .map-key[data-grid="ramp-1"] { background-color: var(--map-ramp-1); }
 

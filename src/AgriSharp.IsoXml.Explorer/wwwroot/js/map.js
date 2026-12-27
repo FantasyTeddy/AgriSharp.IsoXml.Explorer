@@ -1,7 +1,7 @@
 // The map of the open set's partfields, drawn with MapLibre GL JS from GeoJSON that .NET builds (FieldMap), of one
-// grid, as an image of one pixel per cell coloured as .NET says (GridMap), and of one TimeLog's track, from the
-// positions .NET kept (TimeLogTrack). MapLibre is
-// loaded from this site the first time a map is shown. The background comes from OpenFreeMap while the user leaves it
+// grid, as an image of one pixel per cell coloured as .NET says (GridMap), and of the tracks of a task's TimeLogs, one
+// of them chosen, from the positions .NET kept (TimeLogTrack). MapLibre is loaded from this site the first time a map
+// is shown. The background comes from OpenFreeMap while the user leaves it
 // on (basemap.js); otherwise, and if it cannot be loaded, the map has a plain background and requests nothing.
 import * as basemap from './basemap.js';
 
@@ -143,12 +143,15 @@ export function focus(container) {
     return canvas !== null && document.activeElement === canvas;
 }
 
+// How pale the tracks of a task's other TimeLogs are, as in the legend (MapView.razor.css).
+const otherOpacity = 0.6;
+
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
 // a partfield is clicked; Inspect(latitude, longitude) when the map is clicked while a grid is shown, which returns what
 // the cell there holds, '' for a click that reads nothing and chooses nothing, or null for one that is not on the grid;
 // DescribeCell(row, column) for the cell under the pointer; CellClosed() when the tip of a clicked cell is closed;
 // BasemapFailed() when the background cannot be loaded; FullscreenChanged(full) when the map's frame fills the screen or
-// leaves it; and Dismiss() when a click finds no partfield. `popup`, which the page shows for a clicked partfield, is kept
+// leaves it; ChooseTimeLog(id) when the track of another TimeLog is clicked; and Dismiss() when a click finds nothing. `popup`, which the page shows for a clicked partfield, is kept
 // beside the point clicked; `tip` shows what a grid cell holds, by the pointer or where a cell was clicked, and off
 // the grid names the partfield pointed at.
 // `container.dataset.drawn` is 'true' once the partfields are drawn on the current background,
@@ -158,6 +161,7 @@ export function focus(container) {
 // of the grid shown ('' for none), `container.dataset.pointedCell` and `container.dataset.pinnedCell` the cells
 // outlined as pointed at and clicked, as 'row,column' ('' for none),
 // `container.dataset.related` the partfields related to the scope, separated by spaces (absent without a scope),
+// `container.dataset.others` the ids of the other TimeLogs' tracks shown, separated by spaces,
 // `container.dataset.track` the number of positions of the track shown ('' for none), `container.dataset.moment` the
 // position of the track marked for a moment pointed at ('' for none), `container.dataset.kept` whether what the map
 // keeps in view while its size changes is in view, `container.dataset.zoom` the zoom level.
@@ -176,6 +180,56 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     // The track shown, if any: { data (GeoJSON), bounds }; and whether to bring it into view once the style has loaded.
     let track = null;
     let revealTrack = false;
+    // The tracks of the task's other TimeLogs, by id: { feature, bounds, title }, drawn paler below the chosen one's.
+    const others = new Map();
+    const addedOthers = new Set();
+    // The one pointed at, drawn as strongly as the chosen one's; null for none. A feature state, as the lines need not
+    // be laid out anew for it.
+    let pointedOther = null;
+    // Whether the user moved the map since a track was last brought into view: the others then leave the view alone.
+    let moved = false;
+    const otherData = () => ({ type: 'FeatureCollection', features: [...others.values()].map((other) => other.feature) });
+    const otherLineOpacity = ['case', ['boolean', ['feature-state', 'pointed'], false], 1, otherOpacity];
+    // Another TimeLog's track at a point of the map, unless the chosen one's or a line or point of a partfield lies there.
+    // On a grid, whose cells are clicked too, only right on the line.
+    const otherAt = (point) => {
+        const reach = grid ? 1 : 4;
+        const hit = others.size > 0 && point ? at([[point.x - reach, point.y - reach], [point.x + reach, point.y + reach]], ['point', 'guidance', 'line', 'area', 'track', 'track-other'])[0] : null;
+        return hit?.layer.id === 'track-other' ? hit.properties : null;
+    };
+    const pointOther = (id) => {
+        if (id !== pointedOther) {
+            if (map.getSource('track-other')) {
+                map.removeFeatureState({ source: 'track-other' });
+                if (id !== null) {
+                    map.setFeatureState({ source: 'track-other', id }, { pointed: true });
+                }
+            }
+
+            pointedOther = id;
+        }
+    };
+    // Widens the view to the other tracks near the chosen one's, unless the user has moved the map. One that would make
+    // the view span more than `farthest` metres is left out, e.g. the drive to the next field: the field would be tiny.
+    // [assumption: a span chosen for the map, larger than most fields]
+    const farthest = 5000;
+    const showAllTracks = (duration) => {
+        const metresPerDegree = 111_195;
+        let box = track?.bounds;
+        for (const { bounds: other } of others.values()) {
+            const wider = box ? [Math.min(box[0], other[0]), Math.min(box[1], other[1]), Math.max(box[2], other[2]), Math.max(box[3], other[3])] : other;
+            const width = (wider[2] - wider[0]) * Math.cos(wider[1] * Math.PI / 180);
+            if (!box || Math.max(width, wider[3] - wider[1]) * metresPerDegree <= farthest) {
+                box = wider;
+            }
+        }
+
+        // Without a track of the chosen TimeLog, nothing was brought into view yet.
+        if (box && (!moved || !track)) {
+            showBounds(box, duration);
+        }
+    };
+    let revealOthers = false;
     // The page may have moved on, e.g. to another set; nothing is left to tell.
     const tell = (method, ...args) => dotnet.invokeMethodAsync(method, ...args).catch(() => { });
 
@@ -368,7 +422,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         }
     };
     const overlay = () => ({
-        sources: { fields: { type: 'geojson', data } },
+        sources: { fields: { type: 'geojson', data }, 'track-other': { type: 'geojson', data: otherData() } },
         layers: [
             { id: 'field-fill', type: 'fill', source: 'fields', filter: ['==', ['get', 'kind'], 'field'], paint: { 'fill-color': palette.field, 'fill-opacity': fieldFill() } },
             { id: 'field-selected', type: 'fill', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'fill-color': palette.field, 'fill-opacity': fillOpacity(0.55) } },
@@ -379,6 +433,9 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             { id: 'field-selected-casing', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.background, 'line-width': 7 } },
             { id: 'field-selected-outline', type: 'line', source: 'fields', filter: ['all', ['==', ['get', 'kind'], 'field'], ['==', ['get', 'address'], selected ?? '']], paint: { 'line-color': palette.selected, 'line-width': 3 } },
             { id: 'area', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'area'], paint: { 'line-color': palette.area, 'line-width': 1.5, 'line-dasharray': [2, 1.5], 'line-opacity': featureOpacity() } },
+            // Above the partfields and the grid; the chosen TimeLog's track is added above them.
+            { id: 'track-other-casing', type: 'line', source: 'track-other', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': palette.background, 'line-width': 4 } },
+            { id: 'track-other', type: 'line', source: 'track-other', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': palette.track, 'line-width': 2, 'line-opacity': otherLineOpacity } },
             // A border in the background's colour keeps lines readable on cells of a similar colour.
             { id: 'line-casing', type: 'line', source: 'fields', filter: ['in', ['get', 'kind'], ['literal', ['line', 'guidance']]], paint: { 'line-color': palette.background, 'line-width': 4 } },
             { id: 'line', type: 'line', source: 'fields', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': palette.line, 'line-width': 2, 'line-opacity': featureOpacity() } },
@@ -456,7 +513,10 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         // Added to each style as it loads, also to OpenFreeMap's, which are given by address; its own fonts stay.
         map.setFontFaces({ ...map.getStyle()['font-faces'], ...fontFaces });
         const own = overlay();
-        map.addSource('fields', own.sources.fields);
+        for (const [id, source] of Object.entries(own.sources)) {
+            map.addSource(id, source);
+        }
+
         for (const layer of own.layers) {
             map.addLayer(layer);
         }
@@ -482,6 +542,11 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             }
         }
 
+        if (revealOthers) {
+            revealOthers = false;
+            showAllTracks(0);
+        }
+
         map.once('idle', () => { container.dataset.drawn = 'true'; });
     });
     // The background could not be loaded, e.g. without a connection: show the partfields on a plain one.
@@ -500,9 +565,16 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
         return present.length > 0 ? map.queryRenderedFeatures(where, { layers: present }) : [];
     };
 
-    // A click on a cell of the grid shows what the cell holds, and the chosen task stays chosen. Elsewhere, a click
+    // A click on the track of another TimeLog chooses that TimeLog. A click on a cell of the grid shows what the cell holds, and the chosen task stays chosen. Elsewhere, a click
     // chooses the partfield under it: a point or line near the click first, then the area it lies in.
     map.on('click', async (event) => {
+        const other = otherAt(event.point);
+        if (other) {
+            closeTip(true);
+            tell('ChooseTimeLog', other.id);
+            return;
+        }
+
         // The page asks the library which cell the position lies in, so that a click on a cell edge picks the cell the
         // library would.
         if (grid) {
@@ -647,26 +719,28 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             updateCells();
         }
     };
+    // On the track of another TimeLog (`other`, its feature's properties), the tip names that one, by its start.
     // Off the grid's rectangle, the tip names the partfield pointed at (`field`, its feature's properties), which its
     // label may not show where names would overlap; a name dismissed with Escape stays hidden while the pointer stays
     // on that partfield.
     let namedField = null;
     let dismissedName = null;
-    const hover = async (lngLat, field) => {
+    const hover = async (lngLat, field, other) => {
         if (pinned) {
             return;
         }
 
-        const cell = grid && lngLat ? cellAt(lngLat) : null;
+        const cell = grid && lngLat && !other ? cellAt(lngLat) : null;
         if (!cell) {
+            const named = other ?? field;
             hovered = null;
-            namedField = field?.address ?? null;
+            namedField = other ? `track ${other.id}` : field?.address ?? null;
             if (namedField !== dismissedName) {
                 dismissedName = null;
             }
 
-            if (field && lngLat && namedField !== dismissedName) {
-                showTip(field.title, lngLat);
+            if (named && lngLat && namedField !== dismissedName) {
+                showTip(named.title, lngLat);
             } else {
                 hideTip();
             }
@@ -740,18 +814,21 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     map.getCanvas().addEventListener('pointermove', onPointer);
     map.on('mousemove', (event) => {
         const field = at(event.point, ['field-fill'])[0]?.properties;
-        map.getCanvas().style.cursor = field ? 'pointer' : '';
+        const other = otherAt(event.point);
+        map.getCanvas().style.cursor = field || other ? 'pointer' : '';
+        pointOther(touching ? null : other?.id ?? null);
         markRow(field?.address ?? null);
         // Outlined as when its row is pointed at, so that pointing at either marks both.
         link(touching ? null : field?.address ?? null);
-        hover(event.lngLat, field ?? null);
-        pointCell(touching ? null : event.lngLat);
+        hover(event.lngLat, field ?? null, other);
+        pointCell(touching || other ? null : event.lngLat);
         pointTrack(event.point, event.lngLat);
     });
     map.on('mouseout', () => {
         markRow(null);
         link(null);
-        hover(null, null);
+        hover(null, null, null);
+        pointOther(null);
         pointCell(null);
         pointTrack(null, null);
     });
@@ -860,6 +937,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
     map.on('moveend', (event) => {
         if (!event.refitting && !event.revealing && !(event[0] instanceof ResizeObserverEntry)) {
             target = viewTarget();
+            moved = true;
         }
     });
     // Whether the area kept is in view, once the map is still, for tests; '' from a change of size until then, and
@@ -1009,6 +1087,7 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
             // Copied, as a Float64Array needs an offset that is a multiple of 8.
             const coordinates = bytes ? new Float64Array(bytes.slice().buffer) : null;
             track = bytes ? withTimes({ data: trackData(coordinates, parts), bounds: trackBounds, coordinates, parts }, new Float64Array(times.slice().buffer)) : null;
+            moved &&= !(track && reveal);
             moment = -1;
             container.dataset.moment = '';
             // A moment pointed at on the last track is gone from the charts too.
@@ -1030,6 +1109,38 @@ export async function create(container, legend, popup, tip, geoJson, bounds, dot
                 if (reveal) {
                     showBounds(track.bounds, reducedMotion() ? 0 : 400);
                 }
+            }
+        },
+        // Adds the track of another of the task's TimeLogs, drawn once `showOthers` is called: see setTrack; `title` names
+        // it in the tip.
+        addOther(id, title, bytes, parts, trackBounds) {
+            const [feature] = trackData(new Float64Array(bytes.slice().buffer), parts).features;
+            others.set(id, { feature: { ...feature, id, properties: { id, title } }, bounds: trackBounds });
+            addedOthers.add(id);
+        },
+        // Shows the added tracks with these ids and removes the others. If `reveal`, also widens the view to
+        // those near the chosen one's, unless the user has moved the map since that was brought into view.
+        showOthers(ids, reveal) {
+            const removed = [...others.keys()].filter((known) => !ids.includes(known));
+            for (const id of removed) {
+                others.delete(id);
+            }
+
+            const added = [...addedOthers].filter((id) => others.has(id));
+            addedOthers.clear();
+
+            container.dataset.others = ids.join(' ');
+            if (!styleLoaded) {
+                revealOthers = reveal;
+                return;
+            }
+
+            // Only what changed, so that the others are not sent to MapLibre's worker again.
+            map.getSource('track-other')?.updateData({ remove: [...removed, ...added], add: added.map((id) => others.get(id).feature) });
+            container.dataset.drawn = 'false';
+            map.once('idle', () => { container.dataset.drawn = 'true'; });
+            if (reveal) {
+                showAllTracks(reducedMotion() ? 0 : 400);
             }
         },
         setBasemap(on) {

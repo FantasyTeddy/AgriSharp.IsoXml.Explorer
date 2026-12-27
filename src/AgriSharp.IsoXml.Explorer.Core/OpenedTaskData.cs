@@ -274,7 +274,7 @@ public sealed class OpenedTaskData
 #pragma warning disable VSTHRD003 // See ReadGridAsync.
                 await unchanging.WaitAsync(reading.Stop.Token).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
-                return new TrackRead(await TimeLogTrack.ReadAsync(set, reading.TimeLog, reading.Report, TrackWorkSlice, reading.Stop.Token).ConfigureAwait(false), null);
+                return reading.Result = new TrackRead(await TimeLogTrack.ReadAsync(set, reading.TimeLog, reading.Report, TrackWorkSlice, reading.Stop.Token).ConfigureAwait(false), null);
             }
             catch (OperationCanceledException) when (reading.Stop.IsCancellationRequested)
             {
@@ -282,10 +282,13 @@ public sealed class OpenedTaskData
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return new TrackRead(null, ErrorText.For(ex));
+                return reading.Result = new TrackRead(null, ErrorText.For(ex));
             }
         }
     }
+
+    /// <summary>What reading a TimeLog gave, or <see langword="null"/> while it is not read.</summary>
+    public TrackRead? ResultOf(IsoTimeLog timeLog) => _trackReads.GetValueOrDefault(timeLog)?.Result;
 
     /// <summary>
     /// Stops the track being read, if any, e.g. when no track is chosen any more or another set is shown; it is read

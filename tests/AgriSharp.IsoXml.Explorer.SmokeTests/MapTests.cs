@@ -629,12 +629,13 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.Keyboard.PressAsync("Escape");
         await dock.GetByRole(AriaRole.Button, new() { Name = "TimeLog", Exact = true }).ClickAsync();
 
-        // One without positions: its values are charted, and there is no track to switch.
+        // One without positions: its values are charted, and the map keeps the others' tracks.
         await picker.SelectOptionAsync("2");
-        await Expect(dock.Locator(".timelog-body")).ToContainTextAsync("3 records, none with a position, so the map shows no track.");
+        await Expect(dock.Locator(".timelog-body")).ToContainTextAsync("3 records, none with a position, so it has no track on the map.");
         await Expect(dock.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "6");
         await Expect(map).ToHaveAttributeAsync("data-track", "");
-        await Expect(track).ToHaveCountAsync(0);
+        await Expect(map).ToHaveAttributeAsync("data-others", "0 1");
+        await Expect(track).ToBeVisibleAsync();
 
         // One that cannot be read: why, and the others can still be picked.
         await picker.SelectOptionAsync("3");
@@ -763,6 +764,61 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
     private static byte[] Recording() => Recording(
         "<TLG A=\"TLG00001\" C=\"1\"/>", ("TLG00001.XML", RecordingHeader()), ("TLG00001.BIN", RecordingLog(10)));
 
+    [Fact]
+    public async Task Draws_the_tracks_of_a_tasks_other_TimeLogs_and_chooses_one_by_a_click()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "beside.zip", MimeType = "application/zip", Buffer = RecordingsBeside() });
+        var map = _page.Locator(".map");
+        var picker = _page.GetByRole(AriaRole.Combobox, new() { Name = "TimeLog of the task" });
+        await TreeItem("Baling").ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-others", "1 2 3");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        await Expect(map).ToHaveAttributeAsync("data-kept", "true");
+
+        // Three lie side by side, the first in the west, and are in view: the last of them is near the eastern edge. It is
+        // found by its tip. The fourth, 21 km away, does not zoom the map out.
+        var box = (await map.BoundingBoxAsync())!;
+        var (x, y) = (0f, box.Y + (box.Height / 2));
+        var tip = _page.Locator(".map-tip");
+        for (x = box.X + (box.Width / 2) + 20; x < box.X + box.Width; x += 2)
+        {
+            await _page.Mouse.MoveAsync(x, y);
+            if (await tip.IsVisibleAsync() && await tip.TextContentAsync() == "TimeLog 2023-10-22 12:00:00")
+            {
+                break;
+            }
+        }
+
+        var zoom = await map.GetAttributeAsync("data-zoom");
+        await _page.Mouse.ClickAsync(x, y);
+        await Expect(picker).ToHaveValueAsync("2");
+        await Expect(map).ToHaveAttributeAsync("data-others", "0 1 3");
+        await Expect(map).ToHaveAttributeAsync("data-zoom", zoom!);
+
+        // The switch hides them all.
+        var track = _page.GetByRole(AriaRole.Button, new() { Name = "Track", Exact = true });
+        await track.ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-others", "");
+        await Expect(map).ToHaveAttributeAsync("data-track", "");
+        await track.ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-others", "0 1 3");
+
+        // Another task's, or none: gone.
+        await TreeItem("Empty").ClickAsync();
+        await Expect(map).ToHaveAttributeAsync("data-others", "");
+    }
+
+    // A task with three TimeLogs side by side and a fourth far away, and one without any.
+    private static byte[] RecordingsBeside() => Recording(
+        string.Concat(Enumerable.Range(1, 4).Select(i => $"<TLG A=\"TLG0000{i}\" C=\"1\"/>")) + "</TSK><TSK A=\"TSK2\" B=\"Empty\" G=\"1\">",
+        [.. Enumerable.Range(1, 4).SelectMany(i => new (string, byte[])[]
+        {
+            ($"TLG0000{i}.XML", RecordingHeader()),
+            ($"TLG0000{i}.BIN", RecordingLog((uint)(9 + i), east: i == 4 ? 3_000_000 : i * 3000)),
+        })]);
+
     // The same task with four TimeLogs: one as above, one cut off in its last record, one without positions, and one whose
     // records are missing.
     private static byte[] Recordings() => Recording(
@@ -788,7 +844,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         "<TIM A=\"\" D=\"4\">" + (positions ? "<PTN A=\"\" B=\"\" D=\"\"/>" : null)
         + string.Concat(Enumerable.Range(1, RecordedValues).Select(v => $"<DLV A=\"{v:X4}\" B=\"\" C=\"DET1\"/>")) + "</TIM>");
 
-    private static byte[] RecordingLog(uint hour, bool positions = true)
+    private static byte[] RecordingLog(uint hour, bool positions = true, int east = 0)
     {
         using var log = new MemoryStream();
         using (var writer = new BinaryWriter(log, Encoding.UTF8, leaveOpen: true))
@@ -800,7 +856,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
                 if (positions)
                 {
                     writer.Write(500_000_000 + (i * 1000));
-                    writer.Write(100_000_000);
+                    writer.Write(100_000_000 + east);
                     writer.Write((byte)15);
                 }
 
