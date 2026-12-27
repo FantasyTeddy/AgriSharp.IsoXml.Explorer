@@ -165,8 +165,17 @@
     column-gap: var(--space-2);
 }
 
-.timelog-title {
+.timelog-name {
+    display: flex;
     grid-area: name;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--text-sm);
+}
+
+.timelog-title {
     /* As high as the pin beside it. */
     line-height: 1.75rem;
     margin: 0;
@@ -175,7 +184,7 @@
 
 .timelog-pin {
     grid-area: pin;
-    align-self: center;
+    align-self: start;
     justify-self: end;
     width: 1.75rem;
     height: 1.75rem;
@@ -200,9 +209,20 @@
     grid-area: detail;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: var(--space-2);
+    column-gap: var(--space-1);
     min-width: 0;
     font-size: var(--text-sm);
+}
+
+.timelog-detail ::deep .icon {
+    flex: none;
+    align-self: center;
+    width: 1rem;
+    height: 1rem;
+}
+
+.timelog-note {
+    margin-left: var(--space-1);
 }
 
 .timelog-range {
@@ -219,6 +239,9 @@
 
 .timelog-chart {
     grid-area: chart;
+    /* As wide as the columns, without a say in how they share the width: what is drawn in it has a fixed one. */
+    width: 0;
+    min-width: 100%;
     height: 10rem;
     margin-top: var(--space-1);
 }
@@ -296,36 +319,47 @@
         grid-template: "name name pin" auto "detail range range" auto "chart chart chart" 1fr / minmax(0, 1fr) auto auto;
     }
 
-    /* In one row, so that the charts beside each other start at the same height; all but the DDI gives way, first the
-       dictionary's name, which its popover also has, and last the device element. */
+    /* Each in one row, so that the charts beside each other start at the same height: the dictionary's name, which its
+       popover also has, gives way before the title, and the note and the device before the device element. */
+    .timelog-name,
     .timelog-detail {
         flex-wrap: nowrap;
-        white-space: nowrap;
     }
 
     .timelog-fact {
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     /* So much more that the next loses not even the part of a pixel that would shorten it. */
+    .timelog-dictionary,
+    .timelog-device,
     .timelog-note {
         flex-shrink: 1000000;
     }
 
-    .timelog-dictionary {
-        flex-shrink: 1000000000000;
+    /* A long name leaves room for the rest of the row. */
+    .timelog-device {
+        max-width: 12rem;
     }
 }
 
 /* From 43rem. */
 @media (43rem <= width <= 62.5rem), (width >= 86rem) {
+    /* Apart from the name: both are grey. */
+    .timelog-stacked .timelog-detail,
+    .timelog-constant .timelog-detail {
+        margin-left: var(--space-3);
+    }
+
+    /* The name and the device share the width where both are long; what is left over is empty. */
     .timelog-charts .timelog-stacked {
-        grid-template: "name detail range pin" auto "chart chart chart chart" 1fr / auto minmax(0, 1fr) auto auto;
+        grid-template: "name detail . range pin" auto "chart chart chart chart chart" 1fr / auto auto 1fr auto auto;
     }
 
     .timelog-charts .timelog-constant {
-        grid-template: "name range detail pin" auto / auto auto minmax(0, 1fr) auto;
+        grid-template: "name range detail . pin" auto / auto auto auto 1fr auto;
     }
 }
 

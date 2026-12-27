@@ -24,10 +24,10 @@ public class TimeLogSeriesTests
         Assert.Equal(0, series.NotLogged);
         Assert.Equal(
             [
-                ("Rate", "Boom", "DDI 1", "l/ha, by the Sprayer", "l/ha", 0, "from 150 l/ha to 250 l/ha"),
-                ("Total area", "Sprayer", "DDI 116", "ha, by the Sprayer", "ha", 2, "from 0.01 ha to 5.84 ha"),
+                ("Rate", "Sprayer", "Boom", "DDI 1", "l/ha, by the Sprayer", "l/ha", 0, "from 150 l/ha to 250 l/ha"),
+                ("Total area", null, "Sprayer", "DDI 116", "ha, by the Sprayer", "ha", 2, "from 0.01 ha to 5.84 ha"),
             ],
-            series.Show(null).Select(v => (v.Title, v.Origin, v.Ddi?.Text, v.Shown, v.Unit, v.Decimals, v.Range)));
+            series.Show(null).Select(v => (v.Title, v.Device, v.Origin, v.Ddi?.Text, v.Shown, v.Unit, v.Decimals, v.Range)));
         Assert.Equal([("150", "250", false), ("0.01", "5.84", false)], series.Show(null).Select(v => (v.Least, v.Most, v.Constant)));
         Assert.All(series.Show(null), v => Assert.Equal(2 * 637, v.Values.Length));
         // The rate is recorded only when it changes, and holds until the next; nothing is recorded in the 25 s turns,
@@ -80,6 +80,22 @@ public class TimeLogSeriesTests
         Assert.All(values[..20], v => Assert.Equal(5, v));
         Assert.All(values[20..200], v => Assert.Null(v));
         Assert.Equal([5, 5], values[200..]);
+    }
+
+    [Fact]
+    public async Task Names_the_element_that_stands_for_the_device_as_the_device()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        set.TaskData.Devices.SelectMany(d => d.Elements).Single(e => e.Designator == "Sprayer").Designator = "Main";
+        foreach (var data in set.TaskData.Devices.SelectMany(d => d.ProcessData))
+        {
+            data.Designator = "Logged";
+        }
+
+        var series = (await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token)).Series;
+
+        Assert.Equal([("Sprayer", "Boom"), (null, "Sprayer")], series.Show(null).Select(v => (v.Device, v.Origin)));
+        Assert.Equal(["Logged, Boom", "Logged, Sprayer"], series.Names(null));
     }
 
     [Fact]

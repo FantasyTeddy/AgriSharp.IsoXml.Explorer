@@ -164,28 +164,38 @@
                         var value = _values[index];
                         var pinned = Pinned.Contains(index);
                         <li @key="index" class="@(value.Constant ? "timelog-constant" : IsStacked(index) ? "timelog-stacked" : null)">
-                            @* A DDI opens what is known about it as in the devices: from the title if it has a name or
-                               is the title, else from a chip after the element. *@
-                            <h3 class="timelog-title">
-                                @if (InTitle(value))
-                                {
-                                    <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="value.Ddi!" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames">@value.Title</DdiInfo>
-                                }
-                                else
-                                {
-                                    @value.Title
-                                }
-                            </h3>
-                            <div class="muted timelog-detail">
-                                <span class="timelog-fact" title="@value.Origin">@value.Origin</span>
+                            @* What the value is: its title, and beside it the DDI, which opens what is known about it as in
+                               the devices: from the title if it has a name or is the title, else from a chip. *@
+                            <div class="timelog-name">
+                                <h3 class="timelog-title">
+                                    @if (InTitle(value))
+                                    {
+                                        <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="value.Ddi!" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames">@value.Title</DdiInfo>
+                                    }
+                                    else
+                                    {
+                                        @value.Title
+                                    }
+                                </h3>
                                 @if (value.Ddi is { } ddi && !InTitle(value))
                                 {
                                     <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="ddi" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames" />
                                 }
                                 else if (value.Ddi?.Name is { } name && !string.Equals(name, value.Title, StringComparison.OrdinalIgnoreCase))
                                 {
-                                    <span class="timelog-fact timelog-dictionary" title="@name">@name</span>
+                                    <span class="muted timelog-fact timelog-dictionary" title="@name">@name</span>
                                 }
+                            </div>
+                            <div class="muted timelog-detail">
+                                <Icon Name="devices" />
+                                <span class="visually-hidden">Device: </span>
+                                @if (value.Device is { } device)
+                                {
+                                    <span class="timelog-fact timelog-device" title="@device">@device</span>
+                                    <span aria-hidden="true">›</span>
+                                    <span class="visually-hidden">, </span>
+                                }
+                                <span class="timelog-fact timelog-origin" title="@value.Origin">@value.Origin</span>
                                 @if (value.Note is not null)
                                 {
                                     <span class="timelog-fact timelog-note" title="@value.Note">@value.Note</span>

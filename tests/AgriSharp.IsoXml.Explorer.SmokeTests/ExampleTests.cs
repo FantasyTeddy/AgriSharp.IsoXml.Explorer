@@ -398,7 +398,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await logged.GetByRole(AriaRole.Button, new() { Name = "Rate", Exact = true }).ClickAsync();
         await Expect(logged.Locator(".ddi-popover:popover-open")).ToContainTextAsync("Made-up Rate");
         await _page.Keyboard.PressAsync("Escape");
-        await Expect(logged.Locator(".timelog-detail")).ToHaveTextAsync(new Regex(@"^\s*Boom\s*Made-up Rate\s*$"));
+        await Expect(logged.Locator(".timelog-name")).ToHaveTextAsync(new Regex(@"^\s*Rate\s*Made-up Rate\s*$"), new() { UseInnerText = true });
+        await Expect(logged.Locator(".timelog-detail")).ToHaveTextAsync(new Regex(@"Sprayer\s*›[\s,]*Boom\s*$"));
         await Tab("Devices").ClickAsync();
         var devices = _page.Locator(".devices");
         await devices.GetByRole(AriaRole.Button, new() { Name = "Elements 6 of Sprayer", Exact = true }).ClickAsync();

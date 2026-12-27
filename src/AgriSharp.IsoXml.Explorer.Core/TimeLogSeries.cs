@@ -8,7 +8,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>One value of a TimeLog over time, as its chart shows it.</summary>
 /// <param name="Title">What the value is: the name of its process data, or its DDI.</param>
-/// <param name="Origin">The device element that logs it, as far as known.</param>
+/// <param name="Device">The device whose part logs it; <see langword="null"/> if the device as a whole does, or it is not found.</param>
+/// <param name="Origin">What logs it: the device element, or the device as a whole, as far as known.</param>
 /// <param name="Ddi">Its DDI, or <see langword="null"/> for a value of a PGN or one whose DDI cannot be read.</param>
 /// <param name="Note">How it is scaled, if not by the device.</param>
 /// <param name="Shown">How the device shows it, for what is told about the DDI; <see langword="null"/> if the device is not found.</param>
@@ -27,7 +28,7 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="Most">The most value, without its unit.</param>
 /// <param name="Constant">Whether it was the same each time it was logged: nothing to chart.</param>
 public sealed record ValueSeries(
-    string Title, string Origin, DdiLabel? Ddi, string? Note, string? Shown, string? Unit, int Decimals, double?[] Values,
+    string Title, string? Device, string Origin, DdiLabel? Ddi, string? Note, string? Shown, string? Unit, int Decimals, double?[] Values,
     string Range, string Least, string Most, bool Constant);
 
 /// <summary>
@@ -76,11 +77,12 @@ public sealed record LoggedValue(
         };
         // A value read from a PGN is described by it, whatever DDI the header also states: the library reads both.
         var label = Definition.Pgn is null && Definition.Ddi is { } ddi ? ValueText.Label(ddi, names, Device) : null;
+        var device = Element is null || Device is null ? null : ModelTree.Name(Device);
         var origin = label is null || Element is not null
             ? ElementName ?? "no element"
             : $"{ElementName ?? "no element"} (not found in the devices)";
         return new ValueSeries(
-            Title(names), origin, label, note, Device is null ? null : ValueText.ShownBy(scale.Source, scale.Unit, Device),
+            Title(names), string.Equals(device, origin, StringComparison.OrdinalIgnoreCase) ? null : device, origin, label, note, Device is null ? null : ValueText.ShownBy(scale.Source, scale.Unit, Device),
             scale.Unit, scale.Decimals, values, range, scale.Number(Lowest), scale.Number(Highest), Lowest == Highest);
     }
 
@@ -97,8 +99,13 @@ public sealed record LoggedValue(
             : string.IsNullOrWhiteSpace(Data?.ProcessData.Designator) ? ValueText.Ddi(ddi, names, Device)
             : Data.ProcessData.Designator;
 
-    /// <summary>The device element that logs it: by its name, else its ID.</summary>
-    public string? ElementName => string.IsNullOrWhiteSpace(Element?.Element.Designator) ? Definition.DeviceElementId?.ToString() : Element.Element.Designator;
+    /// <summary>
+    /// The device element that logs it: by its name, else its ID; the one that stands for the device is named as the device.
+    /// </summary>
+    public string? ElementName =>
+        Device is not null && Element?.Element.Type == IsoDeviceElementType.Device ? ModelTree.Name(Device)
+        : string.IsNullOrWhiteSpace(Element?.Element.Designator) ? Definition.DeviceElementId?.ToString()
+        : Element.Element.Designator;
 
     /// <summary>Whether another TimeLog's value is this one: the same DDI, or part of a PGN, of the same device element.</summary>
     internal bool IsSameAs(LoggedValue other) =>

@@ -589,35 +589,56 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // The bar has room for all in it.
         Assert.True(await _page.Locator(".timelog-bar").EvaluateAsync<bool>("bar => bar.scrollWidth <= bar.clientWidth"));
 
-        // Nor does what stands in the headings run over each other or cut the device element, also
-        // when a DDI's name is long.
+        // Nor does what stands in the headings run over each other or cut the title or the device
+        // element, also when a DDI's name or a note is long, or all of them are.
         foreach (var pinned in new[] { false, true })
         {
             if (pinned)
             {
                 await _page.GetByRole(AriaRole.Button, new() { Name = "Pin Rate" }).ClickAsync();
                 await Expect(_page.Locator(".timelog-stacked")).ToHaveCountAsync(1);
+                // Drawn again, as what is drawn has a width of its own.
+                await _page.WaitForFunctionAsync("() => { const chart = document.querySelector('.timelog-stacked .timelog-chart'); return chart.querySelector('canvas')?.offsetWidth === chart.clientWidth; }");
             }
 
-            foreach (var name in new[] { "timelog-dictionary", "timelog-note" })
+            foreach (var name in new[] { "timelog-dictionary", "timelog-note", "all" })
             {
                 var spoilt = await _page.EvaluateAsync<bool>("""
                 name => {
                     const heading = document.querySelector('.timelog-charts li');
-                    const fact = heading.querySelector('.timelog-detail').lastElementChild;
-                    const note = heading.querySelector('.timelog-fact').cloneNode();
-                    note.textContent = 'A name of the data dictionary that is far too long to fit into the row it stands in, whatever its width';
-                    fact.after(note);
-                    note.classList.add(name);
-                    const element = heading.querySelector('.timelog-fact');
-                    // Any part of a pixel too narrow, it is shortened.
+                    const first = heading.querySelector(name === 'timelog-dictionary' ? '.timelog-title' : '.timelog-origin');
+                    const long = heading.querySelector('.timelog-origin').cloneNode();
+                    long.className = `timelog-fact ${name === 'all' ? 'timelog-note' : name}`;
+                    long.textContent = name !== 'timelog-dictionary' ? 'scaled by the data dictionary'
+                        : 'A name that is far too long to fit into the row it stands in, whatever its width in this window';
+                    first.after(long);
+                    const changed = [];
+                    const say = (part, words) => {
+                        const texts = document.createTreeWalker(heading.querySelector(part), NodeFilter.SHOW_TEXT);
+                        while (texts.nextNode()) {
+                            if (texts.currentNode.data.trim()) {
+                                changed.push([texts.currentNode, texts.currentNode.data]);
+                                texts.currentNode.data = words;
+                                return;
+                            }
+                        }
+                    };
+                    if (name === 'all') {
+                        say('.timelog-title', 'Application rate actual');
+                        say('.timelog-device', 'A sprayer with a long name');
+                        say('.timelog-origin', 'Section 12 left');
+                    }
+                    // Any part of a pixel too narrow, it is shortened, or goes to a second line.
                     const text = document.createRange();
-                    text.selectNodeContents(element);
-                    const cut = text.getBoundingClientRect().width > element.getBoundingClientRect().width + 0.01;
-                    const range = heading.querySelector('.timelog-range').getBoundingClientRect();
-                    const box = note.getBoundingClientRect();
-                    note.remove();
-                    return cut || box.right > range.left && box.left < range.right && box.bottom > range.top + 1 && box.top < range.bottom - 1;
+                    text.selectNodeContents(first);
+                    const cut = text.getBoundingClientRect().width > first.getBoundingClientRect().width + 0.01 || first.getBoundingClientRect().height > 32;
+                    const parts = ['.timelog-title', '.timelog-dictionary', '.timelog-detail', '.timelog-range', '.timelog-pin']
+                        .map(part => heading.querySelector(part)?.getBoundingClientRect()).filter(box => box);
+                    const over = parts.some((a, i) => parts.slice(i + 1)
+                        .some(b => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1));
+                    long.remove();
+                    changed.forEach(([text, was]) => text.data = was);
+                    return cut || over;
                 }
                 """, name);
                 Assert.False(spoilt);

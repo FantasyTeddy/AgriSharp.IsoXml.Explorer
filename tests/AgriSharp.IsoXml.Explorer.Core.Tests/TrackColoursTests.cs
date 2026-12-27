@@ -107,7 +107,7 @@ public class TrackColoursTests
     public void Names_values_with_the_same_title_by_their_elements_and_then_by_number()
     {
         var series = Series(Value(device: 1), Value(device: 2), Value(device: 2), Value(device: 1, ddi: 5));
-        Assert.Equal(["DDI 1, DET1", "DDI 1, DET2 (1)", "DDI 1, DET2 (2)", "DDI 5"], series.Names(null));
+        Assert.Equal(["DDI 1, DVC1", "DDI 1, DVC2 (1)", "DDI 1, DVC2 (2)", "DDI 5"], series.Names(null));
     }
 
     private static LoggedValue Value(int device = 1, ushort ddi = 1, ushort number = 0)
