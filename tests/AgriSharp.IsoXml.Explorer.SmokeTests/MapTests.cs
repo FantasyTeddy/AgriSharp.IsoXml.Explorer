@@ -435,9 +435,10 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "true");
 
-        // What it holds is in the dock below the map: its values, charted, and how many records it has.
+        // What it holds is in the dock below the map: its values, charted; the help says how many records it has.
         var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
-        await Expect(values.Locator(".timelog-body")).ToContainTextAsync("973 records; 973 positions drawn");
+        await Expect(values.Locator(".timelog-bar")).ToContainTextAsync("The TimeLog has 973 records.");
+        await Expect(values.Locator(".timelog-body")).Not.ToContainTextAsync("973 records");
         await Expect(values.GetByRole(AriaRole.Combobox, new() { Name = "TimeLog of the task" })).ToHaveCountAsync(0);
         await Expect(values.GetByRole(AriaRole.Button, new() { Name = "found while reading" })).ToHaveCountAsync(0);
         await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex(@"^\s*2027-03-16 .+ UTC\+1\s*$"));
@@ -683,7 +684,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // Its only task is chosen, without a step to go back to, and its track drawn, though its status is "not available".
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Baling");
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
-        await Expect(_page.Locator(".timelog-body")).ToContainTextAsync("3 records; 3 positions drawn");
+        await Expect(_page.Locator(".timelog-bar")).ToContainTextAsync("The TimeLog has 3 records.");
 
         // More values than are charted at first: the button for more, read out in full, does not make the page scroll.
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Show 2 more" })).ToHaveCountAsync(1);
@@ -701,7 +702,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Sowing");
         await _page.Locator("input[type=file]").First.SetInputFilesAsync(
             new FilePayload { Name = "recording.zip", MimeType = "application/zip", Buffer = Recording() });
-        await Expect(_page.Locator(".timelog-body")).ToContainTextAsync("3 records; 3 positions drawn");
+        await Expect(_page.Locator(".timelog-bar")).ToContainTextAsync("The TimeLog has 3 records.");
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Baling");
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
         await NoErrorsAsync();

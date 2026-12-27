@@ -63,7 +63,7 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 /// The distance in metres the track was thinned to: within a part, each kept position lies at least as far from the
 /// one before, except the last.
 /// </param>
-/// <param name="Cut">Whether positions were left out at the end, as the track could not be thinned further.</param>
+/// <param name="Cut">Whether positions were left out at the end, as the track breaks too often to be thinned further.</param>
 /// <param name="Bounds">Where the track lies, or <see langword="null"/> if it has no line to draw.</param>
 /// <param name="Problems">What reading the TimeLog reported.</param>
 /// <param name="Series">The values the TimeLog logged over time, read in the same pass.</param>
@@ -87,24 +87,25 @@ public sealed record TimeLogTrack(
     /// <summary>How many positions the map draws.</summary>
     public int Points => Coordinates.Length / 16;
 
-    /// <summary>What was read and what the map draws of it, e.g. "2,012 records; 2,000 positions drawn, at least 0.5 m apart".</summary>
-    public string Caption
+    /// <summary>Why the map draws nothing of it, e.g. "2,012 records, none with a position"; <see langword="null"/> if it draws a track.</summary>
+    public string? NoTrack =>
+        Points > 0 ? null
+        : Positions == 0 ? $"{Counts.Of(Records, "record", "records")}, none with a position"
+        : $"{Counts.Of(Records, "record", "records")}; their positions make no line to draw";
+
+    /// <summary>
+    /// How the map draws the track where it is not simply all of it, in sentences: that positions are left out, and why it
+    /// breaks; <see langword="null"/> if neither.
+    /// </summary>
+    public string? Drawn
     {
         get
         {
-            var records = Counts.Of(Records, "record", "records");
-            if (Points == 0)
-            {
-                return Positions == 0 ? $"{records}, none with a position" : $"{records}; their positions make no line to draw";
-            }
-
-            var text = string.Create(CultureInfo.InvariantCulture, $"{records}; {Points:N0} positions drawn, thinned to one per {Spacing:0.###} m or more");
-            if (Parts.Length > 1)
-            {
-                text += string.Create(CultureInfo.InvariantCulture, $", in {Parts.Length:N0} parts: it breaks where a record has no usable position or two in a row lie more than {TrackThinner.DefaultBreakDistance:0} m apart");
-            }
-
-            return Cut ? text + "; the end is left out, as the track could not be thinned further" : text;
+            var left = Points == 0 || Points >= Positions ? null
+                : string.Create(CultureInfo.InvariantCulture, $"The map shows {Points:N0} of its {Positions:N0} positions, without those less than {Spacing:0.###} m from the one before and single ones, which make no line.");
+            var breaks = Parts.Length <= 1 ? null
+                : string.Create(CultureInfo.InvariantCulture, $"The track breaks where a record has no usable position or two in a row lie more than {TrackThinner.DefaultBreakDistance:0} m apart.");
+            return left is null ? breaks : breaks is null ? left : $"{left} {breaks}";
         }
     }
 

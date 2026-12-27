@@ -131,6 +131,7 @@
                         <text>Compared with the times of its task, its clock is @clock.</text>
                     }
                 </p>
+                <p>The TimeLog has @Counts.Of(shown.Track.Records, "record", "records"). @(OnMap ? shown.Track.Drawn : null)</p>
                 <p>Ctrl and the mouse wheel zoom all charts at once; drag a chart to move along the time.</p>
             </HelpButton>
         }
@@ -146,9 +147,13 @@
         {
             var series = track.Series;
             var values = _charts;
-            @if (track is { Points: 0, Records: > 0 })
+            @if (track is { NoTrack: { } reason, Records: > 0 })
             {
-                <p>@track.Caption, so it has no track on the map.</p>
+                <p>@reason, so it has no track on the map.</p>
+            }
+            @if (track is { Cut: true, Points: > 0 } && OnMap)
+            {
+                <p>The end of the track is missing on the map: the track breaks too often to draw all of it.</p>
             }
             @if (values.Count == 0)
             {
@@ -237,11 +242,6 @@
                     @(series.NotLogged == 1 ? "One further value the TimeLog lists is" : $"{series.NotLogged.ToString(CultureInfo.InvariantCulture)} further values the TimeLog lists are")
                     never recorded.
                 </p>
-            }
-
-            @if (track.Points > 0 && ValueIndex is null)
-            {
-                <p class="muted">@(OnMap ? track.Caption : Counts.Of(track.Records, "record", "records")).</p>
             }
         }
 

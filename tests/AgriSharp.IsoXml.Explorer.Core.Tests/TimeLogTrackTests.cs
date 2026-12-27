@@ -24,7 +24,8 @@ public class TimeLogTrackTests
         Assert.Equal(ExampleSet.TimeLogRecords, track.Points);
         Assert.Equal([0], track.Parts);
         Assert.Empty(track.Problems);
-        Assert.Equal("973 records; 973 positions drawn, thinned to one per 0.5 m or more", track.Caption);
+        Assert.Null(track.NoTrack);
+        Assert.Null(track.Drawn);
         var fields = (await FieldMap.ReadAsync(set, Token)).Bounds!;
         Assert.InRange(track.Bounds!.West, fields.West, fields.East);
         Assert.InRange(track.Bounds.North, fields.South, fields.North);
@@ -160,7 +161,7 @@ public class TimeLogTrackTests
         Assert.Equal(5, track.Records);
         Assert.Equal(4, track.Positions);
         Assert.Equal([0, 2], track.Parts);
-        Assert.Equal("5 records; 4 positions drawn, thinned to one per 0.5 m or more, in 2 parts: it breaks where a record has no usable position or two in a row lie more than 100 m apart", track.Caption);
+        Assert.Equal("The track breaks where a record has no usable position or two in a row lie more than 100 m apart.", track.Drawn);
     }
 
     [Fact]
@@ -175,6 +176,18 @@ public class TimeLogTrackTests
         Assert.Equal(5, track.Positions);
         Assert.Equal(4, track.Points);
         Assert.InRange(track.Bounds!.North, 50, 50.0001);
+        Assert.StartsWith("The map shows 4 of its 5 positions, without those less than 0.5 m from the one before and single ones, which make no line. The track breaks", track.Drawn, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Says_that_positions_at_a_standstill_are_left_out()
+    {
+        var set = await WithTimeLogAsync(
+            (IsoPositionStatus.GnssFix, 0), (IsoPositionStatus.GnssFix, 0), (IsoPositionStatus.GnssFix, 0), (IsoPositionStatus.GnssFix, 1), (IsoPositionStatus.GnssFix, 2));
+
+        var track = await TimeLogTrack.ReadAsync(set, set.TaskData.Tasks[0].TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal("The map shows 3 of its 5 positions, without those less than 0.5 m from the one before and single ones, which make no line.", track.Drawn);
     }
 
     [Fact]
@@ -207,7 +220,7 @@ public class TimeLogTrackTests
 
         Assert.Equal(0, track.Points);
         Assert.Null(track.Bounds);
-        Assert.Equal("2 records, none with a position", track.Caption);
+        Assert.Equal("2 records, none with a position", track.NoTrack);
     }
 
     [Fact]
