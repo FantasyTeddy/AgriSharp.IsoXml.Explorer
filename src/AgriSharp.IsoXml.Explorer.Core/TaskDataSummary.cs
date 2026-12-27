@@ -29,7 +29,10 @@ public sealed partial record TaskDataSummary(
     public int LeftOutOfXml => Files.Count(f => f.InZip
         && (f.Kind is SetFileKind.LinkList or SetFileKind.Other || (f.Kind == SetFileKind.External && f.UnavailableReason is not null)));
 
-    /// <summary>Whether the set states a version before 3, which the library reads only as far as it matches the later ones.</summary>
+    /// <summary>
+    /// Whether the set states a version before 3, which the library reads only as far as it matches the later ones, except
+    /// for TimeLogs whose header does not describe their records.
+    /// </summary>
     public bool IsEarlyVersion { get; private init; }
 
     /// <summary>Summarizes a set.</summary>
