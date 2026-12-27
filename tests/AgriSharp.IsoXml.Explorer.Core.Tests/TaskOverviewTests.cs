@@ -604,15 +604,15 @@ public class TaskOverviewTests
         var set = await ExampleSet.CreateAsync(TestContext.Current.CancellationToken);
         var root = set.TaskData;
         var north = root.Partfields[0];
-        var second = new IsoTask { Id = new IsoId("TSK", 5), Designator = "Second", Partfield = north };
+        var second = new IsoTask { Id = new IsoId("TSK", 6), Designator = "Second", Partfield = north };
         root.Tasks.Insert(0, second);
-        root.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 6), Partfield = Ref.Unresolved<IsoPartfield>(new IsoId("PFD", 9)) });
+        root.Tasks.Add(new IsoTask { Id = new IsoId("TSK", 7), Partfield = Ref.Unresolved<IsoPartfield>(new IsoId("PFD", 9)) });
 
         var fields = FieldRows.Of(set);
 
         Assert.Equal([second, root.Tasks[1]], fields[0].Tasks);
-        // Of the six tasks, the spraying task has no partfield and the last refers to one that does not exist.
-        Assert.Equal(4, fields.Sum(f => f.Tasks.Count));
+        // Of the seven tasks, the spraying task has no partfield and the last refers to one that does not exist.
+        Assert.Equal(5, fields.Sum(f => f.Tasks.Count));
     }
 
     [Fact]
@@ -624,7 +624,7 @@ public class TaskOverviewTests
         var miller = ModelTree.Details(set, root.Customers[0]);
         var nitrogen = ModelTree.Details(set, root.Products[0]);
 
-        Assert.Equal([root.Partfields[0], root.Partfields[1], root.Partfields[3], root.Partfields[4], root.Tasks[0], root.Tasks[3], root.Farms[0]], miller.ReferencedBy);
+        Assert.Equal([root.Partfields[0], root.Partfields[1], root.Partfields[3], root.Partfields[4], root.Tasks[0], root.Tasks[3], root.Tasks[4], root.Farms[0]], miller.ReferencedBy);
         // Through the rate of the task's treatment zone, and as part of the tank mix.
         Assert.Equal([root.Tasks[0], root.Products[3]], nitrogen.ReferencedBy);
     }
@@ -712,13 +712,13 @@ public class TaskOverviewTests
         Assert.Equal(SetOrigin.Office, summary.Origin);
         Assert.Equal(new SummaryLine("ISOXML Explorer Example data 1", "written in the office"), summary.Writer);
         // The statuses in the standard's order, the first naming the tasks; the days of the effective times below.
-        Assert.Equal(new SummaryLine("2 tasks planned, 2 completed", "16 Mar 2027 – 2 Jun 2027"), summary.Work);
+        Assert.Equal(new SummaryLine("2 tasks planned, 3 completed", "16 Mar 2027 – 13 Aug 2027"), summary.Work);
         Assert.Equal(new AreaLine("33.14 ha", "5 partfields; 2 farms, 2 customers"), summary.Area);
         Assert.Null(summary.Fields);
         Assert.Equal(
-            new SummaryLine("2 devices, 4 products, 2 workers", "1 attached file, 1 coded comment group, 1 coded comment, 1 crop type, 2 product groups, 2 value presentations"),
+            new SummaryLine("3 devices, 4 products, 2 workers", "1 attached file, 1 coded comment group, 1 coded comment, 1 crop type, 2 product groups, 2 value presentations"),
             summary.Holds);
-        Assert.Equal(new SummaryLine("9 files", "2 TimeLogs, 2 grids, 1 link list"), summary.Files);
+        Assert.Equal(new SummaryLine("15 files", "5 TimeLogs, 2 grids, 1 link list"), summary.Files);
     }
 
     [Fact]
@@ -821,7 +821,7 @@ public class TaskOverviewTests
         Assert.Equal(new CustomerContact("+00 000 000 001", "+00 000 000 002", "sam.miller@example.com"), farm.Contact);
         Assert.Equal(new AreaLine("30.58 ha", null), farm.Partfields.Area);
         Assert.Equal(["North field 5.81 ha", "South field 10.02 ha", "West field 4.59 ha", "Roadside field 10.16 ha"], farm.Partfields.Shown.Select(p => $"{p.Text} {p.Note}"));
-        Assert.Equal(["Spring fertilizing", "Top dressing"], farm.Tasks.Select(t => t.Designator));
+        Assert.Equal(["Spring fertilizing", "Top dressing", "Wheat harvest"], farm.Tasks.Select(t => t.Designator));
 
         // Little known: no address, one partfield.
         var river = TaskOverview.Summary(set, root.Farms[1]);
@@ -847,7 +847,7 @@ public class TaskOverviewTests
         Assert.Equal([root.Farms[0]], customer.AllFarms);
         // Two of four shown; the area of all four.
         Assert.Equal((4, 2, "30.58 ha"), (customer.Partfields.Count, customer.Partfields.Shown.Count, customer.Partfields.Area?.Figure));
-        Assert.Equal(["Spring fertilizing", "Top dressing"], customer.Tasks.Select(t => t.Designator));
+        Assert.Equal(["Spring fertilizing", "Top dressing", "Wheat harvest"], customer.Tasks.Select(t => t.Designator));
 
         var brook = TaskOverview.Summary(set, root.Customers[1]);
         Assert.Equal((null, 0, null), (brook.Address, brook.Numbers.Count, brook.EMail));
@@ -904,8 +904,8 @@ public class TaskOverviewTests
         Assert.Equal(new SummaryLine("Greenfield", null), robin.Address);
         Assert.Equal([new ContactNumber("+00 000 000 004", NumberKind.Mobile)], robin.Numbers);
         Assert.Equal(("robin.taylor@example.com", "EX-0001"), (robin.EMail, robin.Licence));
-        Assert.Equal(["Spring fertilizing", "Mowing", "Top dressing"], robin.Tasks.Select(t => t.Designator));
-        Assert.Equal(3, robin.Responsible.Count);
+        Assert.Equal(["Spring fertilizing", "Mowing", "Top dressing", "Wheat harvest"], robin.Tasks.Select(t => t.Designator));
+        Assert.Equal(4, robin.Responsible.Count);
 
         var lee = TaskOverview.Summary(set, root.Workers[1]);
         Assert.Equal((null, 0, null, null, 0), (lee.Address, lee.Numbers.Count, lee.EMail, lee.Licence, lee.Tasks.Count));
@@ -991,11 +991,11 @@ public class TaskOverviewTests
         var root = set.TaskData;
         var (fertilizers, cereals, wheat) = (root.ProductGroups[0], root.ProductGroups[1], root.CropTypes[0]);
 
-        // The crop type: its variety with its product, its group, the partfield growing it with the variety below.
+        // The crop type: its variety with its product, its group, the partfields growing it, one with the variety below.
         var crop = TaskOverview.Summary(set, wheat);
         Assert.Equal([new CropVarietyLine("Example variety", new Named("Wheat seed", root.Products[1]))], crop.Varieties);
         Assert.Equal(new Named("Cereals", cereals), crop.Group);
-        Assert.Equal([new Named("North field", root.Partfields[0], "variety Example variety")], crop.Partfields);
+        Assert.Equal([new Named("North field", root.Partfields[0], "variety Example variety"), new Named("Roadside field", root.Partfields[4])], crop.Partfields);
 
         // The groups: their products, and the crop types in them.
         var products = TaskOverview.Summary(set, fertilizers);

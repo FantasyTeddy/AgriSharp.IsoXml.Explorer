@@ -13,8 +13,8 @@ It writes to `artifacts/example-data`, or to a folder given after `--`:
   - Two customers with a farm each, two workers, and products including a tank mix.
   - Five partfields with boundaries, some with holes, lines, points and a guidance pattern. They are in an external
     file, as many exports keep them.
-  - A tractor and a sprayer.
-  - Four tasks, with a grid of zones, a grid of rates and two TimeLogs between them.
+  - A tractor, a sprayer and a combine harvester.
+  - Five tasks, with a grid of zones, a grid of rates and five TimeLogs between them, three of them of a harvest.
   - Coded comments and a link list.
 - **`example-v3.zip`**: the same data converted to version 3 by the library, which removes what only version 4 defines.
 - **`example-problems.zip`**: the same data with deliberate problems, and with content the standard does not define, as

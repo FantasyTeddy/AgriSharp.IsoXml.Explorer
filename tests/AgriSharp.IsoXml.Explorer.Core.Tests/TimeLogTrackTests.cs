@@ -49,6 +49,89 @@ public class TimeLogTrackTests
     }
 
     [Fact]
+    public async Task Reads_the_harvest_whose_totals_go_on_from_one_TimeLog_to_the_next()
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var harvest = set.TaskData.Tasks.Single(t => t.Designator == "Wheat harvest");
+        Assert.Equal(ExampleSet.HarvestRecords.Count, harvest.TimeLogs.Count);
+
+        var totalArea = 0;
+        var totalMass = 0;
+        DateTime? last = null;
+        for (var i = 0; i < harvest.TimeLogs.Count; i++)
+        {
+            await using var reader = await set.OpenTimeLogAsync(harvest.TimeLogs[i], cancellationToken: Token);
+            var records = 0;
+            var logged = new HashSet<string>();
+            await foreach (var record in reader.WithCancellation(Token))
+            {
+                records++;
+                Assert.True(last is null || record.Time > last);
+                last = record.Time;
+                foreach (var value in record.Values)
+                {
+                    logged.Add(value.Definition.Ddi.ToString()!);
+                    if (value.Definition.Ddi == IsoDdi.Parse("0074"))
+                    {
+                        Assert.True(value.Value > totalArea);
+                        totalArea = value.Value;
+                    }
+                    else if (value.Definition.Ddi == IsoDdi.Parse("005A"))
+                    {
+                        Assert.True(value.Value > totalMass);
+                        totalMass = value.Value;
+                    }
+                }
+            }
+
+            Assert.Equal(ExampleSet.HarvestRecords[i], records);
+            // Yield, moisture, speed, cutting width, area and mass.
+            Assert.Equal(["0043", "0054", "005A", "0063", "0074", "018D"], logged.Order(StringComparer.Ordinal));
+            Assert.Empty(reader.Diagnostics);
+        }
+
+        // The whole field is harvested, to a few percent, at a yield wheat may have.
+        var stated = (double)harvest.Partfield!.Target!.Area;
+        Assert.InRange(totalArea / stated, 0.97, 1.03);
+        Assert.InRange(totalMass * 10.0 / totalArea, 6, 9); // kg/m² to t/ha
+    }
+
+    [Theory]
+    [InlineData("Mowing", IsoPolygonType.WaterSurface, IsoLineStringType.PolygonExterior)]
+    [InlineData("Wheat harvest", IsoPolygonType.PartfieldBoundary, IsoLineStringType.PolygonInterior)]
+    public async Task Drives_around_what_cannot_be_driven_through(string name, IsoPolygonType polygon, IsoLineStringType ring)
+    {
+        var set = await ExampleSet.CreateAsync(Token);
+        var task = set.TaskData.Tasks.Single(t => t.Designator == name);
+        var obstacle = task.Partfield!.Target!.Polygons.Single(p => p.Type == polygon).LineStrings.Single(l => l.Type == ring)
+            .Points.Select(p => (Latitude: p.Latitude!.Value, Longitude: p.Longitude!.Value)).ToList();
+        foreach (var timeLog in task.TimeLogs)
+        {
+            await using var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken: Token);
+            GeoPosition? last = null;
+            await foreach (var record in reader.WithCancellation(Token))
+            {
+                var position = record.Position!.Value;
+                // Neither a position nor the line drawn from the one before.
+                for (var i = 0; i <= 10; i++)
+                {
+                    var from = last ?? position;
+                    Assert.False(Inside(
+                        from.Latitude + ((position.Latitude - from.Latitude) * i / 10),
+                        from.Longitude + ((position.Longitude - from.Longitude) * i / 10)));
+                }
+
+                last = position;
+            }
+        }
+
+        bool Inside(double latitude, double longitude) => obstacle.Zip(obstacle.Skip(1)).Count(edge =>
+            (edge.First.Latitude > latitude) != (edge.Second.Latitude > latitude)
+            && longitude < ((edge.Second.Longitude - edge.First.Longitude) * (latitude - edge.First.Latitude)
+                / (edge.Second.Latitude - edge.First.Latitude)) + edge.First.Longitude) % 2 == 1;
+    }
+
+    [Fact]
     public async Task Reports_progress_at_each_pause()
     {
         var set = await WithTimeLogAsync([.. Enumerable.Range(0, 20).Select(i => (IsoPositionStatus.GnssFix, i))]);

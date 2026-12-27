@@ -12,14 +12,14 @@ public class TaskDataSummaryTests
 
         Assert.Equal("4.3", summary.Version);
         Assert.Equal(
-            ["TSK 4", "PFD 5", "FRM 2", "CTR 2", "DVC 2", "PDT 4", "WKR 2", "AFE 1", "CCG 1", "CCT 1", "CTP 1", "PGP 2", "VPN 2"],
+            ["TSK 5", "PFD 5", "FRM 2", "CTR 2", "DVC 3", "PDT 4", "WKR 2", "AFE 1", "CCG 1", "CCT 1", "CTP 1", "PGP 2", "VPN 2"],
             summary.Elements.Select(e => $"{e.Code} {e.Count}"));
         // The attached file announces the link list; the cells of each grid and the records of each TimeLog are in binary files.
         Assert.Equal(
-            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList", "GRD00001.BIN Other", "GRD00002.BIN Other", "TLG00001.XML Other", "TLG00001.BIN Other", "TLG00002.XML Other", "TLG00002.BIN Other"],
+            ["TASKDATA.XML TaskData", "PFD00001.XML External", "LINKLIST.XML LinkList", "GRD00001.BIN Other", "GRD00002.BIN Other", "TLG00001.XML Other", "TLG00001.BIN Other", "TLG00002.XML Other", "TLG00002.BIN Other", "TLG00003.XML Other", "TLG00003.BIN Other", "TLG00004.XML Other", "TLG00004.BIN Other", "TLG00005.XML Other", "TLG00005.BIN Other"],
             summary.Files.Select(f => $"{f.Name} {f.Kind}"));
         Assert.Equal(
-            ["Main file", "Partfields", "Link list", "Grid", "Grid", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records"],
+            ["Main file", "Partfields", "Link list", "Grid", "Grid", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records"],
             summary.Files.Select(f => f.Holds));
     }
 

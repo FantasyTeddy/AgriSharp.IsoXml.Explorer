@@ -12,10 +12,10 @@ public class DownloadTests
         var summary = Summary(opened);
 
         Assert.Equal(
-            ["TASKDATA.XML TaskData Yes", "PFD00001.XML External Yes", "GRD00001.BIN Other Yes", "GRD00002.BIN Other Yes", "TLG00001.XML Other Yes", "TLG00001.BIN Other Yes", "TLG00002.XML Other Yes", "TLG00002.BIN Other Yes", "LINKLIST.XML LinkList Yes"],
+            ["TASKDATA.XML TaskData Yes", "PFD00001.XML External Yes", "GRD00001.BIN Other Yes", "GRD00002.BIN Other Yes", "TLG00001.XML Other Yes", "TLG00001.BIN Other Yes", "TLG00002.XML Other Yes", "TLG00002.BIN Other Yes", "TLG00003.XML Other Yes", "TLG00003.BIN Other Yes", "TLG00004.XML Other Yes", "TLG00004.BIN Other Yes", "TLG00005.XML Other Yes", "TLG00005.BIN Other Yes", "LINKLIST.XML LinkList Yes"],
             summary.Files.Select(f => $"{f.Name} {f.Kind} {f.ZipDownload}"));
         Assert.All(summary.Files, f => Assert.True(f.Size > 0));
-        Assert.Equal(7, summary.LeftOutOfXml);
+        Assert.Equal(13, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class DownloadTests
         var summary = Summary(session.Current!);
         Assert.Equal("No: removed by the conversion", summary.Files.Single(f => f.Kind == SetFileKind.LinkList).ZipDownload);
         // The grids' and the TimeLogs' files stay: version 3 has both.
-        Assert.Equal(6, summary.LeftOutOfXml);
+        Assert.Equal(12, summary.LeftOutOfXml);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class DownloadTests
         Assert.Equal("No: not part of the set", summary.Files.Single(f => f.Name == "Export/Backup/notes.txt").ZipDownload);
         var log = summary.Files.Single(f => f.Name == "Export/TLG00099.BIN");
         Assert.Equal((SetFileKind.Other, 3L, "Yes"), (log.Kind, log.Size, log.ZipDownload));
-        Assert.Equal(8, summary.LeftOutOfXml);
+        Assert.Equal(14, summary.LeftOutOfXml);
 
         // A scope knows the set's files by their names in the folder; a file outside it holds nothing of the set.
         var meadow = opened.Set.TaskData.Partfields.Single(p => p.Designator == "Meadow");
@@ -77,7 +77,7 @@ public class DownloadTests
         // Only TASKDATA.XML leaves it out, with its reference, as well as the link list, the grids' and the TimeLogs' files.
         var summary = Summary(session.Current!);
         var xml = await session.SaveAsync(DownloadFormat.Xml);
-        Assert.Equal(8, summary.LeftOutOfXml);
+        Assert.Equal(14, summary.LeftOutOfXml);
         Assert.DoesNotContain("PFD00001", System.Text.Encoding.UTF8.GetString(xml!.Content), StringComparison.Ordinal);
     }
 

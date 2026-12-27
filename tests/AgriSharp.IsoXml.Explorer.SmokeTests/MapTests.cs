@@ -407,7 +407,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD3");
         await Expect(gridButton).ToHaveCountAsync(0);
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Track", Exact = true })).ToBeVisibleAsync();
-        await Expect(map).ToHaveAttributeAsync("data-track", "1313");
+        await Expect(map).ToHaveAttributeAsync("data-track", "1455");
         await TreeItem("Meadow").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-grid", "");
         await Expect(_page.Locator(".map-chip-row")).ToBeHiddenAsync();

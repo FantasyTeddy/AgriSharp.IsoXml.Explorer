@@ -66,21 +66,21 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Tasks").ClickAsync();
         var table = _page.Locator(".task-table");
         var names = table.Locator("tbody th");
-        await Expect(names).ToHaveTextAsync(["Spring fertilizing", "Mowing", "Spraying", "Top dressing"]);
+        await Expect(names).ToHaveTextAsync(["Spring fertilizing", "Mowing", "Spraying", "Top dressing", "Wheat harvest"]);
         var byName = table.GetByRole(AriaRole.Columnheader, new() { Name = "Name" });
         await byName.GetByRole(AriaRole.Button).ClickAsync();
         await Expect(byName).ToHaveAttributeAsync("aria-sort", "ascending");
-        await Expect(names).ToHaveTextAsync(["Mowing", "Spraying", "Spring fertilizing", "Top dressing"]);
+        await Expect(names).ToHaveTextAsync(["Mowing", "Spraying", "Spring fertilizing", "Top dressing", "Wheat harvest"]);
         await byName.GetByRole(AriaRole.Button).ClickAsync();
         await Expect(byName).ToHaveAttributeAsync("aria-sort", "descending");
-        await Expect(names.First).ToHaveTextAsync("Top dressing");
+        await Expect(names.First).ToHaveTextAsync("Wheat harvest");
 
         // Beside the view, the set's overview until a task is chosen, then the task's facts.
         var pane = _page.GetByRole(AriaRole.Complementary, new() { Name = "Details" });
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "example.zip", Level = 2 })).ToBeVisibleAsync();
         await Expect(pane.Locator(".details-kind")).ToHaveTextAsync("Set ISOXML 4.3");
         await Expect(pane.Locator(".summary .summary-line")).ToHaveTextAsync(
-            ["ISOXML Explorer Example data 1", "2 tasks planned, 2 completed", "33.14 ha", "2 devices, 4 products, 2 workers", "9 files"]);
+            ["ISOXML Explorer Example data 1", "2 tasks planned, 3 completed", "33.14 ha", "3 devices, 4 products, 2 workers", "15 files"]);
         await ChooseTaskAsync("Spring fertilizing");
         await Expect(pane.GetByRole(AriaRole.Heading, new() { Name = "Spring fertilizing", Level = 2 })).ToBeVisibleAsync();
         await Expect(pane.GetByRole(AriaRole.List, new() { Name = "Status" }).Locator("[aria-current=step]")).ToContainTextAsync("Completed");
@@ -227,7 +227,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(lists).ToHaveCountAsync(2);
         await Expect(lists.First.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(4);
         await Expect(lists.First.Locator(".summary-number").First).ToContainTextAsync("ha");
-        await Expect(lists.Last.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(2);
+        await Expect(lists.Last.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(3);
 
         // A mixture at a glance: its parts as a list, each with its quantity as stated.
         await _page.GetByRole(AriaRole.Treeitem, new() { Name = "Products" }).ClickAsync();
@@ -471,12 +471,12 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Tab("Tasks").ClickAsync();
         var rows = _page.Locator(".task-table tbody tr");
         var bar = _page.Locator("#view-tasks .scope-bar");
-        await Expect(rows).ToHaveCountAsync(4);
+        await Expect(rows).ToHaveCountAsync(5);
         await Expect(bar).ToHaveCountAsync(0);
 
         // A partfield: the task on it, with the farm it names and when it was worked.
         await TreeItem("Meadow").ClickAsync();
-        await Expect(bar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Showing 1 of 4 tasks related to\s+partfield\s+Meadow\s*$"));
+        await Expect(bar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Showing 1 of 5 tasks related to\s+partfield\s+Meadow\s*$"));
         await Expect(rows).ToHaveCountAsync(1);
         await Expect(rows.First).ToContainTextAsync("Mowing");
         await Expect(rows.First.Locator("td").Nth(2)).ToHaveTextAsync("River Farm");
@@ -493,7 +493,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // Show all leaves the element chosen and moves the focus to the view's heading.
         await bar.GetByRole(AriaRole.Button, new() { Name = "Show all tasks" }).ClickAsync();
-        await Expect(rows).ToHaveCountAsync(4);
+        await Expect(rows).ToHaveCountAsync(5);
         await Expect(bar).ToHaveCountAsync(0);
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("West field");
         await Assertions.Expect(_page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view=tasks&select=PFD4$"));
@@ -510,10 +510,10 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await TreeItem("Meadow").ClickAsync();
         await Tab("Files").ClickAsync();
         var filesBar = _page.Locator("#view-files .scope-bar");
-        await Expect(filesBar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Highlighting 4 of 9 files related to\s+partfield\s+Meadow\s*$"));
-        await Expect(_page.Locator("#view-files tbody tr")).ToHaveCountAsync(9);
+        await Expect(filesBar.Locator(".scope-bar-text")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*Highlighting 4 of 15 files related to\s+partfield\s+Meadow\s*$"));
+        await Expect(_page.Locator("#view-files tbody tr")).ToHaveCountAsync(15);
         await Expect(_page.Locator("#view-files tbody td:nth-child(2)")).ToHaveTextAsync(
-            ["Main file", "Partfields", "Grid", "Grid", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "Link list"]);
+            ["Main file", "Partfields", "Grid", "Grid", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "TimeLog header", "TimeLog records", "Link list"]);
         await Expect(_page.Locator("#view-files tr.scope-in code")).ToHaveTextAsync(["TASKDATA.XML", "PFD00001.XML", "TLG00002.XML", "TLG00002.BIN"]);
         await filesBar.GetByRole(AriaRole.Button, new() { Name = "Clear the highlight" }).ClickAsync();
         await Expect(_page.Locator("#view-files tr.scope-in")).ToHaveCountAsync(0);
@@ -625,7 +625,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
 
         // Show all keeps the partfield chosen and moves the focus to the view's heading.
         await _page.Locator("#view-devices .scope-bar").GetByRole(AriaRole.Button, new() { Name = "Show all devices" }).ClickAsync();
-        await Expect(_page.Locator("#view-devices .device-card")).ToHaveCountAsync(2);
+        await Expect(_page.Locator("#view-devices .device-card")).ToHaveCountAsync(3);
         await Expect(_page.Locator("#devices-heading")).ToBeFocusedAsync();
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("South field");
         await Tab("Problems").ClickAsync();
@@ -660,7 +660,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await Expect(Tab("Problems").Locator(".badge")).ToHaveTextAsync(["7", "3"]);
         await Expect(_page.GetByRole(AriaRole.Tab, new() { Name = "Problems 7 errors and 3 warnings" })).ToHaveCountAsync(1);
         await Expect(_page.Locator("#tab-problems .problem-counts")).ToHaveAttributeAsync("title", "7 errors and 3 warnings");
-        var tasks = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 4 elements, 2 errors and 2 warnings", Exact = true });
+        var tasks = _page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 5 elements, 2 errors and 2 warnings", Exact = true });
         await Expect(tasks.Locator(".nav-group .badge")).ToHaveTextAsync(["2", "2"]);
         await Tab("Tasks").ClickAsync();
         var row = _page.Locator(".task-table tbody tr").Filter(new() { HasText = "Spring fertilizing" });
@@ -1240,7 +1240,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.Keyboard.PressAsync("ArrowLeft");
         await Expect(partfields).ToHaveAttributeAsync("aria-expanded", "false");
         await _page.Keyboard.PressAsync("t");
-        await Expect(_page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 4 elements" })).ToBeFocusedAsync();
+        await Expect(_page.GetByRole(AriaRole.Treeitem, new() { Name = "Tasks, 5 elements" })).ToBeFocusedAsync();
         await _page.Keyboard.PressAsync("ArrowRight");
         await Expect(TreeItem("Spring fertilizing")).ToBeFocusedAsync();
         // Digits stay shortcuts in the tree: 2 shows the tasks.

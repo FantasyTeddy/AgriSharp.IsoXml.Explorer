@@ -30,9 +30,10 @@ public class DeviceOverviewTests
         Assert.Equal(("A00084000E2A9B12", "manufacturer code 113, device class 0, function 132, identity number 695058"), (name.Value, name.Note));
         Assert.Equal([new Named("Spring fertilizing", root.Tasks[0])], card.Tasks);
         Assert.Equal(6, card.Elements);
-        // The tractor pulls the sprayer and mows alone.
-        Assert.Equal(["Sprayer", "Tractor"], cards.Select(c => c.Title));
+        // The tractor pulls the sprayer and mows alone; the combine harvests.
+        Assert.Equal(["Sprayer", "Tractor", "Combine harvester"], cards.Select(c => c.Title));
         Assert.Equal([new Named("Spring fertilizing", root.Tasks[0]), new Named("Mowing", root.Tasks[1])], cards[1].Tasks);
+        Assert.Equal([new Named("Wheat harvest", root.Tasks[4])], cards[2].Tasks);
     }
 
     [Fact]

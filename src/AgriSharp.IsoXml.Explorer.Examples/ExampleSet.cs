@@ -9,10 +9,10 @@ namespace AgriSharp.IsoXml.Explorer.Examples;
 /// Builds the example task data set. Names, places and values are made up. Every element and attribute is defined by
 /// the ISO 11783-10 schemas of version 4.3 (task data and link list). The sprayer and its DDIs are those of the
 /// library's device tree sample, with the units its other samples state (total area in m², rate in mm³/m²); the
-/// tractor is made up after it. The product allocation states its quantity in DDI 80, application total volume in l,
-/// as the ISO 11783-11 data dictionary on isobus.net lists it.
+/// tractor and the combine harvester are made up after it. The product allocation states its quantity in DDI 80,
+/// application total volume in l, as the ISO 11783-11 data dictionary on isobus.net lists it.
 /// </summary>
-public static class ExampleSet
+public static partial class ExampleSet
 {
     /// <summary>
     /// What converting the set to version 3 reports, as code and element path: the version 4 content it removes. The
@@ -34,7 +34,7 @@ public static class ExampleSet
     public const int TimeLogRecords = 973;
 
     /// <summary>How many records the mowing task's TimeLog holds.</summary>
-    public const int MowingRecords = 1313;
+    public const int MowingRecords = 1456;
 
     /// <summary>Builds the set, as version 4.3.</summary>
     public static async Task<TaskDataSet> CreateAsync(CancellationToken cancellationToken = default)
@@ -136,6 +136,7 @@ public static class ExampleSet
             Area = StatedArea(RoadsideField, Copse),
             Customer = miller,
             Farm = hillside,
+            CropType = wheat,
         };
         IsoPartfield[] partfields = [north, south, meadow, west, roadside];
         foreach (var partfield in partfields)
@@ -170,6 +171,8 @@ public static class ExampleSet
         var tractor = CreateTractor();
         root.Devices.Add(sprayer);
         root.Devices.Add(tractor);
+        var combine = CreateCombine();
+        root.Devices.Add(combine);
 
         // Tasks in different states, with and without references.
         // Done: its TimeLog records the work (see AddTimeLogAsync).
@@ -270,9 +273,12 @@ public static class ExampleSet
         root.Tasks.Add(mowing);
         root.Tasks.Add(spraying);
         root.Tasks.Add(topDressing);
+        var harvest = CreateHarvest(roadside, taylor, combine);
+        root.Tasks.Add(harvest);
         AddGrids(set, fertilizing, topDressing, nitrogen, tankMix, litresPerHectare);
         await AddTimeLogAsync(set, fertilizing, cancellationToken).ConfigureAwait(false);
         await AddMowingTimeLogAsync(set, mowing, cancellationToken).ConfigureAwait(false);
+        await AddHarvestTimeLogsAsync(set, harvest, cancellationToken).ConfigureAwait(false);
 
         // A link list (version 4) gives the first task an ID of another system, as a UUID (made up).
         var links = new IsoLinkGroup { Id = new IsoId("LGP", 1), Type = IsoLinkGroupType.Uuids, Designator = "Farm system IDs" };
@@ -627,7 +633,7 @@ public static class ExampleSet
             var area = 0.0;
             int? lastRate = null;
             var entry = new TimeLogEntry { PositionStatus = IsoPositionStatus.RtkFixedInteger };
-            foreach (var (east, north, skipped) in Passes(NorthField, [], GuidanceA, GuidanceB, spacing, speed))
+            foreach (var (east, north, skipped, _) in Passes(NorthField, [], GuidanceA, GuidanceB, spacing, speed))
             {
                 time = time.AddSeconds(skipped < 0 ? 25 : skipped);
                 area += spacing * speed;
@@ -655,8 +661,8 @@ public static class ExampleSet
     }
 
     // The mowing as the tractor's task controller logged it: passes 6 m apart from west to east, in turn towards the
-    // south and the north, with a 15 s turn between them, at 3 m/s, one record a second. The mower is lifted over the
-    // pond, where nothing is recorded but the time goes on. Each record holds the position and the total area worked
+    // south and the north, with a 15 s turn between them, at 3 m/s, one record a second. The tractor drives around
+    // the pond with the mower lifted, so that the area stays the same there. Each record holds the position and the total area worked
     // (DDI 0074, m²) on the tractor. The times are those of the task controller's clock (+02:00, summer time).
     private static async Task AddMowingTimeLogAsync(TaskDataSet set, IsoTask task, CancellationToken cancellationToken)
     {
@@ -671,10 +677,10 @@ public static class ExampleSet
             var area = 0.0;
             var entry = new TimeLogEntry { PositionStatus = IsoPositionStatus.RtkFixedInteger };
             var west = Meadow.Min(p => p.East);
-            foreach (var (east, north, skipped) in Passes(Meadow, [Pond], (west, 0), (west, 1), spacing, speed))
+            foreach (var (east, north, skipped, around) in Passes(Meadow, [Pond], (west, 0), (west, 1), spacing, speed))
             {
                 time = time.AddSeconds(skipped < 0 ? 15 : skipped);
-                area += spacing * speed;
+                area += around ? 0 : spacing * speed;
                 entry.Time = time;
                 entry.Position = Position(east, north);
                 entry.Values.Clear();
@@ -707,9 +713,10 @@ public static class ExampleSet
 
     // The places a machine records on passes over a field: parallel to the line from a to b, `spacing` metres apart,
     // from the left of the line to the right, in turn forwards and back, one every `step` metres. Places outside the
-    // field or in an area left out are skipped. Each comes with how many steps were skipped since the last one in the
-    // same pass, or -1 for the first of a pass after the first.
-    private static IEnumerable<(double East, double North, int Skipped)> Passes(
+    // field are skipped; where a pass meets an area left out, the machine drives around it, the shorter way. Each place
+    // comes with how many steps were skipped since the last one in the same pass, or -1 for the first of a pass after the
+    // first, and with whether it lies on the way around an area.
+    private static IEnumerable<(double East, double North, int Skipped, bool Around)> Passes(
         (double East, double North)[] field,
         (double East, double North)[][] leftOut,
         (double East, double North) a,
@@ -725,26 +732,77 @@ public static class ExampleSet
         var along = field.Select(p => ((p.East - a.East) * alongEast) + ((p.North - a.North) * alongNorth)).ToArray();
         var (firstPass, lastPass) = ((int)Math.Ceiling(across.Min() / spacing), (int)Math.Floor(across.Max() / spacing));
         var (firstStep, lastStep) = ((int)Math.Floor(along.Min() / step), (int)Math.Ceiling(along.Max() / step));
+        var ways = leftOut.Select(area => WayAround(area, step)).ToArray();
         var started = false;
         for (var pass = firstPass; pass <= lastPass; pass++)
         {
             var steps = Enumerable.Range(firstStep, lastStep - firstStep + 1).Select(i => i * step);
             int? skipped = null;
+            (double East, double North)? last = null;
+            (double East, double North)[]? met = null;
             foreach (var distance in (pass - firstPass) % 2 == 0 ? steps : steps.Reverse())
             {
                 var east = a.East + (distance * alongEast) + (pass * spacing * acrossEast);
                 var north = a.North + (distance * alongNorth) + (pass * spacing * acrossNorth);
-                if (!Inside(field, east, north) || leftOut.Any(area => Inside(area, east, north)))
+                if (ways.FirstOrDefault(way => Inside(way, east, north)) is { } way)
+                {
+                    met = way;
+                    continue;
+                }
+
+                if (!Inside(field, east, north))
                 {
                     skipped++;
                     continue;
                 }
 
-                yield return (east, north, skipped ?? (started ? -1 : 0));
+                if (met is not null && last is { } from)
+                {
+                    foreach (var place in Along(met, from, (east, north)))
+                    {
+                        yield return (place.East, place.North, 0, true);
+                    }
+                }
+
+                yield return (east, north, skipped ?? (started ? -1 : 0), false);
                 started = true;
                 skipped = 0;
+                (last, met) = ((east, north), null);
             }
         }
+    }
+
+    // The way around an area, about 4 m off its edge: a ring with one place every `step` metres or so.
+    private static (double East, double North)[] WayAround((double East, double North)[] area, double step)
+    {
+        var centre = (East: area.Average(p => p.East), North: area.Average(p => p.North));
+        var ring = new List<(double East, double North)>();
+        for (var i = 0; i < area.Length; i++)
+        {
+            var (a, b) = (Outside(area[i]), Outside(area[(i + 1) % area.Length]));
+            var steps = Math.Max(1, (int)Math.Round(Distance(a, b) / step));
+            for (var j = 0; j < steps; j++)
+            {
+                var t = (double)j / steps;
+                ring.Add((a.East + ((b.East - a.East) * t), a.North + ((b.North - a.North) * t)));
+            }
+        }
+
+        return [.. ring];
+
+        (double East, double North) Outside((double East, double North) p) => Toward(p, centre, -4);
+    }
+
+    // The places along a ring from beside one place to beside another, the shorter way.
+    private static IEnumerable<(double East, double North)> Along(
+        (double East, double North)[] ring, (double East, double North) from, (double East, double North) to)
+    {
+        var start = Array.IndexOf(ring, ring.MinBy(p => Distance(p, from)));
+        var end = Array.IndexOf(ring, ring.MinBy(p => Distance(p, to)));
+        var onwards = (end - start + ring.Length) % ring.Length;
+        var back = ring.Length - onwards;
+        var direction = onwards <= back ? 1 : -1;
+        return Enumerable.Range(0, Math.Min(onwards, back) + 1).Select(i => ring[(start + (i * direction) + ring.Length) % ring.Length]);
     }
 
     // The rate the zone of the grid cell under a position states, or that of the task's default zone outside the grid.

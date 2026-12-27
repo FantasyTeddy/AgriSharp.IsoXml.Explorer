@@ -53,7 +53,7 @@ public class ScopeIndexTests
         var index = ScopeIndex.Build(set);
 
         Assert.Equal(
-            ["Spring fertilizing", "Mowing", "Top dressing"],
+            ["Spring fertilizing", "Mowing", "Top dressing", "Wheat harvest"],
             index.Of(hillside).Tasks.Select(t => t.Task.Designator));
         Assert.Equal(ScopeLink.Direct, index.Of(hillside).Tasks[1].Link);
         Assert.Equal(
@@ -189,7 +189,7 @@ public class ScopeIndexTests
         var index = ScopeIndex.Build(set);
 
         Assert.Equal(
-            ["Spring fertilizing", "Mowing", "Top dressing"],
+            ["Spring fertilizing", "Mowing", "Top dressing", "Wheat harvest"],
             index.Of(taylor).Tasks.Select(t => t.Task.Designator));
         Assert.Equal([new ScopedTask(spraying, ScopeLink.Direct, null)], index.Of(other).Tasks);
 

@@ -17,7 +17,7 @@ public class NavigatorTreeTests
             [
                 "example.zip",
                 "Partfields", "North field", "South field", "Meadow", "West field", "Roadside field",
-                "Tasks", "Spring fertilizing", "Mowing", "Spraying", "Top dressing",
+                "Tasks", "Spring fertilizing", "Mowing", "Spraying", "Top dressing", "Wheat harvest",
                 "Devices", "Products", "Farms", "Customers", "Workers",
             ],
             items.Select(i => i.Label));
