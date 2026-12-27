@@ -107,10 +107,12 @@ public class TimeLogTrackTests
 
     [Theory]
     [InlineData(0, 0, IsoPositionStatus.NotAvailable, false)]
-    [InlineData(0, 0, IsoPositionStatus.GnssFix, true)]
+    [InlineData(0, 0, IsoPositionStatus.GnssFix, false)]
+    [InlineData(0, 0, null, false)]
+    [InlineData(10, 0, IsoPositionStatus.GnssFix, true)]
     [InlineData(0, 51.5, IsoPositionStatus.NotAvailable, true)]
     [InlineData(214.7483647, 214.7483647, IsoPositionStatus.NotAvailable, false)]
-    public void Takes_a_position_without_a_status_as_none_only_if_it_is_empty(double longitude, double latitude, IsoPositionStatus status, bool usable) =>
+    public void Takes_an_empty_position_as_none_whatever_its_status(double longitude, double latitude, IsoPositionStatus? status, bool usable) =>
         Assert.Equal(usable, TimeLogTrack.Usable(longitude, latitude, status));
 
     [Fact]

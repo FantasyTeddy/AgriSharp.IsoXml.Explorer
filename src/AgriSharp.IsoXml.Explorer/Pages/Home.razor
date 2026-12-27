@@ -82,6 +82,10 @@
                 <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" Scope="_scope.In(current)?.Element" OnSelect="ChooseFromTree"
                            OnSelectSet="ChooseSetFromList" SlotState="SlotState(current)" @ref="_navigator">
                     <Notes>
+                        @if (current.Summary.IsEarlyVersion)
+                        {
+                            <div class="message message-warning">This is ISOXML version @current.Summary.Version. Only versions 3 and 4 are supported, so parts of it may be missing or misread.</div>
+                        }
                         @if (current.Conversion is not null || current.Changes.Count > 0)
                         {
                             <p class="set-changes">

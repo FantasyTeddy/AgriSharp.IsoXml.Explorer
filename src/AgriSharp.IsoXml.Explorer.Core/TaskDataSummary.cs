@@ -29,6 +29,9 @@ public sealed partial record TaskDataSummary(
     public int LeftOutOfXml => Files.Count(f => f.InZip
         && (f.Kind is SetFileKind.LinkList or SetFileKind.Other || (f.Kind == SetFileKind.External && f.UnavailableReason is not null)));
 
+    /// <summary>Whether the set states a version before 3, which the library reads only as far as it matches the later ones.</summary>
+    public bool IsEarlyVersion { get; private init; }
+
     /// <summary>Summarizes a set.</summary>
     /// <param name="set">The set.</param>
     /// <param name="source">The files of the zip file or folder it was opened from, if known.</param>
@@ -41,7 +44,10 @@ public sealed partial record TaskDataSummary(
         return new TaskDataSummary(
             Version: string.Create(CultureInfo.InvariantCulture, $"{(int)root.VersionMajor}.{root.VersionMinor}"),
             Elements: [.. CountElements(root).Where(e => e.Count > 0)],
-            Files: source is null ? ListFiles(set) : ListFiles(set, source, converted, loadDiagnostics ?? []));
+            Files: source is null ? ListFiles(set) : ListFiles(set, source, converted, loadDiagnostics ?? []))
+        {
+            IsEarlyVersion = (int)root.VersionMajor is 1 or 2,
+        };
     }
 
     // The main kinds first, in the order people look for them; then the others by code.

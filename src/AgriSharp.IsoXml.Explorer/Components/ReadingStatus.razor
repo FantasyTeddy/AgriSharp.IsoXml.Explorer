@@ -10,7 +10,7 @@
     }
     else if (Session.Failure is null && Session.Choice is null && Session.Current is { } current)
     {
-        @:Opened @current.Name.
+        @:Opened @current.Name.@(current.Summary.IsEarlyVersion ? $" It is ISOXML version {current.Summary.Version}, which is not supported." : "")
     }
 </p>
 <div role="alert">

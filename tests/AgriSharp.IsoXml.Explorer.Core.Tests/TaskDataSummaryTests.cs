@@ -23,6 +23,20 @@ public class TaskDataSummaryTests
             summary.Files.Select(f => f.Holds));
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    public void Tells_a_version_before_3(int version, bool early)
+    {
+        var set = new TaskDataSet(IsoVersion.V4, Model.IsoDataTransferOrigin.Fmis);
+        set.TaskData.VersionMajor = (IsoVersion)version;
+
+        Assert.Equal(early, TaskDataSummary.Create(set).IsEarlyVersion);
+    }
+
     [Fact]
     public void Says_what_a_file_is_by_its_name_or_the_attached_file_that_names_it()
     {

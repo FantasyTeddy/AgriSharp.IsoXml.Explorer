@@ -702,6 +702,19 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     }
 
     [Fact]
+    public async Task Says_that_a_version_before_3_is_not_supported()
+    {
+        const string Xml = "<ISO11783_TaskData VersionMajor=\"1\" VersionMinor=\"0\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + "<TSK A=\"TSK1\" B=\"Harvest\" G=\"1\"/></ISO11783_TaskData>";
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "TASKDATA.XML", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes(Xml) });
+
+        await Expect(_page.GetByText("This is ISOXML version 1.0. Only versions 3 and 4 are supported")).ToBeVisibleAsync();
+        await Expect(_page.GetByText("Opened TASKDATA.XML. It is ISOXML version 1.0, which is not supported.")).ToHaveCountAsync(1);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
     public async Task Counts_no_notes_outside_the_problems_and_the_details()
     {
         // A task whose only finding is an attribute the standard does not define.
