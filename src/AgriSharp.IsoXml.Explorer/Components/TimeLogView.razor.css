@@ -13,10 +13,11 @@
     display: none;
 }
 
-/* The map keeps its least height (MapView's), whatever share the separator says. */
+/* It gives way to the map's least height (MapView), whatever share the separator says; in a window too low for both,
+   the view scrolls. */
 .timelog-sized {
-    flex-basis: var(--timelog-height);
-    max-height: calc(100% - 20rem);
+    flex: 0 1 var(--timelog-height);
+    min-height: 8rem;
 }
 
 /* Without a map above it. */

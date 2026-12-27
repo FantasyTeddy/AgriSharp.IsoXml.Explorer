@@ -627,6 +627,31 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await NoErrorsAsync();
     }
 
+    [Theory]
+    [InlineData(375, 812)]
+    [InlineData(1440, 700)]
+    [InlineData(1440, 450)]
+    public async Task Keeps_the_map_above_the_TimeLog_at_its_greatest_height(int width, int height)
+    {
+        await _page.SetViewportSizeAsync(width, height);
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await _page.GotoAsync(new Uri(_page.Url).GetLeftPart(UriPartial.Path) + "#select=TSK1&scope=TSK1");
+        // The bar that says what is highlighted takes height too.
+        await Expect(_page.Locator(".map-panel").GetByRole(AriaRole.Button, new() { Name = "Clear" })).ToBeVisibleAsync();
+        await Expect(_page.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
+        var separator = _page.GetByRole(AriaRole.Separator, new() { Name = "Height of the TimeLog" });
+        await separator.PressAsync("Home");
+        await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "75");
+
+        var frame = (await _page.Locator(".map-frame").BoundingBoxAsync())!;
+        var dock = (await _page.Locator(".timelog").BoundingBoxAsync())!;
+        Assert.InRange(frame.Y + frame.Height, 0, dock.Y);
+        Assert.InRange(frame.Height, 220, height);
+        Assert.InRange(dock.Height, 120, height);
+        await NoErrorsAsync();
+    }
+
     [Fact]
     public async Task Opens_a_recording_without_partfields_at_its_track()
     {

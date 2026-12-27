@@ -3,7 +3,8 @@
 .map-frame {
     position: relative;
     flex: 1;
-    min-height: 16rem;
+    /* Room for the column of buttons, and for the legend with a scale between the layers and the credit. */
+    min-height: 14rem;
     container-type: size;
     margin-top: var(--space-4);
     border: 1px solid var(--border);
@@ -12,12 +13,12 @@
     overflow: hidden;
 }
 
-/* In the map view, the map takes the height the TimeLog's dock leaves; its least height is also the dock's limit. */
+/* In the map view, the map takes the height the TimeLog's dock leaves, and never less than what is in it needs: then
+   the dock gives way. */
 .map-panel:has(.map-frame) {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     flex-direction: column;
-    min-height: 20rem;
 }
 
 .map-frame:fullscreen {
@@ -179,7 +180,7 @@
         /* Beside the column of buttons, which reaches this far down in a short map. */
         width: calc(100% - 2.25rem - var(--control-height) - var(--space-2));
         /* Room for two scales in a short map, below the buttons for the grid and the track. */
-        max-height: min(calc(100% - 9rem), 60%);
+        max-height: min(calc(100% - 8rem), 60%);
     }
 }
 
