@@ -704,13 +704,20 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     [Fact]
     public async Task Says_that_a_version_before_3_is_not_supported()
     {
-        const string Xml = "<ISO11783_TaskData VersionMajor=\"1\" VersionMinor=\"0\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
-            + "<TSK A=\"TSK1\" B=\"Harvest\" G=\"1\"/></ISO11783_TaskData>";
+        // With many partfields the navigator scrolls to the set's row; the notice stays in view.
+        var xml = "<ISO11783_TaskData VersionMajor=\"1\" VersionMinor=\"0\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"1\">"
+            + string.Concat(Enumerable.Range(1, 60).Select(i => $"<PFD A=\"PFD{i}\" C=\"Field {i}\" D=\"0\"/>")) + "</ISO11783_TaskData>";
         await _page.Locator("input[type=file]").First.SetInputFilesAsync(
-            new FilePayload { Name = "TASKDATA.XML", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes(Xml) });
+            new FilePayload { Name = "TASKDATA.XML", MimeType = "text/xml", Buffer = Encoding.UTF8.GetBytes(xml) });
 
-        await Expect(_page.GetByText("This is ISOXML version 1.0. Only versions 3 and 4 are supported")).ToBeVisibleAsync();
+        var notice = _page.GetByText("This is ISOXML version 1.0. Only versions 3 and 4 are supported");
+        await Expect(notice).ToBeInViewportAsync();
         await Expect(_page.GetByText("Opened TASKDATA.XML. It is ISOXML version 1.0, which is not supported.")).ToHaveCountAsync(1);
+
+        // In a narrow window the navigator is a closed drawer; the notice shows without opening it.
+        await _page.SetViewportSizeAsync(390, 800);
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Navigator", Exact = true })).ToBeVisibleAsync();
+        await Expect(notice).ToBeInViewportAsync();
         await NoErrorsAsync();
     }
 

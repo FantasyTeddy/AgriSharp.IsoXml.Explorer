@@ -70,6 +70,12 @@
             </div>
         </header>
 
+        @* Above the panes, as it concerns every view and the navigator's notes scroll away with a long list. *@
+        @if (current.Summary.IsEarlyVersion)
+        {
+            <div class="message message-warning set-notice" inert="@(drawer != Drawer.None)">This is ISOXML version @current.Summary.Version. Only versions 3 and 4 are supported, so parts of it may be missing or misread.</div>
+        }
+
         <div class="workspace-panes">
             <div class="pane pane-left" id="navigator-pane" inert="@(drawer == Drawer.Details)"
                  role="@(drawer == Drawer.Navigator ? "dialog" : null)" aria-modal="@(drawer == Drawer.Navigator ? "true" : null)"
@@ -82,10 +88,6 @@
                 <Navigator Set="current" Version="@current.Summary.Version" Target="Selection.In(current)" Scope="_scope.In(current)?.Element" OnSelect="ChooseFromTree"
                            OnSelectSet="ChooseSetFromList" SlotState="SlotState(current)" @ref="_navigator">
                     <Notes>
-                        @if (current.Summary.IsEarlyVersion)
-                        {
-                            <div class="message message-warning">This is ISOXML version @current.Summary.Version. Only versions 3 and 4 are supported, so parts of it may be missing or misread.</div>
-                        }
                         @if (current.Conversion is not null || current.Changes.Count > 0)
                         {
                             <p class="set-changes">
