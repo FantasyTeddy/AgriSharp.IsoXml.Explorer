@@ -689,8 +689,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
         await Expect(_page.Locator(".timelog-bar")).ToContainTextAsync("The TimeLog has 3 records.");
 
-        // More values than are charted at first: the button for more, read out in full, does not make the page scroll.
-        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Show 2 more" })).ToHaveCountAsync(1);
+        // More values than are charted at first, but the one that stayed the same: the button for more, read out in full, does not make the page scroll.
+        await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Show 1 more" })).ToHaveCountAsync(1);
         Assert.True(await _page.EvaluateAsync<bool>("() => document.documentElement.scrollHeight <= innerHeight"));
 
         // The set itself can still be chosen, and stays chosen.
@@ -936,7 +936,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-others", new Regex(@"^\d+ \d+$"));
         await Expect(charts).ToHaveAttributeAsync("data-drawn", "5");
         // What never changed has no chart.
-        await Expect(charts.Locator(".timelog-constant")).ToContainTextAsync(new Regex(@"Cutting width[\s\S]+always [\d.]+ m"));
+        var unchanged = dock.GetByRole(AriaRole.Region, new() { Name = "Unchanged" });
+        await Expect(unchanged.GetByRole(AriaRole.Listitem)).ToHaveTextAsync(new Regex(@"^\s*Cutting width[\s\S]+\s[\d.]+ m\s*$"));
         // Of the partfields, the legend has only what the task's has.
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend", Exact = true }).GetByRole(AriaRole.Listitem))
             .ToHaveTextAsync(["Chosen partfield", "Track of the TimeLog", "Other TimeLogs of the task"]);
@@ -979,6 +980,45 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-value", "");
         await Expect(legend).ToHaveCountAsync(0);
         await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Leaves_room_for_the_device_beside_a_long_name_of_an_unchanged_value()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await TreeItem("Wheat harvest").ClickAsync();
+        var row = _page.Locator(".timelog-unchanged li");
+        // An ordinary name beside a short device stays in one line.
+        await _page.SetViewportSizeAsync(1600, 900);
+        await row.EvaluateAsync("row => { row.querySelector('.timelog-title').textContent = 'Working pressure'; row.querySelector('.timelog-device').textContent = 'Sprayer'; row.querySelector('.timelog-origin').textContent = 'Boom'; }");
+        Assert.InRange((await row.Locator(".timelog-title").BoundingBoxAsync())!.Height, 10, 32);
+
+        await row.EvaluateAsync("""
+            row => {
+                const say = (part, words) => { row.querySelector(part).textContent = words; };
+                say('.timelog-title', 'Setpoint volume per area application rate');
+                say('.timelog-device', 'A sprayer with a long name');
+                say('.timelog-origin', 'Section 12');
+                say('.timelog-range', '1250.00 l/ha');
+            }
+            """);
+        foreach (var width in new[] { 375, 500, 980, 1024, 1130, 1440, 1580, 1920 })
+        {
+            await _page.SetViewportSizeAsync(width, 900);
+            var problem = await row.EvaluateAsync<string?>("""
+                row => {
+                    const box = part => row.querySelector(part).getBoundingClientRect();
+                    const origin = row.querySelector('.timelog-origin');
+                    if (origin.scrollWidth > origin.clientWidth && origin.clientWidth > 0 || box('.timelog-origin').width < 40) { return 'The device element is cut.'; }
+                    const parts = ['.timelog-name', '.timelog-detail', '.timelog-origin', '.timelog-range', '.timelog-pin'].map(box);
+                    const over = parts.some((a, i) => parts.slice(i + 1).some((b, j) => !(i === 1 && j === 0)
+                        && a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1));
+                    return over ? 'Parts overlap.' : null;
+                }
+                """);
+            Assert.True(problem is null, $"{width} px: {problem}");
+        }
     }
 
     [Fact]
@@ -1033,13 +1073,35 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         Assert.Equal(axis[1] - axis[0], 2 * axis[2], 6);
         ILocator Pin(string name) => dock.GetByRole(AriaRole.Button, new() { Name = $"Pin {name}", Exact = true });
         await Pin(names[3]).ClickAsync();
-        await Expect(titles).ToHaveTextAsync([names[3], names[0], names[1], names[2], names[4], names[5]]);
+        await Expect(titles).ToHaveTextAsync([names[3], names[0], names[1], names[2], names[4]]);
         await Expect(Pin(names[3])).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(Pin(names[3])).ToBeFocusedAsync();
         await Pin(names[1]).ClickAsync();
-        await Expect(titles).ToHaveTextAsync([names[3], names[1], names[0], names[2], names[4], names[5]]);
+        await Expect(titles).ToHaveTextAsync([names[3], names[1], names[0], names[2], names[4]]);
         await Expect(charts).ToHaveAttributeAsync("data-drawn", "5");
         await Expect(charts).ToHaveAttributeAsync("data-zoom", zoom!);
+
+        // One that stayed the same goes from its own list to the pinned ones and back.
+        var unchanged = dock.GetByRole(AriaRole.Region, new() { Name = "Unchanged" });
+        await Pin("Cutting width").ClickAsync();
+        await Expect(titles).ToHaveTextAsync([names[3], names[1], "Cutting width", names[0], names[2], names[4]]);
+        await Expect(unchanged).ToHaveCountAsync(0);
+        // Its value stands where the others have theirs: at the right, before the pin.
+        await Expect(charts.Locator(".timelog-constant .timelog-range")).ToHaveTextAsync(new Regex(@"^\s*always [\d.]+ m\s*$"));
+        var ends = new List<float>();
+        foreach (var range in await charts.Locator(".timelog-stacked .timelog-range").AllAsync())
+        {
+            var box = (await range.BoundingBoxAsync())!;
+            ends.Add(box.X + box.Width);
+        }
+
+        Assert.Equal(3, ends.Count);
+        Assert.All(ends, end => Assert.Equal(ends[0], end, 1f));
+        await Expect(Pin("Cutting width")).ToBeFocusedAsync();
+        await Pin("Cutting width").ClickAsync();
+        await Expect(unchanged.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        await Expect(titles).ToHaveCountAsync(5);
+        await Expect(Pin("Cutting width")).ToBeFocusedAsync();
 
         // A value picked comes first, the pinned ones stay below it; unpinned, a chart goes.
         await dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true }).SelectOptionAsync(names[0]);

@@ -146,84 +146,63 @@
             {
                 <p>The end of the track is missing on the map: the track breaks too often to draw all of it.</p>
             }
-            @if (values.Count == 0)
+            @if (values.Count == 0 && _unchanged.Count == 0)
             {
                 <p>@(track.Records == 0 ? "The TimeLog has no records." : "No record holds a value.")</p>
             }
             else
             {
                 var count = ShownCount;
-                <ul class="timelog-charts" role="list" @ref="_list">
-                    @for (var i = 0; i < count; i++)
-                    {
-                        var index = values[i];
-                        var value = _values[index];
-                        var pinned = Pinned.Contains(index);
-                        <li @key="index" class="@(value.Constant ? "timelog-constant" : IsStacked(index) ? "timelog-stacked" : null)">
-                            @* What the value is: its title, and beside it the DDI, which opens what is known about it as in
-                               the devices: from the title if it has a name or is the title, else from a chip. *@
-                            <div class="timelog-name">
-                                <h3 class="timelog-title">
-                                    @if (InTitle(value))
+                if (count > 0)
+                {
+                    <ul class="timelog-charts" role="list" @ref="_list">
+                        @for (var i = 0; i < count; i++)
+                        {
+                            var index = values[i];
+                            var value = _values[index];
+                            <li @key="index" class="@(IsStacked(index) ? value.Constant ? "timelog-stacked timelog-constant" : "timelog-stacked" : null)">
+                                @ValueName(index, listed: false)
+                                @ValueDetail(value)
+                                <p class="timelog-range">
+                                    @if (value.Constant)
                                     {
-                                        <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="value.Ddi!" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames">@value.Title</DdiInfo>
+                                        <span class="muted">always</span>@($" {value.Least} {value.Unit}".TrimEnd())
                                     }
                                     else
                                     {
-                                        @value.Title
+                                        <span class="muted">min</span>@($" {value.Least} ")<span class="muted timelog-most">max</span>@($" {value.Most} {value.Unit}")
                                     }
-                                </h3>
-                                @if (value.Ddi is { } ddi && !InTitle(value))
+                                </p>
+                                @PinButton(index)
+                                @if (!value.Constant)
                                 {
-                                    <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="ddi" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames" />
+                                    <div class="timelog-chart @(HasTimes(i) ? null : "timelog-timeless")" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
                                 }
-                                else if (value.Ddi?.Name is { } name && !string.Equals(name, value.Title, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    <span class="muted timelog-fact timelog-dictionary" title="@name">@name</span>
-                                }
-                            </div>
-                            <div class="muted timelog-detail">
-                                <Icon Name="devices" />
-                                <span class="visually-hidden">Device: </span>
-                                @if (value.Device is { } device)
-                                {
-                                    <span class="timelog-fact timelog-device" title="@device">@device</span>
-                                    <span aria-hidden="true">›</span>
-                                    <span class="visually-hidden">, </span>
-                                }
-                                <span class="timelog-fact timelog-origin" title="@value.Origin">@value.Origin</span>
-                                @if (value.Note is not null)
-                                {
-                                    <span class="timelog-fact timelog-note" title="@value.Note">@value.Note</span>
-                                }
-                            </div>
-                            <p class="timelog-range">
-                                @if (value.Constant)
-                                {
-                                    @value.Range
-                                }
-                                else
-                                {
-                                    <span class="muted">min</span>@($" {value.Least} ")<span class="muted timelog-most">max</span>@($" {value.Most} {value.Unit}")
-                                }
-                            </p>
-                            @if (_values.Count > 1)
-                            {
-                                <button type="button" class="icon-button timelog-pin" aria-pressed="@(pinned ? "true" : "false")" aria-label="@($"Pin {_names[index]}")"
-                                        title="@(pinned ? "Unpin" : "Pin on top")" @onclick="() => PinAsync(index)" @ref="_pins[index]">
-                                    <Icon Name="pin" />
-                                </button>
-                            }
-                            @if (!value.Constant)
-                            {
-                                <div class="timelog-chart @(HasTimes(i) ? null : "timelog-timeless")" data-chart="@i" role="img" aria-label="@($"Chart of {value.Title}, {value.Range}")"></div>
-                            }
-                        </li>
-                    }
-                </ul>
-                @if (values.Count(index => !_values[index].Constant) > PageSize)
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (Charts(values.Count) is > PageSize and var charts)
                 {
-                    <MoreButton Shown="count" Total="values.Count" First="0" Step="ShownWith(_limit + PageSize) - count" What="values" OnMore="() => _limit += PageSize" />
+                    <MoreButton Shown="Charts(count)" Total="charts" First="0" Step="Charts(ShownWith(_limit + PageSize)) - Charts(count)" What="charts" OnMore="() => _limit += PageSize" />
+                }
+                @if (_unchanged.Count > 0)
+                {
+                    <section class="timelog-unchanged" aria-labelledby="timelog-unchanged-title">
+                        <h3 id="timelog-unchanged-title">Unchanged <span class="muted">@Counts.Of(_unchanged.Count, "value", "values") that stayed the same</span></h3>
+                        <ul role="list">
+                            @foreach (var index in _unchanged)
+                            {
+                                var value = _values[index];
+                                <li @key="index">
+                                    @ValueName(index, listed: true)
+                                    @ValueDetail(value)
+                                    <span class="timelog-range">@($"{value.Least} {value.Unit}".TrimEnd())</span>
+                                    @PinButton(index)
+                                </li>
+                            }
+                        </ul>
+                    </section>
                 }
             }
 
@@ -271,11 +250,12 @@
     private int _limit = PageSize;
     private ShownTrack? _limitFor;
     private (ShownTrack? TimeLog, IReadOnlyList<int> Values, int Limit) _drawn;
-    // All values of the TimeLog, their names in the picker, and the positions of those whose charts are shown: the one
-    // chosen and the pinned ones, or the pinned ones and all others.
+    // All values of the TimeLog, their names in the picker, and the positions of those shown as charts, or among them as pinned or chosen: the one
+    // chosen and the pinned ones, or the pinned ones and all others but those that stayed the same, which are listed.
     private IReadOnlyList<ValueSeries> _values = [];
     private IReadOnlyList<string> _names = [];
     private IReadOnlyList<int> _charts = [];
+    private IReadOnlyList<int> _unchanged = [];
     private (ShownTrack? TimeLog, IDdiDictionary? Names) _valuesOf;
     private (IReadOnlyList<ValueSeries> Values, int? Index, IReadOnlyList<int> Pinned) _chartsOf;
     // The buttons that pin, by the values' positions; the one used moves with its chart and keeps the focus.
@@ -347,8 +327,80 @@
     [Parameter]
     public EventCallback OnLoadNames { get; set; }
 
+    // What a value is: its title, and beside it the DDI, which opens what is known about it as in the devices: from the
+    // title if it has a name or is the title, else from a chip. A row of the list leaves the dictionary's name to that.
+    private RenderFragment ValueName(int index, bool listed) => __builder =>
+    {
+        var value = _values[index];
+        <div class="timelog-name">
+            @if (listed)
+            {
+                <h4 class="timelog-title">@Title(index)</h4>
+            }
+            else
+            {
+                <h3 class="timelog-title">@Title(index)</h3>
+            }
+            @if (value.Ddi is { } ddi && !InTitle(value))
+            {
+                <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="ddi" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames" />
+            }
+            else if (!listed && value.Ddi?.Name is { } name && !string.Equals(name, value.Title, StringComparison.OrdinalIgnoreCase))
+            {
+                <span class="muted timelog-fact timelog-dictionary" title="@name">@name</span>
+            }
+        </div>
+    };
+
+    private RenderFragment Title(int index) => __builder =>
+    {
+        var value = _values[index];
+        if (InTitle(value))
+        {
+            <DdiInfo Id="@($"timelog-ddi-{Number(index)}")" Label="value.Ddi!" Loaded="Names is not null" Shown="@value.Shown" OnLoadNames="OnLoadNames">@value.Title</DdiInfo>
+        }
+        else
+        {
+            @value.Title
+        }
+    };
+
+    private static RenderFragment ValueDetail(ValueSeries value) => __builder =>
+    {
+        <div class="muted timelog-detail">
+            <Icon Name="devices" />
+            <span class="visually-hidden">Device: </span>
+            @if (value.Device is { } device)
+            {
+                <span class="timelog-fact timelog-device" title="@device">@device</span>
+                <span aria-hidden="true">›</span>
+                <span class="visually-hidden">, </span>
+            }
+            <span class="timelog-fact timelog-origin" title="@value.Origin">@value.Origin</span>
+            @if (value.Note is not null)
+            {
+                <span class="timelog-fact timelog-note" title="@value.Note">@value.Note</span>
+            }
+        </div>
+    };
+
+    private RenderFragment PinButton(int index) => __builder =>
+    {
+        var pinned = Pinned.Contains(index);
+        if (_values.Count > 1)
+        {
+            <button type="button" class="icon-button timelog-pin" aria-pressed="@(pinned ? "true" : "false")" aria-label="@($"Pin {_names[index]}")"
+                    title="@(pinned ? "Unpin" : "Pin on top")" @onclick="() => PinAsync(index)" @ref="_pins[index]">
+                <Icon Name="pin" />
+            </button>
+        }
+    };
+
     // Whether a value's DDI opens from its title: where the data dictionary names it, or the title is its number.
     private static bool InTitle(ValueSeries value) => value.Ddi is { } ddi && (ddi.Name is not null || value.Title == ddi.NumberText);
+
+    // How many of the first values have a chart: a pinned one that stayed the same has none.
+    private int Charts(int count) => _charts.Take(count).Count(index => !_values[index].Constant);
 
     // How many of the values are shown: those without a chart do not count towards the limit.
     private int ShownCount => ShownWith(_limit);
@@ -393,9 +445,10 @@
         if (!ReferenceEquals(_chartsOf.Values, _values) || _chartsOf.Index != ValueIndex || !ReferenceEquals(_chartsOf.Pinned, Pinned))
         {
             _chartsOf = (_values, ValueIndex, Pinned);
-            _charts = [.. (ValueIndex is { } index ? Pinned.Prepend(index) : Pinned.Concat(Enumerable.Range(0, _values.Count)))
-                // None while the TimeLog is read.
-                .Where(i => i < _values.Count).Distinct()];
+            // None while the TimeLog is read.
+            var others = ValueIndex is null ? Enumerable.Range(0, _values.Count).Except(Pinned).ToLookup(i => _values[i].Constant) : null;
+            _charts = [.. (ValueIndex is { } index ? Pinned.Prepend(index) : Pinned).Where(i => i < _values.Count).Distinct(), .. others?[false] ?? []];
+            _unchanged = [.. others?[true] ?? []];
         }
 
         if (_choicesOf?.Set != Set || _choicesOf?.Task != Choice?.Task)
@@ -509,7 +562,7 @@
         {
             _focusPin = null;
             // Gone with its chart if that was shown only as a pinned one, or is now behind "more". The list does not scroll after it.
-            var place = _charts.Take(ShownCount).Contains(moved) ? _pins[moved] : _body;
+            var place = _charts.Take(ShownCount).Concat(_unchanged).Contains(moved) ? _pins[moved] : _body;
             try
             {
                 await place.FocusAsync(preventScroll: true);

@@ -3,9 +3,9 @@ using AgriSharp.IsoXml.Model;
 namespace AgriSharp.IsoXml.Explorer.Core;
 
 /// <summary>
-/// The order of a TimeLog's charts: first what most people look for, the rate, yield, speed and area; then the other
-/// values that change; last those that stay the same. The header's order is that of the file's writer, which often
-/// begins with values that never change.
+/// The order of a TimeLog's values, in the picker, the charts and the list of those that stay the same: first what most
+/// people look for, the rate, yield, speed and area; then the other values that change; last those that stay the same.
+/// The header's order is that of the file's writer, which often begins with values that never change.
 /// </summary>
 internal static class ChartOrder
 {
@@ -23,7 +23,7 @@ internal static class ChartOrder
 
     private static readonly int Speed = Array.IndexOf(Wanted, 397);
 
-    /// <summary>The values in the order of their charts; those that rank the same stay in the header's order.</summary>
+    /// <summary>The values in that order; those that rank the same stay in the header's order.</summary>
     public static IReadOnlyList<LoggedValue> Sort(IEnumerable<LoggedValue> values) => [.. values.OrderBy(Group).ThenBy(Place)];
 
     // Values of the whole machine come before the same values of each of its sections.

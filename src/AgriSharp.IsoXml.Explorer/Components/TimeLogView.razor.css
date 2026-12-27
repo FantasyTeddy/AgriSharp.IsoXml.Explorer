@@ -134,7 +134,8 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: var(--space-3) var(--space-5) var(--space-4);
+    padding: var(--space-3);
+    background: var(--bg);
 }
 
 /* Inside, where the dock does not cut it off. */
@@ -146,16 +147,22 @@
     margin-top: 0;
 }
 
-/* One chart per value, side by side where there is room. */
+/* One chart per value, each on a card, side by side where there is room. */
 .timelog-charts {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
-    /* A chart after a line as wide as the list fills the place beside the one before. */
-    grid-auto-flow: dense;
-    gap: var(--space-4) var(--space-5);
+    grid-template-columns: repeat(auto-fill, minmax(min(23rem, 100%), 1fr));
+    gap: var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.timelog-charts li,
+.timelog-unchanged {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
 }
 
 .timelog-charts li {
@@ -284,10 +291,9 @@
     font-weight: 600;
 }
 
-/* Pinned, or of the value picked: as wide as the list, one below the other, so that the same times are above each
-   other; and low, so that several are in view. */
-.timelog-stacked,
-.timelog-constant {
+/* Pinned, or of the value picked: on one card as wide as the list, one below the other, so that the same times are
+   above each other; and low, so that several are in view. */
+.timelog-stacked {
     grid-column: 1 / -1;
 }
 
@@ -301,14 +307,66 @@
     height: 4.75rem;
 }
 
-/* Closer than the others. */
-.timelog-charts li + .timelog-stacked,
-.timelog-constant + .timelog-constant {
+/* A line between them. */
+.timelog-charts .timelog-stacked:has(+ .timelog-stacked) {
+    padding-bottom: var(--space-1);
+    border-bottom: 0;
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.timelog-charts .timelog-stacked + .timelog-stacked {
     margin-top: calc(-1 * var(--space-3));
+    padding-top: var(--space-1);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
 }
 
 .timelog-charts .timelog-constant {
     grid-template: "name range pin" auto "detail detail detail" auto / minmax(0, 1fr) auto auto;
+}
+
+/* The values that stayed the same, below the charts: in columns as those, each with its device below its name. */
+.timelog-unchanged {
+    margin-top: var(--space-3);
+}
+
+.timelog-unchanged:first-child {
+    margin-top: 0;
+}
+
+.timelog-unchanged h3 {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-md);
+    line-height: 1.75rem;
+}
+
+.timelog-unchanged h3 .muted {
+    margin-left: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: 400;
+}
+
+.timelog-unchanged ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(25rem, 100%), 1fr));
+    column-gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.timelog-unchanged li {
+    display: grid;
+    grid-template: "name range pin" auto "detail detail detail" auto / minmax(0, 1fr) auto auto;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border-top: 1px solid var(--border);
+}
+
+.timelog-unchanged .timelog-title {
+    font-size: var(--text-sm);
 }
 
 /* By the width of the dock: the window's, less the 43rem of the panes beside it where it is wider than 62.5rem
@@ -317,6 +375,16 @@
 @media (27rem <= width <= 62.5rem), (width >= 70rem) {
     .timelog-charts li {
         grid-template: "name name pin" auto "detail range range" auto "chart chart chart" 1fr / minmax(0, 1fr) auto auto;
+    }
+
+    /* As the charts, without one. */
+    .timelog-charts .timelog-constant {
+        grid-template: "name name pin" auto "detail range range" auto / minmax(0, 1fr) auto auto;
+    }
+
+    /* The device beside the name: where both are long they share the width, and the name goes to a second line. */
+    .timelog-unchanged li {
+        grid-template: "name detail . range pin" auto / minmax(0, max-content) minmax(0, max-content) 1fr auto auto;
     }
 
     /* Each in one row, so that the charts beside each other start at the same height: the dictionary's name, which its
@@ -359,7 +427,7 @@
     }
 
     .timelog-charts .timelog-constant {
-        grid-template: "name range detail . pin" auto / auto auto auto 1fr auto;
+        grid-template: "name detail . range pin" auto / auto auto 1fr auto auto;
     }
 }
 
@@ -396,7 +464,7 @@
     flex-direction: column;
 }
 
-.timelog-one .timelog-stacked {
+.timelog-one .timelog-stacked:not(.timelog-constant) {
     flex: 1 0 auto;
 }
 
