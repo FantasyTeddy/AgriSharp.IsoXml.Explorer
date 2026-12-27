@@ -23,6 +23,8 @@ public sealed class OpenedTaskData
     private IReadOnlyList<TrackChoice>? _tracks;
     private readonly Dictionary<IsoTimeLog, TrackReading> _trackReads = new(ReferenceEqualityComparer.Instance);
     private TrackReading? _trackRunning;
+    private readonly Dictionary<IsoTask, StartsReading> _starts = new(ReferenceEqualityComparer.Instance);
+    private StartsReading? _startsRunning;
     private readonly List<NameChange> _changes = [];
     private int _downloadedAt = -1;
     private int _downloadedBefore = -1;
@@ -156,8 +158,91 @@ public sealed class OpenedTaskData
         }
     }
 
-    /// <summary>The TimeLogs of the set whose tracks the map can show, in the order of the tasks.</summary>
+    /// <summary>The TimeLogs of the set, in the order of the tasks.</summary>
     public IReadOnlyList<TrackChoice> Tracks => _tracks ??= TrackChoice.Of(Set);
+
+    /// <summary>
+    /// When each TimeLog of a task starts, as it writes the time of its first record; one that cannot be read or has no
+    /// record is left out. One task's are read at a time: asking for another's, or a change of the set, stops a read
+    /// that has not finished, whose result is then <see langword="null"/>; it is read again when it is asked for again.
+    /// </summary>
+    public Task<IReadOnlyDictionary<IsoTimeLog, DateTime>?> ReadStartsAsync(IsoTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (_starts.TryGetValue(task, out var known))
+        {
+            return known.Completion;
+        }
+
+        StopRunningStarts();
+        var reading = new StartsReading(task);
+        _starts[task] = reading;
+        _startsRunning = reading;
+        reading.Completion = ReadAsync(Set, [.. task.TimeLogs], _unchanging, reading.Stop.Token);
+        return reading.Completion;
+
+        static async Task<IReadOnlyDictionary<IsoTimeLog, DateTime>?> ReadAsync(
+            TaskDataSet set, List<IsoTimeLog> timeLogs, Task unchanging, CancellationToken cancellationToken)
+        {
+            var starts = new Dictionary<IsoTimeLog, DateTime>(ReferenceEqualityComparer.Instance);
+            try
+            {
+#pragma warning disable VSTHRD003 // See ReadGridAsync.
+                await unchanging.WaitAsync(cancellationToken).ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+                foreach (var timeLog in timeLogs)
+                {
+                    try
+                    {
+                        if (await TimeLogTrack.ReadStartAsync(set, timeLog, cancellationToken).ConfigureAwait(false) is { } start)
+                        {
+                            starts[timeLog] = start;
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // Said once the TimeLog is chosen.
+                    }
+
+                    // Lets the browser render, as Task.Yield does not reliably.
+                    await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+                }
+
+                return starts;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Stops reading when TimeLogs start, if that has not finished, e.g. as their task is not chosen any more.</summary>
+    public void StopStarts() => StopRunningStarts();
+
+    private StartsReading? StopRunningStarts()
+    {
+        var running = _startsRunning;
+        _startsRunning = null;
+        if (running is null || running.Completion.IsCompleted)
+        {
+            return null;
+        }
+
+        running.Stop.Cancel();
+        _starts.Remove(running.Task);
+        return running;
+    }
+
+    // The read of when a task's TimeLogs start, with the way to stop it.
+    private sealed class StartsReading(IsoTask task)
+    {
+        public IsoTask Task { get; } = task;
+
+        public CancellationTokenSource Stop { get; } = new();
+
+        public Task<IReadOnlyDictionary<IsoTimeLog, DateTime>?> Completion { get; set; } = null!;
+    }
 
     /// <summary>
     /// The track of a TimeLog as the map draws it, read the first time it is asked for. A large TimeLog takes a minute
@@ -226,9 +311,9 @@ public sealed class OpenedTaskData
     internal Func<CancellationToken, Task<LoadResult>> Reload { get; }
 
     /// <summary>
-    /// Prepares the set for a change in place, e.g. a conversion: waits for the grids being read, stops the track being
-    /// read, and holds back grids and tracks asked for from now on until the returned action is called, when the change
-    /// is done.
+    /// Prepares the set for a change in place, e.g. a conversion: waits for the grids being read, stops the track and the
+    /// starts of TimeLogs being read, and holds back what is asked for from now on until the returned action is called,
+    /// when the change is done.
     /// </summary>
     internal async Task<Action> HoldForChangeAsync()
     {
@@ -236,6 +321,13 @@ public sealed class OpenedTaskData
         _unchanging = changed.Task;
         // A read never fails: it has its failure as its result. Those asked for from now on wait for the change.
         await Task.WhenAll(_gridMaps.Values.Where(r => !r.IsCompleted).ToList()).ConfigureAwait(false);
+        if (StopRunningStarts() is { } starts)
+        {
+#pragma warning disable VSTHRD003 // As the track below.
+            await starts.Completion.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        }
+
         if (StopRunningTrack() is { } stopped)
         {
             // Started here; it ends soon after it is stopped.

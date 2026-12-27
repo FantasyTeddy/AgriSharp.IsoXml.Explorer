@@ -8,7 +8,7 @@
     background: var(--surface);
 }
 
-/* Nothing to chart: the map takes the room. */
+/* No TimeLog chosen: the map takes the room. */
 .timelog[hidden] {
     display: none;
 }
@@ -17,6 +17,11 @@
 .timelog-sized {
     flex-basis: var(--timelog-height);
     max-height: calc(100% - 20rem);
+}
+
+/* Without a map above it. */
+.timelog-filling {
+    flex: 1 1 auto;
 }
 
 .timelog-bar {
@@ -58,12 +63,59 @@
     outline-offset: -2px;
 }
 
+/* The first to give way where the bar is narrow. */
 .timelog-of {
+    position: relative;
+    flex: 0 1000 auto;
     min-width: 0;
     overflow: hidden;
     color: var(--text-muted);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* Names the TimeLogs of a task that has several. */
+.timelog-pick {
+    flex: 0 1 auto;
+    min-width: 6rem;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+.timelog-pick:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+
+.timelog-unread {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+}
+
+.timelog-unread ::deep .icon {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.timelog-progress {
+    flex: 0 1 8rem;
+    min-width: 3rem;
+}
+
+.timelog-share {
+    flex: none;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.timelog-problems {
+    margin: 0;
+    padding-left: var(--space-4);
 }
 
 /* Positioned, so that texts only screen readers read stay inside it and do not make the page scroll. */

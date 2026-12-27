@@ -432,13 +432,14 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await _page.Locator(".map-legends > summary").ClickAsync();
-        // What the track shows is in the legend, so that the map keeps its room.
-        await Expect(_page.Locator(".map-legends .map-grid-caption").Filter(new() { HasText = "Track of Spring fertilizing" })).ToContainTextAsync("973 records");
         await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "true");
 
-        // Its values, charted in the dock below the map.
-        var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog values" });
+        // What it holds is in the dock below the map: its values, charted, and how many records it has.
+        var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
+        await Expect(values.Locator(".timelog-body")).ToContainTextAsync("973 records; 973 positions drawn");
+        await Expect(values.GetByRole(AriaRole.Combobox)).ToHaveCountAsync(0);
+        await Expect(values.GetByRole(AriaRole.Button, new() { Name = "found while reading" })).ToHaveCountAsync(0);
         await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex(@"^Spring fertilizing · .+ UTC\+1 · 2 values$"));
         await Expect(values.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToHaveTextAsync(["Rate", "Total area"]);
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
@@ -457,7 +458,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // The map takes the height the dock leaves; the separator changes it, and the bar folds it.
         var frame = _page.Locator(".map-frame");
         var mapHeight = (await frame.BoundingBoxAsync())!.Height;
-        var separator = values.GetByRole(AriaRole.Separator, new() { Name = "Height of the TimeLog values" });
+        var separator = values.GetByRole(AriaRole.Separator, new() { Name = "Height of the TimeLog" });
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "30");
         await separator.FocusAsync();
         await _page.Keyboard.PressAsync("ArrowDown");
@@ -484,7 +485,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await _page.Keyboard.PressAsync("End");
         await separator.ClickAsync();
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
-        var fold = values.GetByRole(AriaRole.Button, new() { Name = "TimeLog values" });
+        var fold = values.GetByRole(AriaRole.Button, new() { Name = "TimeLog", Exact = true });
         await fold.ClickAsync();
         await Expect(fold).ToHaveAttributeAsync("aria-expanded", "false");
         await Expect(values.Locator(".timelog-charts")).ToBeHiddenAsync();
@@ -498,12 +499,15 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(separator).ToHaveAttributeAsync("aria-valuenow", "25");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
 
-        // The button hides the track and its charts, also when the task is chosen again, until it is pressed again.
+        // The button hides the track, also when the task is chosen again, until it is pressed again; the charts stay.
         await trackButton.ClickAsync();
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "false");
         await Expect(map).ToHaveAttributeAsync("data-track", "");
-        await Expect(_page.Locator(".timelog .timelog-charts")).ToHaveCountAsync(0);
+        await Expect(values.Locator(".timelog-charts")).ToBeVisibleAsync();
+        await TreeItem("Mowing").ClickAsync();
+        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex("^Mowing · .+ values?$"));
         await TreeItem("Spring fertilizing").ClickAsync();
+        await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await trackButton.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-track", "973");
@@ -570,7 +574,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // Its only task is chosen, without a step to go back to, and its track drawn, though its status is "not available".
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Baling");
         await Expect(_page.Locator(".map")).ToHaveAttributeAsync("data-drawn", "true");
-        await Expect(_page.Locator(".map-legends")).ToContainTextAsync("3 records; 3 positions drawn");
+        await Expect(_page.Locator(".timelog-body")).ToContainTextAsync("3 records; 3 positions drawn");
 
         // More values than are charted at first: the button for more, read out in full, does not make the page scroll.
         await Expect(_page.GetByRole(AriaRole.Button, new() { Name = "Show 2 more" })).ToHaveCountAsync(1);
@@ -588,9 +592,63 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Sowing");
         await _page.Locator("input[type=file]").First.SetInputFilesAsync(
             new FilePayload { Name = "recording.zip", MimeType = "application/zip", Buffer = Recording() });
-        await Expect(_page.Locator(".map-legends")).ToContainTextAsync("3 records; 3 positions drawn");
+        await Expect(_page.Locator(".timelog-body")).ToContainTextAsync("3 records; 3 positions drawn");
         await Expect(_page.Locator(".model-details h2")).ToHaveTextAsync("Baling");
         await Assertions.Expect(_page).ToHaveURLAsync(new Regex("#select=TSK1$"));
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Picks_one_of_a_tasks_TimeLogs_and_says_what_reading_it_found()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.Locator("input[type=file]").First.SetInputFilesAsync(
+            new FilePayload { Name = "recordings.zip", MimeType = "application/zip", Buffer = Recordings() });
+        var map = _page.Locator(".map");
+        var dock = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
+        var picker = dock.GetByRole(AriaRole.Combobox, new() { Name = "TimeLog of the task" });
+        var track = _page.GetByRole(AriaRole.Button, new() { Name = "Track", Exact = true });
+
+        // By when they start; the one whose records are missing by its file.
+        await Expect(picker.Locator("option")).ToHaveTextAsync(["2023-10-22 10:00:00", "2023-10-22 11:00:00", "2023-10-22 12:00:00", "TLG00004"]);
+        await Expect(map).ToHaveAttributeAsync("data-track", "3");
+        await Expect(dock.Locator(".timelog-of")).ToHaveTextAsync(new Regex(@"^\s*to 10:00:0\d · 8 values\s*$"));
+        var problems = dock.GetByRole(AriaRole.Button, new() { Name = "found while reading the TimeLog" });
+        await Expect(problems).ToHaveCountAsync(0);
+
+        // One cut off: its warning is counted in the bar and listed on request, also while the dock is folded.
+        await picker.FocusAsync();
+        await picker.SelectOptionAsync("1");
+        await Expect(map).ToHaveAttributeAsync("data-track", "2");
+        await Expect(picker).ToBeFocusedAsync();
+        await dock.GetByRole(AriaRole.Button, new() { Name = "TimeLog", Exact = true }).ClickAsync();
+        await Expect(problems).ToHaveAccessibleNameAsync("1 problem found while reading the TimeLog");
+        await problems.ClickAsync();
+        await Expect(_page.Locator("#timelog-problems li")).ToHaveCountAsync(1);
+        await Expect(_page.Locator("#timelog-problems li")).ToBeInViewportAsync();
+        await _page.Keyboard.PressAsync("Escape");
+        await dock.GetByRole(AriaRole.Button, new() { Name = "TimeLog", Exact = true }).ClickAsync();
+
+        // One without positions: its values are charted, and there is no track to switch.
+        await picker.SelectOptionAsync("2");
+        await Expect(dock.Locator(".timelog-body")).ToContainTextAsync("3 records, none with a position, so the map shows no track.");
+        await Expect(dock.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "6");
+        await Expect(map).ToHaveAttributeAsync("data-track", "");
+        await Expect(track).ToHaveCountAsync(0);
+
+        // One that cannot be read: why, and the others can still be picked.
+        await picker.SelectOptionAsync("3");
+        await Expect(dock.Locator(".timelog-body")).ToContainTextAsync("The TimeLog cannot be read.");
+        await Expect(dock.GetByRole(AriaRole.Status).First).ToContainTextAsync(new Regex("cannot be read: .+"));
+        await Expect(dock.Locator(".timelog-charts")).ToHaveCountAsync(0);
+        await picker.SelectOptionAsync("0");
+        await Expect(map).ToHaveAttributeAsync("data-track", "3");
+        await Expect(track).ToBeVisibleAsync();
+
+        // In a narrow window the bar keeps the picker's texts whole.
+        await _page.SetViewportSizeAsync(390, 800);
+        Assert.True((await picker.BoundingBoxAsync())!.Width > 140);
+        Assert.True(await _page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth"));
         await NoErrorsAsync();
     }
 
@@ -702,21 +760,52 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
 
     // A made-up set as a machine may write it: no partfield, one task, and a TimeLog of three positions with the status
     // "not available" (15) and eight values.
-    private static byte[] Recording()
+    private static byte[] Recording() => Recording(
+        "<TLG A=\"TLG00001\" C=\"1\"/>", ("TLG00001.XML", RecordingHeader()), ("TLG00001.BIN", RecordingLog(10)));
+
+    // The same task with four TimeLogs: one as above, one cut off in its last record, one without positions, and one whose
+    // records are missing.
+    private static byte[] Recordings() => Recording(
+        string.Concat(Enumerable.Range(1, 4).Select(i => $"<TLG A=\"TLG0000{i}\" C=\"1\"/>")),
+        ("TLG00001.XML", RecordingHeader()),
+        ("TLG00001.BIN", RecordingLog(10)),
+        ("TLG00002.XML", RecordingHeader()),
+        ("TLG00002.BIN", RecordingLog(11)[..^50]),
+        ("TLG00003.XML", RecordingHeader(positions: false)),
+        ("TLG00003.BIN", RecordingLog(12, positions: false)),
+        ("TLG00004.XML", RecordingHeader()));
+
+    private static byte[] Recording(string timeLogs, params (string Path, byte[] Content)[] files)
     {
-        const int Values = 8;
+        var taskData = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"2\">"
+            + $"<TSK A=\"TSK1\" B=\"Baling\" G=\"4\">{timeLogs}</TSK></ISO11783_TaskData>";
+        return Zip([("TASKDATA.XML", Encoding.UTF8.GetBytes(taskData)), .. files]);
+    }
+
+    private const int RecordedValues = 8;
+
+    private static byte[] RecordingHeader(bool positions = true) => Encoding.UTF8.GetBytes(
+        "<TIM A=\"\" D=\"4\">" + (positions ? "<PTN A=\"\" B=\"\" D=\"\"/>" : null)
+        + string.Concat(Enumerable.Range(1, RecordedValues).Select(v => $"<DLV A=\"{v:X4}\" B=\"\" C=\"DET1\"/>")) + "</TIM>");
+
+    private static byte[] RecordingLog(uint hour, bool positions = true)
+    {
         using var log = new MemoryStream();
         using (var writer = new BinaryWriter(log, Encoding.UTF8, leaveOpen: true))
         {
             for (var i = 0; i < 3; i++)
             {
-                writer.Write((uint)(36_000_000 + (i * 1000)));
+                writer.Write((hour * 3_600_000) + (uint)(i * 1000));
                 writer.Write((ushort)16_000);
-                writer.Write(500_000_000 + (i * 1000));
-                writer.Write(100_000_000);
-                writer.Write((byte)15);
-                writer.Write((byte)Values);
-                for (byte v = 0; v < Values; v++)
+                if (positions)
+                {
+                    writer.Write(500_000_000 + (i * 1000));
+                    writer.Write(100_000_000);
+                    writer.Write((byte)15);
+                }
+
+                writer.Write((byte)RecordedValues);
+                for (byte v = 0; v < RecordedValues; v++)
                 {
                     writer.Write(v);
                     writer.Write(i * v);
@@ -724,11 +813,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
             }
         }
 
-        var header = "<TIM A=\"\" D=\"4\"><PTN A=\"\" B=\"\" D=\"\"/>"
-            + string.Concat(Enumerable.Range(1, Values).Select(v => $"<DLV A=\"{v:X4}\" B=\"\" C=\"DET1\"/>")) + "</TIM>";
-        const string TaskData = "<ISO11783_TaskData VersionMajor=\"4\" VersionMinor=\"3\" ManagementSoftwareManufacturer=\"Test\" ManagementSoftwareVersion=\"1\" DataTransferOrigin=\"2\">"
-            + "<TSK A=\"TSK1\" B=\"Baling\" G=\"4\"><TLG A=\"TLG00001\" C=\"1\"/></TSK></ISO11783_TaskData>";
-        return Zip(("TASKDATA.XML", Encoding.UTF8.GetBytes(TaskData)), ("TLG00001.XML", Encoding.UTF8.GetBytes(header)), ("TLG00001.BIN", log.ToArray()));
+        return log.ToArray();
     }
 
     [Fact]

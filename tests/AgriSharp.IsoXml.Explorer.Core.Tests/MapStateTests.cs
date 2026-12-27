@@ -335,21 +335,98 @@ public class MapStateTests
         Assert.Equal((true, null), (changes.Track, changes.TimeLogTrack));
         state.SendingTrack(changes);
 
-        // Switched off, the task's track is not shown, nor that of the next task chosen.
+        // Switched off, the map draws no track, nor that of the next task chosen; the TimeLog is read all the same.
         state.Show(opened, Task(opened, "Spring fertilizing"));
         state.ShowTrack(false);
-        Assert.Null(state.TrackChoice);
         await state.ReadTrackAsync(() => { });
+        Assert.Same(state.TrackChoice, state.TimeLog!.Choice);
         Assert.False(state.Changes().Track);
-        state.Show(opened, Task(opened, "Top dressing"));
-        state.Show(opened, Task(opened, "Spring fertilizing"));
-        Assert.Null(state.TrackChoice);
+        state.Show(opened, Task(opened, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal(ExampleSet.MowingRecords, state.TimeLog!.Track.Records);
+        Assert.False(state.Changes().Track);
 
-        // Picking the task's TimeLog switches tracks on again.
-        state.ChooseTrack(0);
-        Assert.True(state.TrackOn);
+        // Switched on again, it is drawn and brought into view, without reading it again.
+        state.ShowTrack(true);
+        Assert.False(state.TrackPending);
+        changes = state.Changes();
+        Assert.Equal((true, true), (changes.Track, changes.RevealTrack));
+        Assert.Same(state.Track, changes.TimeLogTrack);
+        state.SendingTrack(changes);
+
+        // Switched off, the map is told to show none; the TimeLog stays.
+        state.ShowTrack(false);
+        Assert.Equal((true, null), (state.Changes().Track, state.Changes().TimeLogTrack));
+        Assert.NotNull(state.TimeLog);
+        Assert.True(state.HasTrack);
+    }
+
+    [Fact]
+    public async Task Reads_a_TimeLog_again_after_a_change_that_did_not_come_about()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        var release = await opened.HoldForChangeAsync();
+        var reading = state.ReadTrackAsync(() => { });
+        var holding = opened.HoldForChangeAsync();
+        await reading;
+        Assert.Null(state.TimeLog);
         Assert.True(state.TrackPending);
-        Assert.Same(state.TaskTracks[0], state.TrackChoice);
+
+        release();
+        (await holding)();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        await state.ReadTrackAsync(() => { });
+        Assert.NotNull(state.TimeLog);
+        Assert.False(state.TrackPending);
+    }
+
+    [Fact]
+    public async Task Does_not_draw_the_track_of_the_task_chosen_before()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.ShowTrack(false);
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        await state.ReadTrackAsync(() => { });
+
+        // Switched on while the next task's TimeLog is still to be read.
+        state.Show(opened, Task(opened, "Mowing"));
+        state.ShowTrack(true);
+        Assert.Null(state.Changes().TimeLogTrack);
+
+        await state.ReadTrackAsync(() => { });
+        Assert.Equal((true, true), (state.Changes().Track, state.Changes().RevealTrack));
+        Assert.Equal(ExampleSet.MowingRecords, state.Changes().TimeLogTrack!.Records);
+    }
+
+    [Fact]
+    public async Task Keeps_a_TimeLog_whose_track_the_map_cannot_draw()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Spring fertilizing"));
+        await state.ReadTrackAsync(() => { });
+        var changes = state.Changes();
+        state.SendingTrack(changes);
+
+        state.TrackNotDrawn(changes, "Too large for this device.");
+
+        Assert.Equal("Too large for this device.", state.TrackNotDrawnReason);
+        Assert.Null(state.TrackFailure);
+        Assert.NotNull(state.TimeLog);
+        Assert.Equal((true, null), (state.Changes().Track, state.Changes().TimeLogTrack));
+
+        // Switched off and on, it is tried again; another TimeLog is not affected.
+        state.ShowTrack(false);
+        state.ShowTrack(true);
+        Assert.NotNull(state.TrackOnMap);
+        state.TrackNotDrawn(changes, "Too large for this device.");
+        state.Show(opened, Task(opened, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Null(state.TrackNotDrawnReason);
+        Assert.NotNull(state.TrackOnMap);
     }
 
     [Fact]
@@ -379,7 +456,7 @@ public class MapStateTests
         var release = await opened.HoldForChangeAsync();
         var reading = state.ReadTrackAsync(() => { });
 
-        state.ChooseTrack(-1);
+        state.Show(opened, null);
         await state.ReadTrackAsync(() => { });
         release();
         await reading;
@@ -401,12 +478,12 @@ public class MapStateTests
         var reading = opened.ReadTrack(timeLog);
 
         // None stops the read.
-        state.ChooseTrack(-1);
+        state.Show(opened, null);
         await state.ReadTrackAsync(() => { });
         Assert.Null(await reading.Completion);
 
         // The same track again, read anew: the first call, ending with the stopped read, leaves the new one alone.
-        state.ChooseTrack(0);
+        state.Show(opened, Task(opened, "Spring fertilizing"));
         var again = state.ReadTrackAsync(() => { });
         await first;
         Assert.NotNull(state.TrackProgress);

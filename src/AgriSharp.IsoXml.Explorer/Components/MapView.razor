@@ -27,7 +27,7 @@
                             <p>
                                 The map shows the grid of the chosen task and the track of its TimeLog, where the machine
                                 recorded its positions. Switched off, the grid or track stays hidden for the tasks chosen
-                                next. Click a cell to see what it holds.
+                                next. Click a cell to see what it holds. What the TimeLog recorded is below the map.
                             </p>
                         }
                         else if (_state.Extent is not null && Set.Grids.Count > 0)
@@ -41,7 +41,8 @@
                         {
                             <p>
                                 The map shows the track of the chosen task's TimeLog, where the machine recorded its
-                                positions; switched off, it stays hidden for the tasks chosen next.
+                                positions; switched off, it stays hidden for the tasks chosen next. What the TimeLog
+                                recorded is below the map.
                             </p>
                         }
                     </HelpButton>
@@ -62,11 +63,6 @@
                 </p>
             }
         </div>
-        @* Before there is a map, e.g. a set with only TimeLogs, a chosen task's track buttons wait above where it will be. *@
-        @if (_state.Extent is null && HasLayers)
-        {
-            <div class="map-chips map-chips-outside">@Layers</div>
-        }
     </div>
 
     @* Above the map: the partfields related to the scope stand out, the others are dimmed further. *@
@@ -126,7 +122,7 @@
             <li hidden="@(!Has("line"))"><span class="map-key map-key-line" data-key="line"></span> Line</li>
             <li hidden="@(!Has("guidance"))"><span class="map-key map-key-dashed" data-key="guidance"></span> Guidance line</li>
             <li hidden="@(!Has("point"))"><span class="map-key map-key-point" data-key="point"></span> Point</li>
-            <li hidden="@(_state.Track is not { Points: > 0 })"><span class="map-key map-key-line" data-key="track"></span> Track of the TimeLog</li>
+            <li hidden="@(_state.TrackOnMap is not { Points: > 0 })"><span class="map-key map-key-line" data-key="track"></span> Track of the TimeLog</li>
         </ul>
         @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
         {
@@ -154,10 +150,6 @@
                     <li><span class="map-key map-key-area-fill" data-grid="@legend.Keys[i].Key" data-grid-index="@i"></span> @legend.Keys[i].Label</li>
                 }
             </ul>
-        }
-        @if (_state.Track is { Points: > 0 } shownTrack && _state.TrackChoice is { } shownChoice)
-        {
-            <p class="map-grid-caption"><strong>Track of @shownChoice.Title</strong>: @shownTrack.Caption.</p>
         }
         </details>
         </div>
@@ -209,52 +201,12 @@
         </div>
     }
 
-    @* Stays on the page, so that the start and the end of reading are announced; the progress bar is outside it, so
-       that its steps are not. *@
     <div role="status">
-        @if (_state.TrackProgress is not null && _state.TrackChoice is { } reading)
-        {
-            <p class="reading"><span class="spinner" aria-hidden="true"></span> Reading the track of @reading.Title …</p>
-        }
-        @* A track drawn is described in the legend, so that the map keeps its room, and announced here once read; one
-           with nothing to draw is described here. *@
-        @if (_state.Track is { } track && _state.TrackChoice is { } trackChoice)
-        {
-            @if (track.Points > 0)
-            {
-                <p class="visually-hidden">Track of @trackChoice.Title read; the legend describes it.</p>
-            }
-            else
-            {
-                <p class="map-grid-caption"><strong>Track of @trackChoice.Title</strong>: @track.Caption.</p>
-            }
-        }
-        @if (_state.TrackFailure is { } trackFailure && _state.TrackChoice is { } notShown)
+        @if (_state.TrackNotDrawnReason is { } trackFailure && _state.TrackChoice is { } notShown)
         {
             <div class="message message-warning">The track of @notShown.Title cannot be shown. @trackFailure</div>
         }
     </div>
-
-    @if (_state.TrackProgress is { } progress)
-    {
-        <p class="map-track-progress">
-            <progress max="1" value="@progress.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-label="Share of the TimeLog read"></progress>
-            @Percent(progress)
-        </p>
-    }
-
-    @if (_state.Track is { Problems.Count: > 0 } trackProblems)
-    {
-        <div class="message message-warning">
-            Reading the TimeLog found problems; the track shows what could be read:
-            <ul>
-                @foreach (var problem in trackProblems.Problems)
-                {
-                    <li>@problem</li>
-                }
-            </ul>
-        </div>
-    }
 
     <div role="status">
     @if (_state.GridFailure is { } gridFailure && _state.GridChoice is { } failed)
@@ -282,38 +234,33 @@
     }
 </section>
 
+@* Below the map: what the chosen TimeLog holds, whether the map draws its track or not. *@
+@if (Set.Tracks.Count > 0)
+{
+    // One just chosen is read once the page has rendered: until then, what was read before is not its own.
+    var pending = _state.TrackPending;
+    <TimeLogView Set="Set" Choice="_state.TrackChoice" TimeLog="@(pending ? null : _state.TimeLog)" Failure="@(pending ? null : _state.TrackFailure)"
+                 Progress="@(pending ? null : _state.TrackProgress)"
+                 HasMap="_state.Extent is not null" OnMap="_state.TrackOnMap is not null" Names="Names" EditCount="Set.EditCount" OnChoose="ChooseTimeLogAsync" />
+}
+
 @code {
     // The chosen task's grid and track, each of which can be switched off. The task is chosen on the page, e.g. in the
     // navigator; the background maps are switched in the settings and on the homepage, which say what loading them
     // sends to OpenFreeMap.
     private RenderFragment Layers =>
         @<div class="map-chip-row" role="group" aria-label="Map layers" hidden="@(!HasLayers)">
-            @{ var taskTracks = _state.TaskTracks; }
             @if (_state.TaskGrid is not null)
             {
                 <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.GridOn ? "true" : "false")" @onclick="ToggleGridAsync">
                     <Icon Name="grid" /> Grid
                 </button>
             }
-            @if (taskTracks.Count == 1)
+            @if (_state.HasTrack)
             {
-                <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.TrackOn ? "true" : "false")" @onclick="ToggleTrackAsync"
-                        @ref="_trackControl">
+                <button type="button" class="map-chip map-toggle" aria-pressed="@(_state.TrackOn ? "true" : "false")" @onclick="ToggleTrack">
                     <Icon Name="track" /> Track
                 </button>
-            }
-            else if (taskTracks.Count > 1)
-            {
-                <label class="map-chip">
-                    <Icon Name="track" />
-                    <select value="@TrackValue(taskTracks)" @onchange="ChooseTrackAsync" aria-label="Track" @ref="_trackControl">
-                        <option value="">No track</option>
-                        @for (var i = 0; i < taskTracks.Count; i++)
-                        {
-                            <option value="@i">TimeLog @taskTracks[i].TimeLog.FileName</option>
-                        }
-                    </select>
-                </label>
             }
         </div>;
 
@@ -327,10 +274,6 @@
     private bool _canFillScreen;
     private bool _fullScreen;
 
-    // A track chosen before there was a map: once it is read, the map appears with the choice on it, and the focus
-    // follows to the control used, there.
-    private ElementReference _trackControl;
-    private bool _refocus;
     private ElementReference _container;
     private ElementReference _legend;
     private ElementReference _heading;
@@ -399,41 +342,15 @@
     [Parameter]
     public EventCallback OnLoadNames { get; set; }
 
-    /// <summary>Called with the track read for the map once it is read, or none.</summary>
-    [Parameter]
-    public EventCallback<ShownTrack?> OnTrack { get; set; }
-
-    private TimeLogTrack? _announced;
-
-    // The grid too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, Scope, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.Track, _state.GridOn, _state.TrackOn];
+    // The grid and the TimeLog too: a choice from elsewhere on the page whose cells were read before changes nothing else.
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, Scope, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.TimeLog, _state.GridOn, _state.TrackOn];
 
     private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
 
     // Whether the chosen task has a grid or track to switch.
-    private bool HasLayers => _state.TaskGrid is not null || _state.TaskTracks.Count > 0;
+    private bool HasLayers => _state.TaskGrid is not null || _state.HasTrack;
 
-    private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.Track is { Points: > 0 } || _state.GridMap is not null;
-
-    private static string Number(int index) => index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    private string TrackValue(IReadOnlyList<TrackChoice> tracks) =>
-        _state.TrackChoice is { } track && IndexOf(tracks, track) is var index and >= 0 ? Number(index) : "";
-
-    private static int IndexOf<T>(IReadOnlyList<T> items, T item)
-    {
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (Equals(items[i], item))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private static string Percent(double share) => share.ToString("P0", System.Globalization.CultureInfo.InvariantCulture);
+    private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.TrackOnMap is { Points: > 0 } || _state.GridMap is not null;
 
     protected override void OnParametersSet()
     {
@@ -492,27 +409,15 @@
         }
     }
 
-    // A large TimeLog takes a minute or more: the page shows how far it has come at each of the read's pauses. The
-    // track shown before is gone as the read starts.
+    // A large TimeLog takes a minute or more: the page shows how far it has come at each of the read's pauses. What was
+    // shown before is gone as the read starts.
     private async Task ReadTrackAsync()
     {
         var reading = _state.ReadTrackAsync(() => StateHasChanged());
-        await AnnounceTrackAsync();
+        StateHasChanged();
         await reading;
-        await AnnounceTrackAsync();
+        StateHasChanged();
     }
-
-    private async Task AnnounceTrackAsync()
-    {
-        if (!ReferenceEquals(_announced, _state.Track))
-        {
-            _announced = _state.Track;
-            await OnTrack.InvokeAsync(_state.Track is { } track && _state.TrackChoice is { } choice ? new ShownTrack(Set, choice, track) : null);
-        }
-    }
-
-    private static int Parse(ChangeEventArgs e) =>
-        int.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : -1;
 
     private async Task ToggleGridAsync()
     {
@@ -523,21 +428,12 @@
         }
     }
 
-    private async Task ToggleTrackAsync()
-    {
-        _refocus = _state.Extent is null;
-        _state.ShowTrack(!_state.TrackOn);
-        if (_state.TrackPending)
-        {
-            await ReadTrackAsync();
-        }
-    }
+    private void ToggleTrack() => _state.ShowTrack(!_state.TrackOn);
 
-    // One of the chosen task's several TimeLogs, or none.
-    private async Task ChooseTrackAsync(ChangeEventArgs e)
+    // One of the chosen task's several TimeLogs, by its position among them.
+    private async Task ChooseTimeLogAsync(int index)
     {
-        _refocus = _state.Extent is null;
-        _state.ChooseTrack(Parse(e));
+        _state.ChooseTrack(index);
         if (_state.TrackPending)
         {
             await ReadTrackAsync();
@@ -562,12 +458,6 @@
 
         if (_state.Extent is not { } bounds)
         {
-            // A choice that is read to no map, e.g. a task with its track switched off, leaves nothing to follow.
-            if (!_state.TrackPending && _state.TrackProgress is null)
-            {
-                _refocus = false;
-            }
-
             // Nothing to show: the container is gone, and with it the map.
             await RemoveMapAsync();
             return;
@@ -585,12 +475,6 @@
                 {
                     _canFillScreen = !_canFillScreen;
                     StateHasChanged();
-                }
-
-                if (_refocus)
-                {
-                    _refocus = false;
-                    await _module.InvokeVoidAsync("focusIfLost", _trackControl);
                 }
             }
             else if (changes.Fields)
@@ -677,7 +561,7 @@
     // Shows the partfields, and the grid and track shown, all of them.
     private async Task FitAsync()
     {
-        if (_map is not null && MapBounds.Around([_state.Extent, _state.GridMap?.Bounds, _state.Track?.Bounds]) is { } bounds)
+        if (_map is not null && MapBounds.Around([_state.Extent, _state.GridMap?.Bounds, _state.TrackOnMap?.Bounds]) is { } bounds)
         {
             try
             {

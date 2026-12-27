@@ -176,6 +176,56 @@ public class TimeLogTrackTests
         Assert.NotNull(read.Failure);
     }
 
+    [Fact]
+    public async Task Names_the_TimeLogs_of_a_task_by_when_they_start()
+    {
+        var (_, opened) = await OpenAsync();
+        var task = opened.Set.TaskData.Tasks[0];
+        // Another TimeLog with the same records, one more, and one whose files are missing.
+        task.TimeLogs.Add(new IsoTimeLog { FileName = task.TimeLogs[0].FileName, Type = IsoTimeLogType.Binary });
+        task.TimeLogs.Add(new IsoTimeLog { FileName = opened.Set.TaskData.Tasks.Last(t => t.TimeLogs.Count > 0).TimeLogs[0].FileName, Type = IsoTimeLogType.Binary });
+        task.TimeLogs.Add(new IsoTimeLog { FileName = "TLG09999", Type = IsoTimeLogType.Binary });
+        var choices = TrackChoice.Of(opened.Set).Where(t => ReferenceEquals(t.Task, task)).ToList();
+
+        var starts = await opened.ReadStartsAsync(task);
+
+        Assert.Equal(3, starts!.Count);
+        var first = (await opened.ReadTrack(task.TimeLogs[0]).Completion)!.Track!.Series.Start;
+        Assert.Equal(first, starts[task.TimeLogs[0]]);
+        Assert.Same(await opened.ReadStartsAsync(task), starts);
+        var labels = TrackChoice.Labels(choices, starts);
+        var name = task.TimeLogs[0].FileName;
+        Assert.Equal($"{first:yyyy-MM-dd HH:mm:ss} ({name})", labels[0]);
+        Assert.Equal(labels[0], labels[1]);
+        Assert.Matches(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", labels[2]);
+        Assert.Equal("TLG09999", labels[3]);
+        // Until they are read, by their files.
+        Assert.Equal(choices.Select(c => c.TimeLog.FileName), TrackChoice.Labels(choices, new Dictionary<IsoTimeLog, DateTime>()));
+    }
+
+    [Fact]
+    public async Task Stops_reading_the_starts_for_a_change_of_the_set_or_another_task()
+    {
+        var (_, opened) = await OpenAsync();
+        var tasks = opened.Set.TaskData.Tasks.Where(t => t.TimeLogs.Count > 0).ToList();
+
+        // One that waits for a change is stopped for the next, and read again when asked for again.
+        var release = await opened.HoldForChangeAsync();
+        var waiting = opened.ReadStartsAsync(tasks[0]);
+        var holding = opened.HoldForChangeAsync();
+        Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(10), Token));
+        var again = opened.ReadStartsAsync(tasks[0]);
+        var releaseNext = await holding;
+
+        // Another task's stop it too.
+        var other = opened.ReadStartsAsync(tasks[1]);
+        Assert.Null(await again.WaitAsync(TimeSpan.FromSeconds(10), Token));
+        release();
+        releaseNext();
+        Assert.Single((await other)!);
+        Assert.Single((await opened.ReadStartsAsync(tasks[0]))!);
+    }
+
     // A set with a task whose TimeLog logs a position 1 m further north in each record, with the given status.
     private static async Task<TaskDataSet> WithTimeLogAsync(params (IsoPositionStatus Status, int Metres)[] records)
     {

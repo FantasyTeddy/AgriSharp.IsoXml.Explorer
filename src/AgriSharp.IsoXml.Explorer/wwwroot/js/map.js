@@ -143,13 +143,6 @@ export function focus(container) {
     return canvas !== null && document.activeElement === canvas;
 }
 
-// Moves the focus to `element` if it was lost, e.g. with the element that had it, which the page replaced.
-export function focusIfLost(element) {
-    if (!document.activeElement || document.activeElement === document.body) {
-        element?.focus();
-    }
-}
-
 // Creates the map in `container`, showing `bounds` ([west, south, east, north]). `dotnet` receives Choose(address) when
 // a partfield is clicked; Inspect(latitude, longitude) when the map is clicked while a grid is shown, which returns what
 // the cell there holds, '' for a click that reads nothing and chooses nothing, or null for one that is not on the grid;

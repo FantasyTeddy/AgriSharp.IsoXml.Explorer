@@ -20,7 +20,7 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="GridMap">The grid to show, or <see langword="null"/> for none.</param>
 /// <param name="Reveal">Whether to bring the grid into view: it was just chosen.</param>
 /// <param name="Track">Whether the track the map shows changed.</param>
-/// <param name="TimeLogTrack">The track to show, or <see langword="null"/> for none.</param>
+/// <param name="TimeLogTrack">The track to show, or <see langword="null"/> for none, e.g. while tracks are switched off.</param>
 /// <param name="RevealTrack">Whether to bring the track into view: it was just chosen.</param>
 /// <param name="KeepView">
 /// Whether the map keeps its view when it is told the partfields: they were read again for the set it shows, e.g.
@@ -53,9 +53,10 @@ public sealed record MapChanges(
 
 /// <summary>
 /// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, or the chosen
-/// task's partfield; the chosen task's grid and TimeLog track, each of which can be switched off; their content once
-/// read, a clicked cell, and why something cannot be shown. Only the chosen task's grid and track are shown, so that
-/// the map, the TimeLog charts and the details are about the same task.
+/// task's partfield; the chosen task's grid and TimeLog; their content once read, a clicked cell, and why something
+/// cannot be shown. Only the chosen task's grid and TimeLog are shown, so that the map, the TimeLog below it and the
+/// details are about the same task. The grid and the TimeLog's track can be switched off; the TimeLog is read and shown
+/// below the map all the same.
 /// </summary>
 /// <remarks>
 /// The page calls <see cref="Show"/> whenever it renders, reads a pending grid and track, and then asks for the
@@ -114,7 +115,7 @@ public sealed class MapState
     /// <summary>The chosen task's grid, shown or not, or <see langword="null"/>.</summary>
     public GridChoice? TaskGrid => GridOf(Task);
 
-    /// <summary>The chosen task's TimeLogs that have a track, shown or not.</summary>
+    /// <summary>The chosen task's TimeLogs.</summary>
     public IReadOnlyList<TrackChoice> TaskTracks => Set is { } set && Task is { } task
         ? [.. set.Tracks.Where(t => ReferenceEquals(t.Task, task))]
         : [];
@@ -122,7 +123,7 @@ public sealed class MapState
     /// <summary>Whether the chosen task's grid is shown when it has one; on until the user switches it off.</summary>
     public bool GridOn { get; private set; } = true;
 
-    /// <summary>Whether the chosen task's track is shown when it has one; on until the user switches it off.</summary>
+    /// <summary>Whether the map draws the chosen TimeLog's track; on until the user switches it off.</summary>
     public bool TrackOn { get; private set; } = true;
 
     /// <summary>
@@ -155,19 +156,34 @@ public sealed class MapState
     public string? CellText(IDdiDictionary? names) =>
         ClickedCell is { } cell && GridMap is { } grid ? grid.Describe(cell.Row, cell.Column, names) : null;
 
-    /// <summary>The TimeLog whose track is chosen, or <see langword="null"/> for none.</summary>
+    /// <summary>The TimeLog chosen: the chosen task's first, or the one picked; <see langword="null"/> for none.</summary>
     public TrackChoice? TrackChoice { get; private set; }
 
-    /// <summary>The chosen track, once read and while it can be shown.</summary>
-    public TimeLogTrack? Track { get; private set; }
+    /// <summary>The chosen TimeLog's track and values, once read; also while the map does not draw the track.</summary>
+    public ShownTrack? TimeLog { get; private set; }
 
-    /// <summary>Why the chosen track cannot be shown, or <see langword="null"/>.</summary>
+    /// <summary>The track of <see cref="TimeLog"/>.</summary>
+    public TimeLogTrack? Track => TimeLog?.Track;
+
+    /// <summary>The track the map draws: the chosen one once read, unless tracks are switched off or the map could not draw it.</summary>
+    public TimeLogTrack? TrackOnMap => TrackOn && !TrackPending && TrackNotDrawnReason is null ? Track : null;
+
+    /// <summary>Why the chosen TimeLog cannot be read, or <see langword="null"/>.</summary>
     public string? TrackFailure { get; private set; }
 
-    /// <summary>Whether the chosen track is still to be read (<see cref="ReadTrackAsync"/>).</summary>
+    /// <summary>Why the map could not draw the track read, or <see langword="null"/>; its values can still be shown.</summary>
+    public string? TrackNotDrawnReason { get; private set; }
+
+    /// <summary>
+    /// Whether there is a track to switch on or off: a TimeLog is chosen that is still being read, or whose positions
+    /// make a line.
+    /// </summary>
+    public bool HasTrack => TrackChoice is not null && (TrackPending || (TrackFailure is null && Track is not { Points: 0 }));
+
+    /// <summary>Whether the chosen TimeLog is still to be read (<see cref="ReadTrackAsync"/>).</summary>
     public bool TrackPending { get; private set; }
 
-    /// <summary>While the chosen track is read: the share of its file read, 0 to 1; otherwise <see langword="null"/>.</summary>
+    /// <summary>While the chosen TimeLog is read: the share of its file read, 0 to 1; otherwise <see langword="null"/>.</summary>
     public double? TrackProgress { get; private set; }
 
     /// <summary>Why the map cannot be shown for this set, or <see langword="null"/>; tried again for another set or revision.</summary>
@@ -224,8 +240,8 @@ public sealed class MapState
     }
 
     /// <summary>
-    /// An element was chosen on the page, also one chosen already: a task shows its grid and its first TimeLog's track,
-    /// each if switched on, or the track of it already shown; anything else shows neither. They are read next
+    /// An element was chosen on the page, also one chosen already: a task shows its grid, if switched on, and its first
+    /// TimeLog, or the one of it already shown; anything else shows neither. They are read next
     /// (<see cref="GridPending"/>, <see cref="TrackPending"/>).
     /// </summary>
     public void Follow(IsoElement? element)
@@ -257,28 +273,21 @@ public sealed class MapState
         Follow(Selected);
     }
 
-    /// <summary>Switches the chosen task's track on or off; the setting stays for the tasks chosen next.</summary>
+    /// <summary>
+    /// Switches the track on the map on or off; the setting stays for the TimeLogs chosen next. The TimeLog stays chosen.
+    /// </summary>
     public void ShowTrack(bool on)
     {
         TrackOn = on;
-        Follow(Selected);
+        TrackNotDrawnReason = null;
+        _revealTrack = on && (TrackPending || TrackProgress is not null || Track?.Bounds is not null);
     }
 
-    /// <summary>
-    /// Shows the track of one of the chosen task's TimeLogs (<see cref="TaskTracks"/>), by its position there, or none
-    /// for any other value.
-    /// </summary>
+    /// <summary>Chooses one of the chosen task's TimeLogs (<see cref="TaskTracks"/>), by its position there.</summary>
     public void ChooseTrack(int index)
     {
         var tracks = TaskTracks;
-        if (index < 0 || index >= tracks.Count)
-        {
-            ShowTrack(false);
-            return;
-        }
-
-        TrackOn = true;
-        if (!ReferenceEquals(tracks[index], TrackChoice))
+        if (index >= 0 && index < tracks.Count && !ReferenceEquals(tracks[index], TrackChoice))
         {
             TrackChoice = tracks[index];
             TrackPending = true;
@@ -292,11 +301,10 @@ public sealed class MapState
     private GridChoice? GridOf(IsoTask? task) =>
         Set is { } set && task is not null ? set.Grids.FirstOrDefault(g => ReferenceEquals(g.Task, task)) : null;
 
-    // The track to show for a chosen element: the task's track shown already, else its first TimeLog's, while tracks
-    // are switched on.
+    // The TimeLog to show for a chosen element: the task's shown already, else its first.
     private TrackChoice? TrackFor(IsoElement? element)
     {
-        if (!TrackOn || element is not IsoTask task || Set is not { } set)
+        if (element is not IsoTask task || Set is not { } set)
         {
             return null;
         }
@@ -307,15 +315,16 @@ public sealed class MapState
     }
 
     /// <summary>
-    /// Reads the chosen track, or forgets the track shown if none is chosen. While it is read, <see cref="TrackProgress"/>
-    /// follows it and <paramref name="progressed"/> is called; a track chosen meanwhile is read by the next call.
+    /// Reads the chosen TimeLog, or forgets the one shown if none is chosen. While it is read, <see cref="TrackProgress"/>
+    /// follows it and <paramref name="progressed"/> is called; a TimeLog chosen meanwhile is read by the next call.
     /// </summary>
     public async Task ReadTrackAsync(Action progressed)
     {
         ArgumentNullException.ThrowIfNull(progressed);
         TrackPending = false;
-        Track = null;
+        TimeLog = null;
         TrackFailure = null;
+        TrackNotDrawnReason = null;
         TrackProgress = null;
         StopListening();
         _reading = null;
@@ -359,7 +368,15 @@ public sealed class MapState
         if (ReferenceEquals(reading, _reading) && ReferenceEquals(choice, TrackChoice) && ReferenceEquals(set, Set))
         {
             TrackProgress = null;
-            (Track, TrackFailure) = (read?.Track, read?.Failure);
+            if (read is null)
+            {
+                // Stopped for a change of the set that did not come about: read again when the page renders next.
+                TrackPending = true;
+                return;
+            }
+
+            TimeLog = read.Track is { } track ? new ShownTrack(set, choice, track) : null;
+            TrackFailure = read.Failure;
             if (Track?.Bounds is { } bounds)
             {
                 _lastTrack = (set, bounds);
@@ -425,9 +442,9 @@ public sealed class MapState
             Grid: !ReferenceEquals(GridMap, _gridDrawn),
             GridMap: GridMap,
             Reveal: _reveal && GridMap is not null,
-            Track: !ReferenceEquals(Track, _trackDrawn),
-            TimeLogTrack: Track,
-            RevealTrack: _revealTrack && Track is not null,
+            Track: !ReferenceEquals(TrackOnMap, _trackDrawn),
+            TimeLogTrack: TrackOnMap,
+            RevealTrack: _revealTrack && TrackOnMap is not null,
             KeepView: ReferenceEquals(_drawn, Set),
             // A new map starts without a scope; new partfields may have other addresses.
             Scope: !ReferenceEquals(_scopeDrawn, Scope) || (fields && Scope is not null),
@@ -507,14 +524,14 @@ public sealed class MapState
         }
     }
 
-    /// <summary>The map could not show the track of <paramref name="changes"/>.</summary>
+    /// <summary>The map could not show the track of <paramref name="changes"/>; the TimeLog's values stay.</summary>
     public void TrackNotDrawn(MapChanges changes, string reason)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        if (changes.TimeLogTrack is not null && ReferenceEquals(changes.TimeLogTrack, Track))
+        // Switched off meanwhile, it is not missed; switched on again, it is tried again.
+        if (changes.TimeLogTrack is not null && ReferenceEquals(changes.TimeLogTrack, TrackOnMap))
         {
-            TrackFailure = reason;
-            Track = null;
+            TrackNotDrawnReason = reason;
         }
     }
 

@@ -58,9 +58,6 @@ public sealed partial class Home : IAsyncDisposable
     private ElementReference? _focusToggle;
     private bool _focusSearch;
 
-    // The track read for the map, whose values the TimeLog panel charts.
-    private ShownTrack? _track;
-
     [Inject]
     private IJSRuntime JS { get; set; } = null!;
     private bool _wasOpen;
@@ -785,7 +782,6 @@ public sealed partial class Home : IAsyncDisposable
             _closed = true;
             _drawer = Drawer.None;
             _view = null;
-            _track = null;
             _scope.Select(null);
             ReplaceSelection(null);
             WriteAddress(replace: true);

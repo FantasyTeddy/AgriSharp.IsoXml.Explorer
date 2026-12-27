@@ -2,9 +2,16 @@
    elsewhere or the button closes. The browser handles it (the popover API) and keeps the focus on the button; js/page.js
    places it under the button. The explanation also describes the button, so that it is read with it. *@
 <span class="help">
-    <button type="button" class="icon-button help-button" popovertarget="@Id" aria-label="@Title"
+    <button type="button" class="icon-button help-button @(Button is null ? null : "help-button-own")" popovertarget="@Id" aria-label="@Title"
             aria-describedby="@TextId">
-        <Icon Name="help" />
+        @if (Button is null)
+        {
+            <Icon Name="help" />
+        }
+        else
+        {
+            @Button
+        }
     </button>
     <div id="@Id" class="help-popover" popover="auto">
         <p class="help-title">@Title</p>
@@ -23,6 +30,10 @@
 
     [Parameter, EditorRequired]
     public RenderFragment ChildContent { get; set; } = null!;
+
+    /// <summary>What the button shows instead of the "?", e.g. a count of problems the popover lists.</summary>
+    [Parameter]
+    public RenderFragment? Button { get; set; }
 
     private string TextId => $"{Id}-text";
 }

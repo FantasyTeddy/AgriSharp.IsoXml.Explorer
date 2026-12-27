@@ -53,10 +53,6 @@
     pointer-events: none;
 }
 
-.map-chips-outside {
-    position: static;
-}
-
 .map-chip-row {
     display: flex;
     flex-wrap: wrap;
@@ -81,26 +77,6 @@
     font-size: var(--text-sm);
     box-shadow: var(--shadow);
     pointer-events: auto;
-}
-
-.map-chip:has(:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
-}
-
-.map-chip select {
-    max-width: 14rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-}
-
-/* The chip draws the focus for its control. */
-.map-chip select:focus-visible {
-    outline: none;
 }
 
 .map-tools {
@@ -358,14 +334,6 @@
 }
 
 .map-grid-caption {
-    margin: var(--space-2) 0 0;
-    font-size: var(--text-sm);
-}
-
-.map-track-progress {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
     margin: var(--space-2) 0 0;
     font-size: var(--text-sm);
 }

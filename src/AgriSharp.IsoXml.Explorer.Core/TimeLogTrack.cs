@@ -1,16 +1,17 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using AgriSharp.IsoXml.Diagnostics;
 using AgriSharp.IsoXml.Model;
 
 namespace AgriSharp.IsoXml.Explorer.Core;
 
-/// <summary>A TimeLog whose track the map can show.</summary>
+/// <summary>A TimeLog that can be shown: its track on the map, its values below it.</summary>
 /// <param name="Task">The task the TimeLog belongs to.</param>
 /// <param name="TimeLog">The TimeLog.</param>
 public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 {
-    /// <summary>How the map's picker names it: the task as it is named now, and the TimeLog's file if the task has several.</summary>
+    /// <summary>How the page names it: the task as it is named now, and the TimeLog's file if the task has several.</summary>
     public string Title => Task.TimeLogs.Count == 1 ? ModelTree.Name(Task) : $"{ModelTree.Name(Task)}, {TimeLog.FileName}";
 
     /// <summary>The TimeLogs of a set, in the order of the tasks.</summary>
@@ -27,6 +28,22 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
         }
 
         return choices;
+    }
+
+    /// <summary>
+    /// How a picker names each of a task's TimeLogs: when it starts, as it writes the time, or its file while that is
+    /// not known; with both if several start at the same time.
+    /// </summary>
+    /// <param name="choices">The TimeLogs of a task.</param>
+    /// <param name="starts">When they start, as far as known (<see cref="OpenedTaskData.ReadStartsAsync"/>).</param>
+    public static IReadOnlyList<string> Labels(IReadOnlyList<TrackChoice> choices, IReadOnlyDictionary<IsoTimeLog, DateTime> starts)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        ArgumentNullException.ThrowIfNull(starts);
+        var times = choices.Select(c => starts.TryGetValue(c.TimeLog, out var start) ? start.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : null).ToList();
+        var several = times.OfType<string>().GroupBy(t => t, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        return [.. choices.Select((c, i) => times[i] is not { } time ? c.TimeLog.FileName
+            : several.Contains(time) ? $"{time} ({c.TimeLog.FileName})" : time)];
     }
 }
 
@@ -48,7 +65,7 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 /// </param>
 /// <param name="Cut">Whether positions were left out at the end, as the track could not be thinned further.</param>
 /// <param name="Bounds">Where the track lies, or <see langword="null"/> if it has no line to draw.</param>
-/// <param name="Problems">What reading the TimeLog reported, one line each.</param>
+/// <param name="Problems">What reading the TimeLog reported.</param>
 /// <param name="Series">The values the TimeLog logged over time, read in the same pass.</param>
 public sealed record TimeLogTrack(
     byte[] Coordinates,
@@ -59,13 +76,13 @@ public sealed record TimeLogTrack(
     double Spacing,
     bool Cut,
     MapBounds? Bounds,
-    IReadOnlyList<string> Problems,
+    IReadOnlyList<Diagnostic> Problems,
     TimeLogSeries Series)
 {
     /// <summary>How many positions the map draws.</summary>
     public int Points => Coordinates.Length / 16;
 
-    /// <summary>What the track shows, for its caption, e.g. "2,012 records; 2,000 positions drawn, at least 0.5 m apart".</summary>
+    /// <summary>What was read and what the map draws of it, e.g. "2,012 records; 2,000 positions drawn, at least 0.5 m apart".</summary>
     public string Caption
     {
         get
@@ -116,6 +133,21 @@ public sealed record TimeLogTrack(
         }
 
         return new MapBounds(west, south, east, north);
+    }
+
+    /// <summary>The time of a TimeLog's first record, as written, or <see langword="null"/> without a record.</summary>
+    internal static async Task<DateTime?> ReadStartAsync(TaskDataSet set, IsoTimeLog timeLog, CancellationToken cancellationToken)
+    {
+        var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
+        await using (((IAsyncDisposable)reader).ConfigureAwait(false))
+        {
+            await foreach (var record in reader.WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                return record.Time;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -185,15 +217,14 @@ public sealed record TimeLogTrack(
                 thinner.Cut,
                 BoundsOf(coordinates),
                 // After the loop, the reader's diagnostics sum up the problems in the records too.
-                [.. reader.Diagnostics.Select(d => d.Message)],
+                [.. reader.Diagnostics],
                 series.Finish(set));
         }
     }
 }
 
 /// <summary>
-/// The track read for the map, with the set and the choice it was read for; its values are charted even if the map
-/// cannot draw it.
+/// A TimeLog as it was read, with the set and the choice it was read for: its track for the map, and its values.
 /// </summary>
 /// <param name="Set">The set or revision.</param>
 /// <param name="Choice">The TimeLog.</param>
