@@ -1075,7 +1075,7 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
     public async Task Closes_the_set_with_the_logo_and_shows_the_homepage()
     {
         var title = _page.GetByRole(AriaRole.Heading, new() { Name = "Look inside ISOXML task data, in your browser", Level = 1 });
-        var logo = _page.GetByRole(AriaRole.Button, new() { Name = "ISOXML Explorer: close example.zip and show the start page" });
+        var logo = _page.GetByRole(AriaRole.Link, new() { Name = "ISOXML Explorer, start page" });
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await Tab("Tasks").ClickAsync();
         await ChooseTaskAsync("Spring fertilizing");
@@ -1126,10 +1126,27 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         await _page.Keyboard.PressAsync("2");
         await Expect(Tab("Tasks")).ToBeFocusedAsync();
 
-        // Without changes it does not ask.
+        // It asks without changes too, as a click by mistake would lose the file; declined, all stays as it is.
+        accept = false;
         await logo.ClickAsync();
+        Assert.Equal("Close example.zip and go to the start page?", asked[^1]);
+        await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
+
+        // With Ctrl or the middle button the start page opens in a new tab, without a question, and the file stays open.
+        foreach (var click in new LocatorClickOptions[] { new() { Modifiers = [KeyboardModifier.ControlOrMeta] }, new() { Button = MouseButton.Middle } })
+        {
+            var tab = await _context.RunAndWaitForPageAsync(() => logo.ClickAsync(click));
+            await Assertions.Expect(tab).ToHaveURLAsync(site.Address);
+            await Expect(tab.GetByRole(AriaRole.Heading, new() { Name = "Look inside ISOXML task data, in your browser", Level = 1 })).ToBeVisibleAsync();
+            await tab.CloseAsync();
+            await Expect(Tab("Tasks")).ToHaveAttributeAsync("aria-selected", "true");
+        }
+
+        Assert.Equal(3, asked.Count);
+        accept = true;
+        await logo.PressAsync("Enter");
         await Expect(title).ToBeFocusedAsync();
-        Assert.Equal(2, asked.Count);
+        Assert.Equal(4, asked.Count);
 
         await NoErrorsAsync();
     }
@@ -1147,7 +1164,8 @@ public sealed class ExampleTests(PublishedSite site) : IClassFixture<PublishedSi
         });
         await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
         await asked.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        await _page.GetByRole(AriaRole.Button, new() { Name = "ISOXML Explorer: close example.zip" }).ClickAsync();
+        _page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await _page.GetByRole(AriaRole.Link, new() { Name = "ISOXML Explorer, start page" }).ClickAsync();
         await Expect(_page.Locator(".workspace")).ToHaveCountAsync(0);
         mayLoad.SetResult();
 

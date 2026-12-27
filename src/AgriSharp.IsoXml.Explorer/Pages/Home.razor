@@ -16,11 +16,12 @@
                     aria-haspopup="dialog" @onclick="() => OpenDrawer(Drawer.Navigator)" @ref="_navigatorToggle">
                 <Icon Name="navigator" />
             </button>
-            @* The way back to the homepage, which closes the set. *@
-            <button type="button" class="brand" aria-label="@($"ISOXML Explorer: close {current.Name} and show the start page")"
-                    title="@($"Close {current.Name} and show the start page")" aria-disabled="@(Session.Busy ? "true" : "false")" @onclick="CloseSetAsync">
+            @* The way back to the homepage. A link, so that it opens in a new tab as any other, e.g. with Ctrl; a plain click
+               closes the set in place instead of following it (js/page.js, data-in-place). *@
+            <a class="brand" href="./" data-in-place aria-label="ISOXML Explorer, start page" title="Start page"
+               aria-disabled="@(Session.Busy ? "true" : "false")" @onclick="LeaveAsync">
                 <Icon Name="logo" /><span class="narrow-hidden">ISOXML Explorer</span>
-            </button>
+            </a>
             @* Below 600 px the tabs give way to a menu of the views: the arrow keys move in it, Enter or a click shows one. *@
             <div class="view-menu">
                 <button type="button" id="view-menu-button" class="view-menu-button" popovertarget="view-menu" aria-haspopup="menu">

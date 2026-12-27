@@ -213,6 +213,15 @@ export function ask(question) {
     return confirm(question);
 }
 
+// A link with data-in-place does its work in the page on a plain click. With a key held, or another mouse button, the
+// browser follows it, e.g. into a new tab. Before Blazor's router, which would follow it in place.
+document.addEventListener("click", event => {
+    const link = event.target instanceof Element ? event.target.closest("a[data-in-place]") : null;
+    if (link && !event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+    }
+}, true);
+
 // Help popovers (HelpButton), DDI popovers (DdiInfo) and the menus (the View menu, the homepage's) open under their button, moved left near the window's edge, or above
 // it where there is no room below; one higher than the window is scrolled within itself. They sit in the top layer, so
 // they do not scroll with the pane: scrolling elsewhere, resizing the window or moving the focus elsewhere closes them.

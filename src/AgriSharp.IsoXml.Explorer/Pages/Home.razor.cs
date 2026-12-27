@@ -665,9 +665,15 @@ public sealed partial class Home : IAsyncDisposable
         }
     }
 
-    // Closes the set, which shows the homepage again; asks first if changes would be lost.
-    private async Task CloseSetAsync()
+    // The logo's link was clicked: closes the set, which shows the homepage again, if the user says so. With a key held,
+    // the browser opens the homepage elsewhere, e.g. in a new tab, and the set stays open.
+    private async Task LeaveAsync(MouseEventArgs click)
     {
+        if (click.CtrlKey || click.ShiftKey || click.MetaKey || click.AltKey)
+        {
+            return;
+        }
+
         // Like the other buttons, it waits for what is running.
         if (!Session.Busy && await Unsaved.MayCloseAsync())
         {

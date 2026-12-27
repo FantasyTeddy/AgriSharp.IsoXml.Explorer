@@ -32,17 +32,15 @@
     min-height: var(--control-height);
     margin: 0 calc(-1 * var(--space-1));
     padding: 0 var(--space-1);
-    border: 0;
     border-radius: var(--radius-sm);
-    background: none;
     color: inherit;
-    font: inherit;
     font-weight: 650;
+    text-decoration: none;
     white-space: nowrap;
-    cursor: pointer;
 }
 
 .brand:hover {
+    color: inherit;
     background: var(--fill-hover);
 }
 
