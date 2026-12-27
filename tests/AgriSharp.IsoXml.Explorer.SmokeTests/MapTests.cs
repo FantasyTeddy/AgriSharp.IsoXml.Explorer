@@ -157,7 +157,6 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(region.GetByRole(AriaRole.Combobox)).ToHaveCountAsync(0);
         await Expect(region.GetByRole(AriaRole.Switch, new() { Name = "Background maps" })).ToHaveCountAsync(0);
         // Folded at first, so that the map has its room.
-        await Expect(region.GetByRole(AriaRole.List, new() { Name = "Legend" })).ToBeHiddenAsync();
 
         await region.GetByRole(AriaRole.Button, new() { Name = "Zoom in" }).ClickAsync();
         await Expect(map).Not.ToHaveAttributeAsync("data-zoom", ZoomText(fitted));
@@ -177,9 +176,8 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await region.GetByRole(AriaRole.Button, new() { Name = "Exit full screen" }).ClickAsync();
         await Expect(region.GetByRole(AriaRole.Button, new() { Name = "Full screen" })).ToBeVisibleAsync();
 
-        // The legend opens and folds; it names only what the map shows, no chosen partfield while none is chosen.
+        // The legend is open and folds; it names only what the map shows, no chosen partfield while none is chosen.
         var legend = region.GetByRole(AriaRole.List, new() { Name = "Legend" });
-        await region.GetByText("Legend", new() { Exact = true }).ClickAsync();
         await Expect(legend).ToBeVisibleAsync();
         await Expect(legend.GetByText("Chosen partfield")).ToBeHiddenAsync();
         await region.GetByText("Legend", new() { Exact = true }).ClickAsync();
@@ -343,17 +341,21 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-selected", "PFD1");
         await Expect(map).ToHaveAttributeAsync("data-mask", "PFD1");
         await Expect(gridButton).ToHaveAttributeAsync("aria-pressed", "true");
-        var legendToggle = _page.Locator(".map-legends > summary");
-        await legendToggle.ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).GetByRole(AriaRole.Listitem))
-            .ToHaveTextAsync(["Zone 2 Low rate: 150 l/ha", "Zone 1 Standard rate: 200 l/ha", "Zone 3 High rate: 250 l/ha"]);
-        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Chosen partfield")).ToBeVisibleAsync();
+        // The scale is in view at once, with what else the map draws, but for the partfield it outlines. Folded, it leaves
+        // the map its room, and the cells their colours.
+        var gridLegend = _page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" });
+        await Expect(gridLegend).ToBeVisibleAsync();
+        await Expect(gridLegend.Locator(".visually-hidden")).ToHaveTextAsync(["150 l/ha", "200 l/ha", "250 l/ha"]);
+        await Expect(gridLegend.Locator(".map-number")).ToHaveTextAsync(["150", "200", "250"]);
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend", Exact = true }).GetByRole(AriaRole.Listitem))
+            .ToHaveTextAsync(["Guidance line", "Track of the TimeLog"]);
+        await _page.Locator(".map-legends > summary").ClickAsync();
+        await Expect(gridLegend).ToBeHiddenAsync();
 
         // Pointing at a cell outlines it and shows what it holds; a click keeps it shown and outlined, and the task
-        // chosen. The open legend covers part of the map, so it is closed first.
+        // chosen.
         var cellText = new Regex("^Row \\d+, column \\d+ from the south-west corner: Zone \\d");
         var tip = _page.Locator(".map-tip");
-        await legendToggle.ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
         await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         var box = (await map.BoundingBoxAsync())!;
@@ -431,16 +433,14 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(_page.Locator(".timelog .timelog-charts")).ToBeVisibleAsync();
         await Expect(map).ToHaveAttributeAsync("data-kept", "true");
         await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
-        await _page.Locator(".map-legends > summary").ClickAsync();
-        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend" }).GetByText("Track of the TimeLog")).ToBeVisibleAsync();
         await Expect(trackButton).ToHaveAttributeAsync("aria-pressed", "true");
 
         // What it holds is in the dock below the map: its values, charted, and how many records it has.
         var values = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
         await Expect(values.Locator(".timelog-body")).ToContainTextAsync("973 records; 973 positions drawn");
-        await Expect(values.GetByRole(AriaRole.Combobox)).ToHaveCountAsync(0);
+        await Expect(values.GetByRole(AriaRole.Combobox, new() { Name = "TimeLog of the task" })).ToHaveCountAsync(0);
         await Expect(values.GetByRole(AriaRole.Button, new() { Name = "found while reading" })).ToHaveCountAsync(0);
-        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex(@"^Spring fertilizing · .+ UTC\+1 · 2 values$"));
+        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex(@"^\s*2027-03-16 .+ UTC\+1\s*$"));
         await Expect(values.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToHaveTextAsync(["Rate", "Total area"]);
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(values.GetByRole(AriaRole.Img, new() { Name = "Chart of Rate, from 150 l/ha to 250 l/ha" })).ToBeVisibleAsync();
@@ -505,7 +505,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         await Expect(map).ToHaveAttributeAsync("data-track", "");
         await Expect(values.Locator(".timelog-charts")).ToBeVisibleAsync();
         await TreeItem("Mowing").ClickAsync();
-        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex("^Mowing · .+ values?$"));
+        await Expect(values.Locator(".timelog-of")).ToContainTextAsync(new Regex(@"^\s*2027-06-02 .+ UTC\+2\s*$"));
         await TreeItem("Spring fertilizing").ClickAsync();
         await Expect(values.Locator(".timelog-charts")).ToHaveAttributeAsync("data-drawn", "2");
         await Expect(map).ToHaveAttributeAsync("data-track", "");
@@ -612,7 +612,7 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // By when they start; the one whose records are missing by its file.
         await Expect(picker.Locator("option")).ToHaveTextAsync(["2023-10-22 10:00:00", "2023-10-22 11:00:00", "2023-10-22 12:00:00", "TLG00004"]);
         await Expect(map).ToHaveAttributeAsync("data-track", "3");
-        await Expect(dock.Locator(".timelog-of")).ToHaveTextAsync(new Regex(@"^\s*to 10:00:0\d · 8 values\s*$"));
+        await Expect(dock.Locator(".timelog-of")).ToHaveTextAsync(new Regex(@"^\s*to 10:00:0\d\s*$"));
         var problems = dock.GetByRole(AriaRole.Button, new() { Name = "found while reading the TimeLog" });
         await Expect(problems).ToHaveCountAsync(0);
 
@@ -808,6 +808,83 @@ public sealed class MapTests(PublishedSite site) : IClassFixture<PublishedSite>,
         // Another task's, or none: gone.
         await TreeItem("Empty").ClickAsync();
         await Expect(map).ToHaveAttributeAsync("data-others", "");
+    }
+
+    [Fact]
+    public async Task Colours_the_tracks_by_the_value_picked_and_shows_only_its_chart()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await TreeItem("Wheat harvest").ClickAsync();
+        var map = _page.Locator(".map");
+        var dock = _page.GetByRole(AriaRole.Region, new() { Name = "TimeLog", Exact = true });
+        var charts = dock.Locator(".timelog-charts");
+        var value = dock.GetByRole(AriaRole.Combobox, new() { Name = "Value", Exact = true });
+        await Expect(map).ToHaveAttributeAsync("data-others", new Regex(@"^\d+ \d+$"));
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "6");
+        // Of the partfields, the legend has only what the task's has.
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend", Exact = true }).GetByRole(AriaRole.Listitem))
+            .ToHaveTextAsync(["Chosen partfield", "Track of the TimeLog", "Other TimeLogs of the task"]);
+        await Expect(value.Locator("option")).ToHaveCountAsync(7);
+
+        await value.SelectOptionAsync("Yield");
+        await Expect(charts).ToHaveAttributeAsync("data-drawn", "1");
+        await Expect(charts.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Yield");
+        var fold = dock.GetByRole(AriaRole.Button, new() { Name = "TimeLog", Exact = true });
+        await fold.ClickAsync();
+        await Expect(dock.Locator(".timelog-body")).ToBeHiddenAsync();
+        await fold.ClickAsync();
+        await Expect(charts).ToBeVisibleAsync();
+        await Expect(map).ToHaveAttributeAsync("data-value", "true");
+        await Expect(map).ToHaveAttributeAsync("data-drawn", "true");
+        var legend = _page.GetByRole(AriaRole.List, new() { Name = "Legend of the track" });
+        await Expect(legend.Locator("li")).ToHaveCountAsync(6);
+        await Expect(legend).ToBeVisibleAsync();
+        // Nothing else to explain in this partfield.
+        await Expect(_page.GetByRole(AriaRole.List, new() { Name = "Legend", Exact = true })).ToBeHiddenAsync();
+
+        // Pointed at, the track says what the value is there.
+        var box = (await map.BoundingBoxAsync())!;
+        var tip = _page.Locator(".map-tip");
+        for (var y = box.Y + 20; y < box.Y + box.Height && !(await tip.IsVisibleAsync() && (await tip.TextContentAsync())!.StartsWith("Yield: ", StringComparison.Ordinal)); y += 2)
+        {
+            await _page.Mouse.MoveAsync(box.X + (box.Width / 2), y);
+            await _page.WaitForTimeoutAsync(30);
+        }
+
+        await Expect(tip).ToHaveTextAsync(new Regex(@"^Yield: [\d.]+ t/ha$"));
+
+        // Another TimeLog keeps the value; a task that does not log it shows all of its own again.
+        await dock.GetByRole(AriaRole.Combobox, new() { Name = "TimeLog of the task" }).SelectOptionAsync("1");
+        await Expect(value.Locator("option:checked")).ToHaveTextAsync("Yield");
+        await Expect(map).ToHaveAttributeAsync("data-value", "true");
+        await TreeItem("Mowing").ClickAsync();
+        await Expect(value.Locator("option:checked")).ToHaveTextAsync("All values");
+        await Expect(map).ToHaveAttributeAsync("data-value", "");
+        await Expect(legend).ToHaveCountAsync(0);
+        await NoErrorsAsync();
+    }
+
+    [Fact]
+    public async Task Writes_the_numbers_of_a_scale_beside_each_other_in_one_row()
+    {
+        await _page.GetByRole(AriaRole.Switch, new() { Name = "Background maps" }).UncheckAsync();
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Try an example" }).ClickAsync();
+        await TreeItem("Top dressing").ClickAsync();
+        var numbers = _page.GetByRole(AriaRole.List, new() { Name = "Legend of the grid" }).Locator(".map-number");
+        await Expect(numbers).ToHaveTextAsync(["130", "152", "175", "197", "220", "242"]);
+        var boxes = new List<LocatorBoundingBoxResult>();
+        foreach (var number in await numbers.AllAsync())
+        {
+            boxes.Add((await number.BoundingBoxAsync())!);
+        }
+
+        Assert.All(boxes.Zip(boxes.Skip(1)), pair =>
+        {
+            Assert.Equal(pair.First.Y, pair.Second.Y, 1f);
+            Assert.True(pair.First.X + pair.First.Width < pair.Second.X, "Two numbers overlap.");
+        });
+        await NoErrorsAsync();
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public sealed record LoggedValue(
     /// </summary>
     public ValueSeries Show(IDdiDictionary? names)
     {
-        var scale = Definition.Pgn is null && Definition.Ddi is { } ddi ? ValueScale.Of(Presentation, ddi, names, Device) : ValueScale.Raw;
+        var scale = Scale(names);
         var values = new double?[Raw.Length];
         for (var i = 0; i < Raw.Length; i++)
         {
@@ -63,6 +63,36 @@ public sealed record LoggedValue(
         var (title, detail) = Describe(scale, names);
         return new ValueSeries(title, detail, scale.Unit, scale.Decimals, values, range);
     }
+
+    /// <summary>How the value is scaled and in which unit it is shown (see <see cref="Show"/>).</summary>
+    public ValueScale Scale(IDdiDictionary? names) =>
+        Definition.Pgn is null && Definition.Ddi is { } ddi ? ValueScale.Of(Presentation, ddi, names, Device) : ValueScale.Raw;
+
+    /// <summary>What the value is: the name of its process data, or its DDI.</summary>
+    public string Title(IDdiDictionary? names) => Describe(Scale(names), names).Title;
+
+    /// <summary>The device element that logs it: by its name, else its ID.</summary>
+    public string? ElementName => string.IsNullOrWhiteSpace(Element?.Element.Designator) ? Definition.DeviceElementId?.ToString() : Element.Element.Designator;
+
+    /// <summary>Whether another TimeLog's value is this one: the same DDI, or part of a PGN, of the same device element.</summary>
+    internal bool IsSameAs(LoggedValue other) =>
+        Definition.DeviceElementId == other.Definition.DeviceElementId
+        && Definition.Ddi == other.Definition.Ddi
+        && Definition.Pgn == other.Definition.Pgn
+        && Definition.PgnStartBit == other.Definition.PgnStartBit
+        && Definition.PgnStopBit == other.Definition.PgnStopBit;
+
+    /// <summary>
+    /// Whether another TimeLog's value is this one of another machine, e.g. of a second combine: the same DDI of the
+    /// same kind of element with the same number. A DDI states what its raw values are, so that they compare, except
+    /// one that manufacturers define.
+    /// </summary>
+    internal bool IsLike(LoggedValue other) =>
+        Definition.Pgn is null && other.Definition.Pgn is null
+        && Definition.Ddi is { IsProprietary: false } ddi && ddi == other.Definition.Ddi
+        && Element is { Element: var mine } && other.Element is { Element: var theirs }
+        && !ReferenceEquals(Device, other.Device)
+        && mine.Type == theirs.Type && mine.Number == theirs.Number;
 
     private (string Title, string Detail) Describe(ValueScale scale, IDdiDictionary? names)
     {
@@ -109,6 +139,26 @@ public sealed record TimeLogSeries(DateTime Start, TimeSpan Step, int Buckets, I
 
     /// <summary>The values as their charts show them, with the data dictionary the user loaded, if any.</summary>
     public IReadOnlyList<ValueSeries> Show(IDdiDictionary? names) => [.. Logged.Select(v => v.Show(names))];
+
+    /// <summary>
+    /// How a picker names the values: by their titles, with the device element where several have the same, and numbered
+    /// where that does not tell them apart either.
+    /// </summary>
+    public IReadOnlyList<string> Names(IDdiDictionary? names)
+    {
+        var titles = Logged.Select(v => v.Title(names)).ToList();
+        var several = Repeated(titles);
+        var full = titles.Select((t, i) => several.Contains(t) && Logged[i].ElementName is { } element ? $"{t}, {element}" : t).ToList();
+        var still = Repeated(full);
+        return [.. full.Select((t, i) => still.Contains(t) ? string.Create(CultureInfo.InvariantCulture, $"{t} ({full.Take(i + 1).Count(f => f == t)})") : t)];
+
+        static HashSet<string> Repeated(IEnumerable<string> texts) =>
+            texts.GroupBy(t => t, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>This TimeLog's value that is the given one, also one of another TimeLog; <see langword="null"/> if it logs none.</summary>
+    public LoggedValue? Find(LoggedValue value) =>
+        Logged.FirstOrDefault(v => ReferenceEquals(v, value)) ?? Logged.FirstOrDefault(value.IsSameAs) ?? Logged.FirstOrDefault(value.IsLike);
 
     /// <summary>A TimeLog without records.</summary>
     public static TimeLogSeries Empty { get; } = new(default, TimeSpan.FromSeconds(1), 0, [], 0);

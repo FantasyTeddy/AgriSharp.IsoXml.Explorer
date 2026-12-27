@@ -28,10 +28,12 @@ public sealed class FieldMap
     private readonly HashSet<IsoPartfield> _failed;
     private readonly Dictionary<IsoPartfield, string> _addresses;
     private readonly Dictionary<IsoPartfield, string> _anyAddresses;
+    private readonly Dictionary<IsoPartfield, IReadOnlySet<string>> _kindsOf;
 
     private FieldMap(
         string geoJson,
         IReadOnlySet<string> kinds,
+        Dictionary<IsoPartfield, IReadOnlySet<string>> kindsOf,
         Dictionary<IsoPartfield, double> areas,
         Dictionary<IsoPartfield, FieldOutline> outlines,
         Dictionary<IsoPartfield, IReadOnlyList<PointList>> rings,
@@ -45,6 +47,7 @@ public sealed class FieldMap
         _addresses = addresses;
         _anyAddresses = anyAddresses;
         Kinds = kinds;
+        _kindsOf = kindsOf;
         _areas = areas;
         _outlines = outlines;
         _rings = rings;
@@ -54,13 +57,17 @@ public sealed class FieldMap
     }
 
     /// <summary>A map of a set without partfields.</summary>
-    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], [], [], null, []);
+    public static FieldMap Empty { get; } = new("""{"type":"FeatureCollection","features":[]}""", new HashSet<string>(), [], [], [], [], [], [], [], null, []);
 
     /// <summary>The features, as a GeoJSON feature collection.</summary>
     public string GeoJson { get; }
 
     /// <summary>The kinds of the features (see the remarks), e.g. for a legend that lists only what the map shows.</summary>
     public IReadOnlySet<string> Kinds { get; }
+
+    /// <summary>The kinds of a partfield's features: none for one the map draws nothing of.</summary>
+    public IReadOnlySet<string> KindsOf(IsoPartfield partfield) =>
+        _kindsOf.TryGetValue(partfield, out var kinds) ? kinds : Empty.Kinds;
 
     /// <summary>The area around every feature, or <see langword="null"/> if there is none: nothing to show.</summary>
     public MapBounds? Bounds { get; }
@@ -161,6 +168,7 @@ public sealed class FieldMap
         var buffer = new ArrayBufferWriter<byte>();
         var bounds = new BoundsBuilder();
         var kinds = new HashSet<string>(StringComparer.Ordinal);
+        var kindsOf = new Dictionary<IsoPartfield, IReadOnlySet<string>>(ReferenceEqualityComparer.Instance);
         var firstById = ElementAddress.FirstById(set);
         using (var json = new Utf8JsonWriter(buffer))
         {
@@ -179,7 +187,8 @@ public sealed class FieldMap
 
                 var partfield = partfields[i];
                 // The address takes a search of the list for a partfield without a unique ID: only for one with something to draw.
-                var feature = new FeatureWriter(json, bounds, kinds, () => ElementAddress.Of(set, new ElementTarget(partfield, null), firstById)?.ToString(), ModelTree.Name(partfield));
+                var own = new HashSet<string>(StringComparer.Ordinal);
+                var feature = new FeatureWriter(json, bounds, own, () => ElementAddress.Of(set, new ElementTarget(partfield, null), firstById)?.ToString(), ModelTree.Name(partfield));
                 try
                 {
                     await WritePartfieldAsync(set, partfield, feature, areas, outlines, rings, cancellationToken).ConfigureAwait(false);
@@ -192,6 +201,8 @@ public sealed class FieldMap
                     failures.Add($"{ModelTree.Name(partfield)}: {ErrorText.For(ex)}");
                 }
 
+                kindsOf[partfield] = own;
+                kinds.UnionWith(own);
                 if (feature.Address is { } address)
                 {
                     anyAddresses[partfield] = address;
@@ -206,7 +217,7 @@ public sealed class FieldMap
             json.WriteEndObject();
         }
 
-        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, areas, outlines, rings, failed, addresses, anyAddresses, bounds.Result, failures);
+        return new FieldMap(Encoding.UTF8.GetString(buffer.WrittenSpan), kinds, kindsOf, areas, outlines, rings, failed, addresses, anyAddresses, bounds.Result, failures);
     }
 
     private static async Task WritePartfieldAsync(

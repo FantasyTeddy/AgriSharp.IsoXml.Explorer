@@ -14,7 +14,7 @@ public class TrackThinnerTests
             thinner.Add(10, 50 + (i * Decimetre));
         }
 
-        var (coordinates, parts, _) = thinner.Finish();
+        var (coordinates, parts, _, _) = thinner.Finish();
 
         // Every fifth position (0.5 m) and the last, 1.2 m from the first.
         Assert.Equal([0, 5, 10, 12], Latitudes(coordinates).Select(l => (int)Math.Round((l - 50) / Decimetre)));
@@ -34,7 +34,7 @@ public class TrackThinnerTests
         thinner.Add(10, 50 + (1530 * Decimetre));
         thinner.Add(10, 50 + (1540 * Decimetre));
 
-        var (coordinates, parts, _) = thinner.Finish();
+        var (coordinates, parts, _, _) = thinner.Finish();
 
         Assert.Equal(6, coordinates.Length / 2);
         Assert.Equal([0, 2, 4], parts);
@@ -49,7 +49,7 @@ public class TrackThinnerTests
         thinner.Add(10, 51);
         thinner.Add(10, 51 + (10 * Decimetre));
 
-        var (coordinates, parts, _) = thinner.Finish();
+        var (coordinates, parts, _, _) = thinner.Finish();
 
         Assert.Equal([51, 51 + (10 * Decimetre)], Latitudes(coordinates));
         Assert.Equal([0], parts);
@@ -66,7 +66,7 @@ public class TrackThinnerTests
             Assert.True(thinner.Count <= 100);
         }
 
-        var (coordinates, parts, _) = thinner.Finish();
+        var (coordinates, parts, _, _) = thinner.Finish();
 
         Assert.Equal(16, thinner.Spacing);
         Assert.InRange(coordinates.Length / 2, 30, 100);
@@ -86,7 +86,7 @@ public class TrackThinnerTests
             thinner.Add(10, 50 + (i * 30 * Decimetre));
         }
 
-        var (coordinates, _, _) = thinner.Finish();
+        var (coordinates, _, _, _) = thinner.Finish();
 
         Assert.False(thinner.Cut);
         Assert.InRange(coordinates.Length / 2, 30, 100);
@@ -118,11 +118,40 @@ public class TrackThinnerTests
             thinner.Add(10, 50 + (i * Decimetre), i * 1000);
         }
 
-        var (coordinates, _, times) = thinner.Finish();
+        var (coordinates, _, times, _) = thinner.Finish();
 
         Assert.Equal(coordinates.Length / 2, times.Length);
         Assert.Equal(Latitudes(coordinates).Select(l => Math.Round((l - 50) / Decimetre) * 1000), times);
     }
 
     private static double[] Latitudes(double[] coordinates) => [.. coordinates.Where((_, i) => i % 2 == 1)];
+
+    [Fact]
+    public void Keeps_the_values_with_their_positions_however_often_it_thins()
+    {
+        var thinner = new TrackThinner(capacity: 100, spacing: 0.5, values: 3);
+        for (var i = 0; i < 1000; i++)
+        {
+            // A metre north each time. The first value is the position's number, the second begins at 500, the third never.
+            thinner.Add(9, 47 + (i / 111_195.0), i, [i, i < 500 ? TrackThinner.NoValue : -i, TrackThinner.NoValue]);
+        }
+
+        var (_, _, times, values) = thinner.Finish();
+        Assert.InRange(times.Length, 20, 101);
+        Assert.Equal(times, values[0]!.Select(v => (double)v));
+        Assert.Equal(times.Select(t => t < 500 ? TrackThinner.NoValue : -(int)t), values[1]!);
+        Assert.Null(values[2]);
+    }
+
+    [Fact]
+    public void Keeps_the_values_of_the_position_that_ends_a_part_and_leaves_out_those_of_a_lone_one()
+    {
+        var thinner = new TrackThinner(values: 1);
+        thinner.Add(9, 47, 0, [1]);
+        thinner.Break();
+        thinner.Add(9, 47, 1, [2]);
+        thinner.Add(9, 47.0001, 2, [3]);
+        thinner.Add(9, 47.000101, 3, [4]);
+        Assert.Equal([2, 3, 4], thinner.Finish().Values[0]!);
+    }
 }

@@ -503,6 +503,67 @@ public class MapStateTests
     }
 
     [Fact]
+    public async Task Colours_the_tracks_by_a_value_that_other_TimeLogs_and_tasks_keep_if_they_log_it()
+    {
+        var (_, opened) = await OpenAsync();
+        var state = new MapState();
+        state.Show(opened, Task(opened, "Wheat harvest"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Null(state.Colours);
+        state.ChooseValue(0);
+        var alone = state.Colours!;
+        Assert.Equal("Yield", alone.Legend(null).Title);
+        Assert.Equal(state.Track!.Points, alone.Codes!.Length);
+        Assert.Same(alone, state.Changes().Colours);
+        state.SendingColours(state.Changes());
+        Assert.False(state.Changes().Colour);
+
+        // The others once read: one scale for all.
+        await state.ReadOthersAsync(() => { });
+        Assert.True(state.Changes().Colour);
+        Assert.Equal(state.OthersOnMap.Select(o => o.Track.Points), state.Colours!.OtherCodes.Select(c => c.Length));
+        var labels = state.Colours.Legend(null).Keys.Select(k => k.Label).ToList();
+
+        // Another of its TimeLogs keeps the value and the scale.
+        state.ChooseTrack(2);
+        await state.ReadTrackAsync(() => { });
+        Assert.Contains(state.TimeLog!.Track.Series.Logged, v => ReferenceEquals(v, state.Value));
+        Assert.Equal(labels, state.Colours!.Legend(null).Keys.Select(k => k.Label));
+
+        // Tracks switched off: the value stays chosen, for its chart.
+        state.ShowTrack(false);
+        Assert.Null(state.Colours);
+        Assert.NotNull(state.Value);
+        state.ShowTrack(true);
+        Assert.NotNull(state.Colours);
+
+        // A task whose TimeLog does not log it: all values again.
+        state.Show(opened, Task(opened, "Mowing"));
+        await state.ReadTrackAsync(() => { });
+        Assert.Null(state.Value);
+        Assert.Null(state.Colours);
+
+        // One that cannot be read offers no values: none stays chosen.
+        var (_, again) = await OpenAsync();
+        Task(again, "Wheat harvest").TimeLogs.Add(new IsoTimeLog { FileName = "TLG09999", Type = IsoTimeLogType.Binary });
+        state.Show(again, Task(again, "Wheat harvest"));
+        await state.ReadTrackAsync(() => { });
+        state.ChooseValue(0);
+        state.ChooseTrack(3);
+        await state.ReadTrackAsync(() => { });
+        Assert.NotNull(state.TrackFailure);
+        Assert.Null(state.Value);
+        state.ChooseTrack(0);
+        await state.ReadTrackAsync(() => { });
+
+        state.ChooseValue(0);
+        state.ChooseValue(99);
+        Assert.NotNull(state.Value);
+        state.ChooseValue(null);
+        Assert.Null(state.Value);
+    }
+
+    [Fact]
     public async Task Keeps_a_TimeLog_whose_track_the_map_cannot_draw()
     {
         var (_, opened) = await OpenAsync();

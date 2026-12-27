@@ -38,6 +38,8 @@ namespace AgriSharp.IsoXml.Explorer.Core;
 /// <param name="AddedTracks">Those of them that the map does not show yet.</param>
 /// <param name="Others">Whether they are other ones than the map shows.</param>
 /// <param name="RevealOthers">Whether to bring them into view with the chosen one's: their task was just chosen.</param>
+/// <param name="Colour">Whether the tracks' colours changed; told once the map shows the tracks they are for.</param>
+/// <param name="Colours">The colours of a chosen value, or <see langword="null"/> for plain tracks.</param>
 public sealed record MapChanges(
     OpenedTaskData? Set,
     bool Fields,
@@ -59,14 +61,17 @@ public sealed record MapChanges(
     IReadOnlyList<OtherTrack>? OtherTracks = null,
     IReadOnlyList<OtherTrack>? AddedTracks = null,
     bool Others = false,
-    bool RevealOthers = false);
+    bool RevealOthers = false,
+    bool Colour = false,
+    TrackColours? Colours = null);
 
 /// <summary>
 /// What the map shows of a set and what it was last told, without the map itself: the chosen partfield, or the chosen
 /// task's partfield; the chosen task's grid and TimeLog; their content once read, a clicked cell, and why something
 /// cannot be shown. Only the chosen task's grid and TimeLog are shown, so that the map, the TimeLog below it and the
 /// details are about the same task. If the task has several TimeLogs, one is chosen; the tracks of the others are read
-/// after it, one after another, and drawn paler. The grid and the TimeLog's track can be switched off; the TimeLog is read and shown
+/// after it, one after another, and drawn paler. One of its values can be chosen, which
+/// then colours the tracks. The grid and the TimeLog's track can be switched off; the TimeLog is read and shown
 /// below the map all the same.
 /// </summary>
 /// <remarks>
@@ -100,6 +105,8 @@ public sealed class MapState
     private GridMap? _gridDrawn;
     private TimeLogTrack? _trackDrawn;
     private IReadOnlyList<OtherTrack> _othersDrawn = [];
+    private TrackColours? _coloursDrawn;
+    private TrackColours? _colours;
     private ScopeContents? _scopeDrawn;
     private IsoElement? _scopeFitted;
     private IReadOnlyList<string>? _related;
@@ -189,6 +196,30 @@ public sealed class MapState
     /// </summary>
     public IReadOnlyList<OtherTrack> OthersOnMap => TrackOn ? OthersRead().ToArray() : [];
 
+    /// <summary>
+    /// The value chosen among those of the TimeLog, which colours the tracks; <see langword="null"/> for all, which
+    /// leaves them plain. Another TimeLog or task keeps it if it logs it too.
+    /// </summary>
+    public LoggedValue? Value { get; private set; }
+
+    /// <summary>The colours of the tracks on the map by <see cref="Value"/>, or <see langword="null"/> for plain ones.</summary>
+    public TrackColours? Colours
+    {
+        get
+        {
+            var (track, others) = (TrackOnMap is { Points: > 0 } drawn ? drawn : null, OthersOnMap);
+            if (Value is not { } value || (track is null && others.Count == 0))
+            {
+                return _colours = null;
+            }
+
+            return _colours is { } last && ReferenceEquals(last.Value, value) && ReferenceEquals(last.Track, track)
+                    && last.Others.Select(o => o.Track).SequenceEqual(others.Select(o => o.Track), ReferenceEqualityComparer.Instance)
+                ? last
+                : _colours = new TrackColours(value, track, others);
+        }
+    }
+
     /// <summary>Whether other TimeLogs of the chosen task may still be to be read (<see cref="ReadOthersAsync"/>).</summary>
     public bool OthersPending { get; private set; }
 
@@ -244,6 +275,7 @@ public sealed class MapState
             {
                 // Another file: its track lies elsewhere, and is brought into view like one just chosen.
                 TrackChoice = null;
+                Value = null;
             }
 
             var bounds = Track?.Bounds ?? (_lastTrack is { } last && ReferenceEquals(last.Set, _trackFor) ? last.Bounds : null);
@@ -321,6 +353,18 @@ public sealed class MapState
         if (index >= 0 && index < tracks.Count)
         {
             Choose(tracks[index], reveal: true);
+        }
+    }
+
+    /// <summary>
+    /// Chooses one of the TimeLog's values, by its position among those logged (<see cref="TimeLogSeries.Logged"/>);
+    /// <see langword="null"/> for all of them.
+    /// </summary>
+    public void ChooseValue(int? index)
+    {
+        if (TimeLog is { Track.Series.Logged: var logged } && (index is null || (index >= 0 && index < logged.Count)))
+        {
+            Value = index is { } chosen ? logged[chosen] : null;
         }
     }
 
@@ -463,6 +507,9 @@ public sealed class MapState
 
             TimeLog = read.Track is { } track ? new ShownTrack(set, choice, track) : null;
             TrackFailure = read.Failure;
+            // None for a TimeLog that cannot be read, too: it offers no values, and so no way back to all of them.
+            Value = Value is { } value ? Track?.Series.Find(value) : null;
+
             if (Track?.Bounds is { } bounds)
             {
                 _lastTrack = (set, bounds);
@@ -562,6 +609,7 @@ public sealed class MapState
         var address = Chosen is { } chosen && Set is not null ? ElementAddress.Of(Set.Set, new ElementTarget(chosen, null))?.ToString() : null;
         var fields = !ReferenceEquals(_drawn, Set) || !ReferenceEquals(_drawnFields, Set?.Fields);
         var others = OthersOnMap;
+        var colours = Colours;
         return new MapChanges(
             Set,
             Fields: fields,
@@ -584,7 +632,9 @@ public sealed class MapState
             OtherTracks: others,
             AddedTracks: Without(others, _othersDrawn),
             Others: !others.Select(o => o.Track).SequenceEqual(_othersDrawn.Select(o => o.Track), ReferenceEqualityComparer.Instance),
-            RevealOthers: _revealOthers);
+            RevealOthers: _revealOthers,
+            Colour: !ReferenceEquals(colours, _coloursDrawn),
+            Colours: colours);
 
         static OtherTrack[] Without(IReadOnlyList<OtherTrack> some, IReadOnlyList<OtherTrack> those) =>
             some.Where(s => !those.Any(t => ReferenceEquals(t.Track, s.Track))).ToArray();
@@ -668,6 +718,13 @@ public sealed class MapState
         _othersDrawn = changes.OtherTracks ?? [];
     }
 
+    /// <summary>The map is about to be told the tracks' colours, as <paramref name="changes"/> said.</summary>
+    public void SendingColours(MapChanges changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        _coloursDrawn = changes.Colours;
+    }
+
     /// <summary>The map could not show the track of <paramref name="changes"/>; the TimeLog's values stay.</summary>
     public void TrackNotDrawn(MapChanges changes, string reason)
     {
@@ -695,6 +752,7 @@ public sealed class MapState
         _gridDrawn = null;
         _trackDrawn = null;
         _othersDrawn = [];
+        _coloursDrawn = null;
         _scopeDrawn = null;
         _scopeFitted = null;
     }

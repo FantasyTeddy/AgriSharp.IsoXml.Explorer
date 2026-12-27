@@ -33,6 +33,9 @@ public class GridMapTests
         Assert.Equal(
             [new GridKey("ramp-1", "Zone 2 Low rate: 150 l/ha"), new GridKey("ramp-3", "Zone 1 Standard rate: 200 l/ha"), new GridKey("ramp-5", "Zone 3 High rate: 250 l/ha")],
             map.Legend(null).Keys);
+        Assert.Equal("l/ha", map.Legend(null).Strip!.Unit);
+        Assert.Equal(["150", "200", "250"], map.Legend(null).Strip!.Blocks.Select(b => b.Middle));
+        Assert.Null(map.Legend(null).Note);
         Assert.Equal(UnitGap.None, map.Legend(null).NoUnit);
         // Low in the south-west corner, high in the north-east.
         Assert.Equal(0, map.Colours[0]);
@@ -56,6 +59,8 @@ public class GridMapTests
         Assert.Equal(
             ["130 l/ha to under 152 l/ha", "152 l/ha to under 175 l/ha", "175 l/ha to under 197 l/ha", "197 l/ha to under 220 l/ha", "220 l/ha to 242 l/ha"],
             map.Legend(null).Keys.Select(k => k.Label));
+        Assert.Equal(["130", "152", "175", "197", "220"], map.Legend(null).Strip!.Blocks.Select(b => b.Start));
+        Assert.Equal([null, null, null, null, "242"], map.Legend(null).Strip!.Blocks.Select(b => b.End));
         // 150 l/ha in the south-west corner, 130 l/ha in the dip west of the middle rows, about 242 l/ha in the north-east.
         Assert.Equal(0, map.Colours[0]);
         Assert.Equal(0, map.Colours[7 * 13]);
@@ -180,6 +185,8 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
         Assert.Equal(UnitGap.Some, map.Legend(null).NoUnit);
+        // Not one unit for all: no strip.
+        Assert.Null(map.Legend(null).Strip);
     }
 
     [Fact]
@@ -229,6 +236,7 @@ public class GridMapTests
         var map = await GridMap.ReadAsync(set, task.Grids[0], Token);
 
         Assert.Equal("zones, each in a colour of its own", map.Legend(null).Caption);
+        Assert.Null(map.Legend(null).Strip);
         Assert.Equal(
             [new GridKey("zone-1", "Zone 1 Standard rate"), new GridKey("zone-2", "Zone 2 Low rate"), new GridKey("zone-3", "Zone 3 High rate")],
             map.Legend(null).Keys);

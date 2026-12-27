@@ -68,7 +68,12 @@ public sealed record GridKey(string Key, string Label);
 /// <param name="NoUnit">
 /// Which of the values are shown without a unit, as neither the file nor the data dictionary the user loaded states one.
 /// </param>
-public sealed record GridLegend(string Before, DdiLabel? Ddi, string After, IReadOnlyList<GridKey> Keys, UnitGap NoUnit = UnitGap.None)
+/// <param name="Strip">
+/// The colours as one row, without <c>none</c>: for values of one DDI in one unit, if their numbers are short enough.
+/// </param>
+/// <param name="Note">What to know about the strip's values besides, e.g. "first of 2 values per cell", or <see langword="null"/>.</param>
+public sealed record GridLegend(
+    string Before, DdiLabel? Ddi, string After, IReadOnlyList<GridKey> Keys, UnitGap NoUnit = UnitGap.None, ScaleStrip? Strip = null, string? Note = null)
 {
     /// <summary>What the colours show, e.g. "DDI 1, from the least to the most".</summary>
     public string Caption => $"{Before}{Ddi?.Text}{After}";
@@ -100,8 +105,6 @@ public enum UnitGap
 /// </remarks>
 public sealed class GridMap
 {
-    private const int Steps = 5;
-
     /// <summary>The most rows or columns the map draws: an image of one pixel per cell, which most devices draw up to this size.</summary>
     public const int LargestSide = 4096;
 
@@ -263,6 +266,7 @@ public sealed class GridMap
         Func<IDdiDictionary?, bool, string> caption;
         Func<IDdiDictionary?, bool> allByDictionary = _ => false;
         Func<IDdiDictionary?, UnitGap> noUnit = _ => UnitGap.None;
+        Func<IDdiDictionary?, (ScaleStrip?, string?)> strip = _ => (null, null);
         var variable = found.Count > 0 && found.All(z => z.ProcessDataVariables.Count == 1)
             && found.All(z => z.ProcessDataVariables[0].Ddi.Value == found[0].ProcessDataVariables[0].Ddi.Value)
                 ? found[0].ProcessDataVariables[0]
@@ -277,6 +281,16 @@ public sealed class GridMap
                 ordered.All(z => ValueScale.Of(z.ProcessDataVariables[0], names).Source == ValueSource.Dictionary);
             allByDictionary = AllByDictionary;
             noUnit = names => GapOf(ordered.Select(z => NoUnitKnown(z.ProcessDataVariables[0], names)));
+            strip = names =>
+            {
+                var scales = ordered.Select(z => ValueScale.Of(z.ProcessDataVariables[0], names)).ToList();
+                // Zones that present the same values differently would need numbers of their own.
+                var same = scales.All(s => s.Source == scales[0].Source && s.Unit == scales[0].Unit)
+                    && ordered.All(z => scales.All(s => s.Number(z.ProcessDataVariables[0].Value) == scales[0].Number(z.ProcessDataVariables[0].Value)));
+                return same
+                    ? (ScaleStrip.Of(steps, ordered.Any(z => z.ProcessDataVariables[0].Value == 0), scales[0]), ByDictionary(scales[0]))
+                    : (null, null);
+            };
             before = "zones by ";
             caption = (names, all) => ", from the least to the most"
                 + (all ? ValueScale.Of(variable, names).Note
@@ -339,7 +353,7 @@ public sealed class GridMap
             }
         }
 
-        return new GridMap(cells, bounds, LegendOf(before, variable?.Ddi, caption, keys, labels, allByDictionary, noUnit), colours, problems)
+        return new GridMap(cells, bounds, LegendOf(before, variable?.Ddi, caption, keys, labels, allByDictionary, noUnit, strip), colours, problems)
         {
             ZoneKeys = found.ToDictionary(z => z.Code, z => keys[colourOf[z.Code]]),
         };
@@ -353,17 +367,23 @@ public sealed class GridMap
         List<string> keys,
         List<Func<IDdiDictionary?, bool, string>> labels,
         Func<IDdiDictionary?, bool> allByDictionary,
-        Func<IDdiDictionary?, UnitGap> noUnit) =>
+        Func<IDdiDictionary?, UnitGap> noUnit,
+        Func<IDdiDictionary?, (ScaleStrip? Strip, string? Note)> strip) =>
         names =>
         {
             var all = allByDictionary(names);
+            var (blocks, note) = strip(names);
             return new GridLegend(
                 before,
                 ddi is { } shown ? ValueText.Label(shown, names) : null,
                 after(names, all),
                 [.. keys.Select((key, i) => new GridKey(key, labels[i](names, all)))],
-                noUnit(names));
+                noUnit(names),
+                blocks,
+                note);
         };
+
+    private static string? ByDictionary(ValueScale scale) => scale.Source == ValueSource.Dictionary ? "scaled by the data dictionary" : null;
 
     private static GridMap ByValue(ValueGridCells cells, MapBounds bounds, List<string> problems)
     {
@@ -410,9 +430,16 @@ public sealed class GridMap
         string After(IDdiDictionary? names, bool all) =>
             $", from the least to the most{(hasZero ? ", 0 apart" : "")}{ValueScale.Of(variable, names).Note}{more}";
 
+        (ScaleStrip?, string?) Strip(IDdiDictionary? names)
+        {
+            var scale = ValueScale.Of(variable, names);
+            string?[] notes = [cells.Variables.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"first of {cells.Variables.Count} values per cell") : null, ByDictionary(scale)];
+            return (ScaleStrip.Of(steps, hasZero, scale), notes.Any(n => n is not null) ? string.Join("; ", notes.OfType<string>()) : null);
+        }
+
         // One variable: the caption notes where its unit comes from, the labels need no mark.
         return new GridMap(
-            cells, bounds, LegendOf("", variable.Ddi, After, keys, labels, _ => true, names => GapOf([NoUnitKnown(variable, names)])), colours, problems);
+            cells, bounds, LegendOf("", variable.Ddi, After, keys, labels, _ => true, names => GapOf([NoUnitKnown(variable, names)]), Strip), colours, problems);
     }
 
     private const string Zero = "zero";
@@ -432,66 +459,4 @@ public sealed class GridMap
 
     private static string ZoneName(IsoTreatmentZone zone) =>
         string.Create(CultureInfo.InvariantCulture, $"Zone {zone.Code}") + (string.IsNullOrWhiteSpace(zone.Designator) ? "" : $" {zone.Designator}");
-
-    // Values on a scale of five steps: each value its own step if there are five or fewer, spread over the scale;
-    // otherwise five equal ranges between the least and the most.
-    private sealed class StepScale
-    {
-        private readonly long[] _distinct;
-        private readonly long _least;
-        private readonly double _width;
-
-        /// <summary>The scale of the values other than 0, or <see langword="null"/> if there are none.</summary>
-        public static StepScale? Of(IEnumerable<long> values)
-        {
-            var others = values.Where(v => v != 0).ToList();
-            return others.Count == 0 ? null : new StepScale(others);
-        }
-
-        private StepScale(List<long> values)
-        {
-            var distinct = new SortedSet<long>();
-            foreach (var value in values)
-            {
-                // More than five are ranges: only the least and the most matter then.
-                if (distinct.Count <= Steps || value < distinct.Min || value > distinct.Max)
-                {
-                    distinct.Add(value);
-                }
-            }
-
-            _least = distinct.Min;
-            _width = (distinct.Max - distinct.Min) / (double)Steps;
-            _distinct = distinct.Count <= Steps ? [.. distinct] : [];
-        }
-
-        /// <summary>The step of a value, from 1 (least) to 5.</summary>
-        public int StepOf(long value)
-        {
-            if (_distinct.Length > 0)
-            {
-                // One value is the middle step; two or more spread from the first step to the last.
-                var index = Array.IndexOf(_distinct, value);
-                return _distinct.Length == 1 ? (Steps + 1) / 2 : 1 + (int)Math.Round(index * (Steps - 1) / (double)(_distinct.Length - 1));
-            }
-
-            return 1 + Math.Min(Steps - 1, (int)((value - _least) / _width));
-        }
-
-        /// <summary>Each step that values have, with what it stands for, given how a value is written.</summary>
-        public IEnumerable<(int Step, Func<Func<long, string>, string> Label)> Labels()
-        {
-            if (_distinct.Length > 0)
-            {
-                return [.. _distinct.Select(v => (StepOf(v), (Func<Func<long, string>, string>)(text => text(v))))];
-            }
-
-            return [.. Enumerable.Range(0, Steps).Select(i =>
-            {
-                var (from, to) = ((long)Math.Round(_least + (i * _width)), (long)Math.Round(_least + ((i + 1) * _width)));
-                var under = i < Steps - 1 ? "under " : "";
-                return (i + 1, (Func<Func<long, string>, string>)(text => $"{text(from)} to {under}{text(to)}"));
-            })];
-        }
-    }
 }

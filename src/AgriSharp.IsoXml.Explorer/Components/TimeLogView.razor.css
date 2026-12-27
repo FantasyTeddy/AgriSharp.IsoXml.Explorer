@@ -86,6 +86,15 @@
     font: inherit;
 }
 
+.timelog-value {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-left: auto;
+}
+
 .timelog-pick:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
@@ -161,3 +170,44 @@
     margin-top: var(--space-2);
 }
 
+/* Both pickers with their texts whole: the second goes to a second row where they do not fit beside each other. */
+@media (max-width: 40rem) {
+    .timelog-bar {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+
+    .timelog-value {
+        flex: 0 1 auto;
+        max-width: 70%;
+    }
+
+    .timelog-pick ~ .timelog-value {
+        margin-left: var(--space-5);
+    }
+
+    .timelog-of {
+        flex: 1 1 0;
+    }
+}
+
+/* One value chosen: its chart takes the height there is. */
+.timelog-one:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+}
+
+.timelog-one .timelog-charts {
+    flex: 1 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.timelog-one .timelog-charts li {
+    display: flex;
+    flex-direction: column;
+}
+
+.timelog-one .timelog-chart {
+    flex: 1 0 8rem;
+    height: auto;
+}

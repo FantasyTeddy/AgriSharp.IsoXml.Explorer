@@ -30,6 +30,10 @@ public sealed class TrackThinner
     private (double Longitude, double Latitude) _lastKept;
     private (double Longitude, double Latitude) _lastAdded;
 
+    // The values recorded at each kept position, a list for each value once it was recorded.
+    private readonly List<int>?[] _values;
+    private readonly int[] _endValues;
+
     // The last position added that was not kept, with its time: it ends the part if no other follows.
     private ((double Longitude, double Latitude) Position, double Time)? _end;
 
@@ -41,11 +45,18 @@ public sealed class TrackThinner
     /// <summary>The distance in metres between two positions in a row above which the track breaks, by default.</summary>
     public const double DefaultBreakDistance = 100;
 
+    /// <summary>
+    /// Stands for a value not recorded yet at a position. A raw value may be this number too, and is then taken as not
+    /// recorded; no value we know of comes near it.
+    /// </summary>
+    public const int NoValue = int.MinValue;
+
     /// <summary>Creates a thinner.</summary>
     /// <param name="capacity">How many positions to keep at most, at least 2.</param>
     /// <param name="spacing">The distance in metres a kept position lies at least from the one before, to start with.</param>
     /// <param name="breakDistance">The distance in metres between two positions in a row above which the track breaks.</param>
-    public TrackThinner(int capacity = 250_000, double spacing = 0.5, double breakDistance = DefaultBreakDistance)
+    /// <param name="values">How many values are recorded with each position.</param>
+    public TrackThinner(int capacity = 250_000, double spacing = 0.5, double breakDistance = DefaultBreakDistance, int values = 0)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 2);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(spacing);
@@ -53,6 +64,8 @@ public sealed class TrackThinner
         _capacity = capacity;
         Spacing = spacing;
         _breakDistance = breakDistance;
+        _values = new List<int>?[values];
+        _endValues = new int[values];
     }
 
     /// <summary>The distance in metres that kept positions lie at least apart within a part.</summary>
@@ -71,7 +84,8 @@ public sealed class TrackThinner
     /// <param name="longitude">The longitude.</param>
     /// <param name="latitude">The latitude.</param>
     /// <param name="time">When the position was recorded, kept with it, e.g. milliseconds since 1970.</param>
-    public void Add(double longitude, double latitude, double time = 0)
+    /// <param name="values">The values as last recorded then, kept with it; <see cref="NoValue"/> for one not recorded yet.</param>
+    public void Add(double longitude, double latitude, double time = 0, ReadOnlySpan<int> values = default)
     {
         if (Cut)
         {
@@ -89,15 +103,16 @@ public sealed class TrackThinner
         {
             _inPart = true;
             _parts.Add(Count);
-            Keep(position, time);
+            Keep(position, time, values);
         }
         else if (Distance(_lastKept, position) >= Spacing)
         {
-            Keep(position, time);
+            Keep(position, time, values);
         }
         else
         {
             _end = (position, time);
+            values.CopyTo(_endValues);
         }
 
         if (Count > _capacity)
@@ -111,7 +126,7 @@ public sealed class TrackThinner
     {
         if (_end is { } end)
         {
-            Keep(end.Position, end.Time);
+            Keep(end.Position, end.Time, _endValues);
         }
 
         _inPart = false;
@@ -119,30 +134,61 @@ public sealed class TrackThinner
 
     /// <summary>
     /// The kept positions as longitude and latitude in turn, the index of each part's first position, and the time of
-    /// each kept position. A part of one position, which no line can be drawn through, is left out.
+    /// each kept position; and each value at them, or <see langword="null"/> for one never recorded. A part of one
+    /// position, which no line can be drawn through, is left out. Nothing can be added after it.
     /// </summary>
-    public (double[] Coordinates, int[] Parts, double[] Times) Finish()
+    public (double[] Coordinates, int[] Parts, double[] Times, int[]?[] Values) Finish()
     {
         Break();
         var coordinates = new List<double>(_coordinates.Count);
         var times = new List<double>(_times.Count);
         var parts = new List<int>(_parts.Count);
+        var ranges = new List<(int Start, int End)>(_parts.Count);
         for (var part = 0; part < _parts.Count; part++)
         {
             var (start, end) = Range(part);
             if (end - start >= 2)
             {
+                ranges.Add((start, end));
                 parts.Add(coordinates.Count / 2);
                 coordinates.AddRange(CollectionsMarshal.AsSpan(_coordinates)[(start * 2)..(end * 2)]);
                 times.AddRange(CollectionsMarshal.AsSpan(_times)[start..end]);
             }
         }
 
-        return ([.. coordinates], [.. parts], [.. times]);
+        // One value after another, each let go once copied: many of a long track take much memory.
+        var values = new int[]?[_values.Length];
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (_values[v] is { } kept)
+            {
+                var copy = values[v] = new int[times.Count];
+                var at = 0;
+                foreach (var (start, end) in ranges)
+                {
+                    CollectionsMarshal.AsSpan(kept)[start..end].CopyTo(copy.AsSpan(at));
+                    at += end - start;
+                }
+
+                _values[v] = null;
+            }
+        }
+
+        return ([.. coordinates], [.. parts], [.. times], values);
     }
 
-    private void Keep((double Longitude, double Latitude) position, double time)
+    private void Keep((double Longitude, double Latitude) position, double time, ReadOnlySpan<int> values)
     {
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (_values[v] is null && values[v] != NoValue)
+            {
+                _values[v] = [.. Enumerable.Repeat(NoValue, Count)];
+            }
+
+            _values[v]?.Add(values[v]);
+        }
+
         _coordinates.Add(position.Longitude);
         _coordinates.Add(position.Latitude);
         _times.Add(time);
@@ -185,6 +231,10 @@ public sealed class TrackThinner
 
             _coordinates.RemoveRange(kept * 2, _coordinates.Count - (kept * 2));
             _times.RemoveRange(kept, _times.Count - kept);
+            foreach (var values in _values)
+            {
+                values?.RemoveRange(kept, values.Count - kept);
+            }
         }
     }
 
@@ -197,6 +247,13 @@ public sealed class TrackThinner
         _coordinates[to * 2] = _coordinates[from * 2];
         _coordinates[(to * 2) + 1] = _coordinates[(from * 2) + 1];
         _times[to] = _times[from];
+        foreach (var values in _values)
+        {
+            if (values is not null)
+            {
+                values[to] = values[from];
+            }
+        }
     }
 
     private static double Distance((double Longitude, double Latitude) a, (double Longitude, double Latitude) b)

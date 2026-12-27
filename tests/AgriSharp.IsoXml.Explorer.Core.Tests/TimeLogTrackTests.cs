@@ -309,6 +309,46 @@ public class TimeLogTrackTests
         Assert.Single((await opened.ReadStartsAsync(tasks[0]))!);
     }
 
+    [Fact]
+    public async Task Keeps_a_value_as_last_recorded_until_a_record_holds_another()
+    {
+        var set = new TaskDataSet(IsoVersion.V4, IsoDataTransferOrigin.Fmis);
+        var task = new IsoTask { Id = new IsoId("TSK", 1), Designator = "Made-up task" };
+        set.TaskData.Tasks.Add(task);
+        var value = new TimeLogValueDefinition(new IsoDdi(1), new IsoId("DET", 1));
+        var never = new TimeLogValueDefinition(new IsoDdi(2), new IsoId("DET", 1));
+        var header = new TimeLogHeader([value, never], new TimeLogPositionLayout { Latitude = TimeLogField.Logged, Longitude = TimeLogField.Logged, PositionStatus = TimeLogField.Logged });
+        await using (var log = set.CreateTimeLog(task, header))
+        {
+            int?[] logged = [null, 5, null, null, 0, null];
+            for (var i = 0; i < logged.Length; i++)
+            {
+                var entry = new TimeLogEntry { Time = new DateTime(2027, 1, 1, 8, 0, i), Position = new GeoPosition(50 + (i / 111_195.0), 10), PositionStatus = IsoPositionStatus.RtkFixedInteger };
+                if (logged[i] is { } now)
+                {
+                    entry.Values.Add(value, now);
+                }
+
+                await log.WriteAsync(entry, Token);
+            }
+
+            await log.CommitAsync(Token);
+        }
+
+        var track = await TimeLogTrack.ReadAsync(set, task.TimeLogs[0], null, TimeSpan.FromSeconds(1), Token);
+
+        Assert.Equal([TrackThinner.NoValue, 5, 5, 5, 0, 0], track.Values[0]!);
+        Assert.Null(track.Values[1]);
+    }
+
+    [Theory]
+    [InlineData(0, 250_000)]
+    [InlineData(40, 250_000)]
+    [InlineData(100, 100_000)]
+    [InlineData(255, 50_000)]
+    public void Keeps_fewer_positions_with_many_values(int values, int positions) =>
+        Assert.Equal(positions, TimeLogTrack.CapacityFor(values));
+
     // A set with a task whose TimeLog logs a position 1 m further north in each record, with the given status.
     private static async Task<TaskDataSet> WithTimeLogAsync(params (IsoPositionStatus Status, int Metres)[] records)
     {

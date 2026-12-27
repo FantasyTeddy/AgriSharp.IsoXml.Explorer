@@ -36,7 +36,7 @@
         @* Stays on the page, so that the start and the end of reading are announced, also while folded; the progress is
            outside it, so that its steps are not. *@
         <span class="timelog-of" role="status">
-            @if (Choice is { } choice)
+            @if (Choice is not null)
             {
                 if (TimeLog is { } read)
                 {
@@ -45,11 +45,11 @@
                 else if (Failure is not null)
                 {
                     @* The reason is shown below, which may be folded. *@
-                    <text>@Named(choice)cannot be read<span class="visually-hidden">: @Failure</span></text>
+                    <text>cannot be read<span class="visually-hidden">: @Failure</span></text>
                 }
                 else
                 {
-                    <text>@Named(choice)reading …</text>
+                    <text>reading …</text>
                 }
             }
         </span>
@@ -86,10 +86,27 @@
                 </ChildContent>
             </HelpButton>
         }
+        @* At the end of the bar, where it stays whichever TimeLog is picked; before it, what the TimeLog is. *@
+        @if (_values.Count > 0)
+        {
+            <label class="timelog-value">
+                <span>Value</span>
+                <select class="timelog-pick" value="@(ValueIndex is { } picked ? Number(picked) : "")" @onchange="PickValueAsync">
+                    <option value="">All values</option>
+                    @for (var i = 0; i < _names.Count; i++)
+                    {
+                        <option value="@Number(i)">@_names[i]</option>
+                    }
+                </select>
+            </label>
+        }
         @if (TimeLog is { } shown)
         {
             var series = shown.Track.Series;
             <HelpButton Id="timelog-help" Title="About the charts">
+                <p>
+                    Choose a value to see only its chart@(HasMap ? ", and the tracks on the map coloured by it. The map's legend says what the colours stand for" : "").
+                </p>
                 <p>
                     Values are in the device's units where the device states them, else in the data dictionary's
                     if you loaded it.
@@ -116,7 +133,7 @@
     </div>
 
     @* It scrolls: in the tab order, so that the keys scroll it; the charts in it take no focus. *@
-    <div id="timelog-body" class="timelog-body" hidden="@(!_open)" tabindex="0" role="group" aria-label="Values">
+    <div id="timelog-body" class="timelog-body @(ValueIndex is null ? null : "timelog-one")" hidden="@(!_open)" tabindex="0" role="group" aria-label="Values">
         @if (Failure is not null)
         {
             <div class="message message-warning">The TimeLog cannot be read. @Failure</div>
@@ -124,7 +141,7 @@
         else if (TimeLog is { Track: var track })
         {
             var series = track.Series;
-            var values = _values;
+            var values = _charts;
             @if (track is { Points: 0, Records: > 0 })
             {
                 <p>@track.Caption, so it has no track on the map.</p>
@@ -150,7 +167,7 @@
                 <MoreButton Shown="Math.Min(_limit, values.Count)" Total="values.Count" Step="PageSize" What="values" OnMore="() => _limit += PageSize" />
             }
 
-            @if (series.NotLogged > 0)
+            @if (series.NotLogged > 0 && ValueIndex is null)
             {
                 <p class="muted">
                     @(series.NotLogged == 1 ? "One further value the TimeLog lists is" : $"{series.NotLogged.ToString(CultureInfo.InvariantCulture)} further values the TimeLog lists are")
@@ -158,7 +175,7 @@
                 </p>
             }
 
-            @if (track.Points > 0)
+            @if (track.Points > 0 && ValueIndex is null)
             {
                 <p class="muted">@(OnMap ? track.Caption : Counts.Of(track.Records, "record", "records")).</p>
             }
@@ -198,8 +215,12 @@
     private int _limit = PageSize;
     private ShownTrack? _limitFor;
     private (ShownTrack? TimeLog, IReadOnlyList<ValueSeries> Values, int Limit) _drawn;
+    // All values of the TimeLog, their names in the picker, and those whose charts are shown: all, or the one chosen.
     private IReadOnlyList<ValueSeries> _values = [];
+    private IReadOnlyList<string> _names = [];
+    private IReadOnlyList<ValueSeries> _charts = [];
     private (ShownTrack? TimeLog, IDdiDictionary? Names) _valuesOf;
+    private (IReadOnlyList<ValueSeries> Values, int? Index) _chartsOf;
     private string? _failure;
 
     // The chosen task's TimeLogs, and when they start, once read: how the picker names them.
@@ -240,13 +261,17 @@
     [Parameter]
     public EventCallback<int> OnChoose { get; set; }
 
+    /// <summary>The value chosen, whose chart alone is shown, or <see langword="null"/> for all.</summary>
+    [Parameter]
+    public LoggedValue? Value { get; set; }
+
+    /// <summary>Called with the position of the value picked among those logged, or <see langword="null"/> for all.</summary>
+    [Parameter]
+    public EventCallback<int?> OnChooseValue { get; set; }
+
     /// <summary>The data dictionary the user loaded, if any: DDI names, and units where the device states none.</summary>
     [Parameter]
     public IDdiDictionary? Names { get; set; }
-
-    /// <summary>How often the set's names were changed: the panel names the TimeLog's task as it is named now.</summary>
-    [Parameter]
-    public int EditCount { get; set; }
 
     protected override void OnParametersSet()
     {
@@ -261,6 +286,13 @@
         {
             _valuesOf = (TimeLog, Names);
             _values = TimeLog?.Track.Series.Show(Names) ?? [];
+            _names = TimeLog?.Track.Series.Names(Names) ?? [];
+        }
+
+        if (!ReferenceEquals(_chartsOf.Values, _values) || _chartsOf.Index != ValueIndex)
+        {
+            _chartsOf = (_values, ValueIndex);
+            _charts = ValueIndex is { } index ? [_values[index]] : _values;
         }
 
         if (_choicesOf?.Set != Set || _choicesOf?.Task != Choice?.Task)
@@ -310,20 +342,25 @@
     private Task PickAsync(ChangeEventArgs e) =>
         int.TryParse(e.Value as string, CultureInfo.InvariantCulture, out var index) ? OnChoose.InvokeAsync(index) : Task.CompletedTask;
 
-    // The task's name before what is said of its only TimeLog; the picker names one of several.
-    private string? Named(TrackChoice choice) => _choices.Count > 1 ? null : $"{choice.Title} · ";
+    // The chosen value's position among those logged.
+    private int? ValueIndex => Value is { } value && TimeLog?.Track.Series.Logged is { } logged
+        ? Enumerable.Range(0, logged.Count).Where(i => ReferenceEquals(logged[i], value)).Select(i => (int?)i).FirstOrDefault()
+        : null;
 
-    // E.g. "Mowing · 2027-06-02 08:00:00–08:43:11 UTC+2 · 2 values"; without the start after the picker, which states it.
+    private Task PickValueAsync(ChangeEventArgs e) =>
+        OnChooseValue.InvokeAsync(int.TryParse(e.Value as string, CultureInfo.InvariantCulture, out var index) ? index : null);
+
+    // E.g. "2027-06-02 08:00:00–08:43:11 UTC+2"; without the start after the picker, which states it.
     private string About(ShownTrack read)
     {
         var series = read.Track.Series;
         var span = series.Buckets == 0 ? "no records"
             : (_choices.Count > 1 ? $"to {End(series.Start, series.End)}" : $"{series.Start.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}–{End(series.Start, series.End)}")
                 + (read.Offset is { } offset ? $" {offset}" : null);
-        return $"{Named(read.Choice)}{span} · {Counts.Of(_values.Count, "value", "values")}";
+        return span;
     }
 
-    protected override object?[] Shows() => [Set, Choice, TimeLog, Failure, Progress, HasMap, OnMap, Names, EditCount];
+    protected override object?[] Shows() => [Set, Choice, TimeLog, Failure, Progress, HasMap, OnMap, Value, Names];
 
     /// <summary>Sets the height of the dock, as a share of the map view, once the user dragged its separator.</summary>
     [JSInvokable]
@@ -359,8 +396,8 @@
             }
         }
 
-        var shown = _values.Count > 0 ? TimeLog : null;
-        var values = _values;
+        var shown = _charts.Count > 0 ? TimeLog : null;
+        var values = _charts;
         if (ReferenceEquals(_drawn.TimeLog, shown) && ReferenceEquals(_drawn.Values, values) && _drawn.Limit == _limit)
         {
             return;

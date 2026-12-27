@@ -67,6 +67,10 @@ public sealed record TrackChoice(IsoTask Task, IsoTimeLog TimeLog)
 /// <param name="Bounds">Where the track lies, or <see langword="null"/> if it has no line to draw.</param>
 /// <param name="Problems">What reading the TimeLog reported.</param>
 /// <param name="Series">The values the TimeLog logged over time, read in the same pass.</param>
+/// <param name="Values">
+/// Each value of the TimeLog's header at each kept position, raw, as last recorded there
+/// (<see cref="TrackThinner.NoValue"/> before it first was); <see langword="null"/> for a value never recorded.
+/// </param>
 public sealed record TimeLogTrack(
     byte[] Coordinates,
     int[] Parts,
@@ -77,7 +81,8 @@ public sealed record TimeLogTrack(
     bool Cut,
     MapBounds? Bounds,
     IReadOnlyList<Diagnostic> Problems,
-    TimeLogSeries Series)
+    TimeLogSeries Series,
+    IReadOnlyList<int[]?> Values)
 {
     /// <summary>How many positions the map draws.</summary>
     public int Points => Coordinates.Length / 16;
@@ -135,6 +140,11 @@ public sealed record TimeLogTrack(
         return new MapBounds(west, south, east, north);
     }
 
+    // How many positions to keep of a TimeLog with so many values: all values together take at most about 40 MB, unless
+    // there are more than 200 of them [assumption: bounds chosen for a browser's memory]. Most recordings have fewer
+    // positions than either bound.
+    internal static int CapacityFor(int values) => Math.Clamp(10_000_000 / Math.Max(1, values), 50_000, 250_000);
+
     /// <summary>The time of a TimeLog's first record, as written, or <see langword="null"/> without a record.</summary>
     internal static async Task<DateTime?> ReadStartAsync(TaskDataSet set, IsoTimeLog timeLog, CancellationToken cancellationToken)
     {
@@ -164,12 +174,16 @@ public sealed record TimeLogTrack(
     {
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(timeLog);
-        var thinner = new TrackThinner();
         long records = 0, positions = 0;
         var reader = await set.OpenTimeLogAsync(timeLog, cancellationToken).ConfigureAwait(false);
         await using (((IAsyncDisposable)reader).ConfigureAwait(false))
         {
-            var series = new SeriesCollector(reader.Header.ValueDefinitions);
+            var definitions = reader.Header.ValueDefinitions;
+            var series = new SeriesCollector(definitions);
+            var thinner = new TrackThinner(CapacityFor(definitions.Count), values: definitions.Count);
+            // A record holds only the values that changed or were due: the others stay as last recorded.
+            var current = new int[definitions.Count];
+            Array.Fill(current, TrackThinner.NoValue);
             var worked = Stopwatch.StartNew();
             await foreach (var record in reader.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
@@ -178,6 +192,10 @@ public sealed record TimeLogTrack(
                 foreach (var value in record.Values)
                 {
                     series.Add(bucket, value.Definition.Index, value.Value);
+                    if (value.Definition.Index >= 0 && value.Definition.Index < current.Length)
+                    {
+                        current[value.Definition.Index] = value.Value;
+                    }
                 }
 
                 if (record.Position is { } position)
@@ -185,7 +203,7 @@ public sealed record TimeLogTrack(
                     if (Usable(position.Longitude, position.Latitude, record.PositionStatus))
                     {
                         positions++;
-                        thinner.Add(position.Longitude, position.Latitude, (record.Time - DateTime.UnixEpoch).TotalMilliseconds);
+                        thinner.Add(position.Longitude, position.Latitude, (record.Time - DateTime.UnixEpoch).TotalMilliseconds, current);
                     }
                     else
                     {
@@ -206,7 +224,7 @@ public sealed record TimeLogTrack(
                 }
             }
 
-            var (coordinates, parts, times) = thinner.Finish();
+            var (coordinates, parts, times, values) = thinner.Finish();
             return new TimeLogTrack(
                 MemoryMarshal.AsBytes(coordinates.AsSpan()).ToArray(),
                 parts,
@@ -218,7 +236,8 @@ public sealed record TimeLogTrack(
                 BoundsOf(coordinates),
                 // After the loop, the reader's diagnostics sum up the problems in the records too.
                 [.. reader.Diagnostics],
-                series.Finish(set));
+                series.Finish(set),
+                values);
         }
     }
 }
@@ -240,7 +259,7 @@ public sealed record ShownTrack(OpenedTaskData Set, TrackChoice Choice, TimeLogT
         : TaskOverview.Short(TimeLogClock.OffsetOf(Choice.Task, Track.Series.Start, Track.Series.End - Track.Series.Step));
 }
 
-/// <summary>The track of one of the chosen task's other TimeLogs, which the map draws paler than the chosen one's.</summary>
+/// <summary>The track of one of the chosen task's other TimeLogs, which the map draws paler, or coloured by a value thinner, than the chosen one's.</summary>
 /// <param name="Id">The TimeLog's position in <see cref="OpenedTaskData.Tracks"/>, by which the map knows it.</param>
 /// <param name="Title">How the map names it, e.g. "TimeLog 2027-06-02 08:00:00".</param>
 /// <param name="Track">The track.</param>

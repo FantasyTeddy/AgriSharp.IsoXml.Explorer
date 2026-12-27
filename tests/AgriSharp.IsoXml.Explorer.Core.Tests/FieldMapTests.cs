@@ -28,6 +28,9 @@ public class FieldMapTests
         Assert.Equal(58_296, Math.Round(map.AreaOf(root.Partfields[0])!.Value));
         Assert.Equal(100_455, Math.Round(map.AreaOf(root.Partfields[1])!.Value));
         Assert.Equal(["area", "field", "guidance", "line", "point"], map.Kinds.Order(StringComparer.Ordinal));
+        Assert.Equal(["field"], map.KindsOf(root.Partfields.Single(p => p.Designator == "Roadside field")));
+        Assert.Contains("guidance", map.KindsOf(root.Partfields.Single(p => p.Designator == "North field")));
+        Assert.Empty(map.KindsOf(new AgriSharp.IsoXml.Model.IsoPartfield()));
         Assert.Empty(map.Failures);
 
         using var json = JsonDocument.Parse(map.GeoJson);

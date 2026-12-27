@@ -112,47 +112,90 @@
                 <p class="map-cell">@cell</p>
             }
         </div>
-        @* Folded at first, so that the map has its room; hidden while it has nothing to show, and the script still reads
-           its swatches. *@
-        <details class="map-legends" hidden="@(!HasLegend)" @ref="_legend">
+        @* What the colours of the track and the grid stand for first, then what else the map draws. Open at first, so
+           that colours never lack their meaning; folded, it stays so. The script reads the swatches, also hidden ones. *@
+        <details class="map-legends" open hidden="@(!HasLegend)" @ref="_legend">
         <summary>Legend</summary>
-        <ul class="map-legend map-legend-features" role="list" aria-label="Legend">
-            <li hidden="@(!Has("field"))"><span class="map-key map-key-area-fill" data-key="field"></span> Partfield</li>
-            <li hidden="@(!Has("field") || _state.Chosen is null)"><span class="map-key map-key-area-fill" data-key="selected"></span> Chosen partfield</li>
+        @if (_state.Colours is { } colours)
+        {
+            var track = colours.Legend(Names);
+            <div class="map-scale">
+                <p class="map-scale-title">Track: <strong>@track.Title</strong> @(track.Unit ?? (track.Raw ? "raw values" : "no unit"))</p>
+                @if (track.Strip is { } strip)
+                {
+                    @Strip(strip, "Legend of the track", "map-key-value", track.Keys.FirstOrDefault(k => k.Key == "none"))
+                }
+                else
+                {
+                    <ul class="map-legend" role="list" aria-label="Legend of the track">
+                        @foreach (var key in track.Keys)
+                        {
+                            <li><span class="map-key map-key-value" data-value="@key.Key"></span> @key.Label</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+        @if (_state.GridMap is { } shown)
+        {
+            var legend = shown.Legend(Names);
+            <div class="map-scale">
+                @if (legend.Strip is { } strip)
+                {
+                    <p class="map-scale-title">
+                        Grid: @Ddi(legend.Ddi) @(strip.Unit ?? (legend.NoUnit == UnitGap.None ? null : "no unit known"))
+                        @if (legend.Note is { } note)
+                        {
+                            <span class="muted">(@note)</span>
+                        }
+                    </p>
+                    @Strip(strip, "Legend of the grid", null, legend.Keys.FirstOrDefault(k => k.Key == "none"))
+                }
+                else
+                {
+                    <p class="map-scale-title">Grid: @Caption(legend).</p>
+                    @if (legend.NoUnit != UnitGap.None)
+                    {
+                        var which = legend.NoUnit == UnitGap.All ? "these values" : "some of these values";
+                        <p class="map-scale-title">
+                            @if (Names is null)
+                            {
+                                @:No unit is known for @which: the file states none.
+                                <button type="button" class="link-button" @onclick="OnLoadNames">Load DDI names</button>
+                                @:to use the data dictionary's.
+                            }
+                            else
+                            {
+                                @:No unit is known for @which: neither the file nor the DDI names loaded state one.
+                            }
+                        </p>
+                    }
+                    <ul class="map-legend" role="list" aria-label="Legend of the grid">
+                        @foreach (var key in legend.Keys)
+                        {
+                            <li><span class="map-key map-key-area-fill" data-grid="@key.Key"></span> @key.Label</li>
+                        }
+                    </ul>
+                }
+                @* The colours by the numbers the cells have, for the script: a strip has one for several zones. *@
+                <span hidden>
+                    @for (var i = 0; i < legend.Keys.Count; i++)
+                    {
+                        <span class="map-key" data-grid="@legend.Keys[i].Key" data-grid-index="@i"></span>
+                    }
+                </span>
+            </div>
+        }
+        <ul class="map-legend map-legend-features" role="list" aria-label="Legend" hidden="@(!HasSigns)">
+            <li hidden="@(!HasFieldSign || Marked is not null)"><span class="map-key map-key-area-fill" data-key="field"></span> Partfield</li>
+            <li hidden="@(!HasFieldSign || Marked is null)"><span class="map-key map-key-area-fill" data-key="selected"></span> Chosen partfield</li>
             <li hidden="@(!Has("area"))"><span class="map-key map-key-dashed" data-key="area"></span> Other area or hole</li>
             <li hidden="@(!Has("line"))"><span class="map-key map-key-line" data-key="line"></span> Line</li>
             <li hidden="@(!Has("guidance"))"><span class="map-key map-key-dashed" data-key="guidance"></span> Guidance line</li>
             <li hidden="@(!Has("point"))"><span class="map-key map-key-point" data-key="point"></span> Point</li>
-            <li hidden="@(_state.TrackOnMap is not { Points: > 0 })"><span class="map-key map-key-line" data-key="track"></span> Track of the TimeLog</li>
-            <li hidden="@(_state.OthersOnMap.Count == 0)"><span class="map-key map-key-line map-key-other" data-key="track-other"></span> Other TimeLogs of the task</li>
+            <li hidden="@(!HasTrackSign)"><span class="map-key map-key-line" data-key="track"></span> Track of the TimeLog</li>
+            <li hidden="@(!HasOthersSign)"><span class="map-key map-key-line map-key-other" data-key="track-other"></span> Other TimeLogs of the task</li>
         </ul>
-        @if (_state.GridMap is { } shown && _state.GridChoice is { } choice)
-        {
-            var legend = shown.Legend(Names);
-            <p class="map-grid-caption"><strong>Grid of @choice.Title</strong>: @Caption(legend).</p>
-            @if (legend.NoUnit != UnitGap.None)
-            {
-                var which = legend.NoUnit == UnitGap.All ? "these values" : "some of these values";
-                <p class="map-grid-caption">
-                    @if (Names is null)
-                    {
-                        @:No unit is known for @which: the file states none.
-                        <button type="button" class="link-button" @onclick="OnLoadNames">Load DDI names</button>
-                        @:to use the data dictionary's.
-                    }
-                    else
-                    {
-                        @:No unit is known for @which: neither the file nor the DDI names loaded state one.
-                    }
-                </p>
-            }
-            <ul class="map-legend" role="list" aria-label="Legend of the grid">
-                @for (var i = 0; i < legend.Keys.Count; i++)
-                {
-                    <li><span class="map-key map-key-area-fill" data-grid="@legend.Keys[i].Key" data-grid-index="@i"></span> @legend.Keys[i].Label</li>
-                }
-            </ul>
-        }
         </details>
         </div>
         <div class="map" @ref="_container"></div>
@@ -243,7 +286,8 @@
     var pending = _state.TrackPending;
     <TimeLogView Set="Set" Choice="_state.TrackChoice" TimeLog="@(pending ? null : _state.TimeLog)" Failure="@(pending ? null : _state.TrackFailure)"
                  Progress="@(pending ? null : _state.TrackProgress)"
-                 HasMap="_state.Extent is not null" OnMap="_state.TrackOnMap is not null" Names="Names" EditCount="Set.EditCount" OnChoose="ChooseTimeLogAsync" />
+                 HasMap="_state.Extent is not null" OnMap="_state.TrackOnMap is not null" Names="Names" OnChoose="ChooseTimeLogAsync"
+                 Value="@(pending ? null : _state.Value)" OnChooseValue="index => _state.ChooseValue(index)" />
 }
 
 @code {
@@ -268,7 +312,7 @@
 
     // Only where a task has several.
     private string? OtherTimeLogs => Set.Set.TaskData.Tasks.Any(t => t.TimeLogs.Count > 1)
-        ? "If the task has several TimeLogs, the tracks of the others are paler; click one to choose its TimeLog."
+        ? "If the task has several TimeLogs, the tracks of the others are paler, or thinner while a value colours them; click one to choose its TimeLog."
         : null;
 
     private readonly MapState _state = new();
@@ -334,15 +378,55 @@
     private RenderFragment Caption(GridLegend legend) => __builder =>
     {
         @legend.Before
-        @if (legend.Ddi is { Name: null } chip)
+        @Ddi(legend.Ddi)
+        @legend.After
+    };
+
+    private RenderFragment Ddi(DdiLabel? ddi) => __builder =>
+    {
+        @if (ddi is { Name: null } chip)
         {
             <DdiInfo Id="grid-ddi" Label="chip" Loaded="Names is not null" OnLoadNames="OnLoadNames" />
         }
-        else if (legend.Ddi is { } named)
+        else if (ddi is { } named)
         {
             <DdiInfo Id="grid-ddi" Label="named" Loaded="true" OnLoadNames="OnLoadNames">@named.Name</DdiInfo>
         }
-        @legend.After
+    };
+
+    // A scale as one row of colours with numbers below; each colour is read out with all it stands for. `none`, if any,
+    // is the colour of what has no value, in a row of its own. `line` is the class of a line's swatch, null for an area's.
+    private static RenderFragment Strip(ScaleStrip strip, string label, string? line, GridKey? none) => __builder =>
+    {
+        <ul class="map-strip-scale" role="list" aria-label="@label" style="@($"--digits: {strip.Digits}")">
+            @for (var i = 0; i < strip.Blocks.Count; i++)
+            {
+                var block = strip.Blocks[i];
+                var kind = block.Key == "zero" ? "map-block-zero"
+                    : block.Start is not null && (i == 0 || strip.Blocks[i - 1].Key == "zero") ? "map-block-first"
+                    : block.End is not null ? "map-block-last" : null;
+                <li class="map-block @kind" title="@block.Label">
+                    <span class="map-key" data-value="@(line is null ? null : block.Key)" data-grid="@(line is null ? block.Key : null)"></span>
+                    <span class="visually-hidden">@block.Label</span>
+                    @if (block.Middle is not null)
+                    {
+                        <span class="map-number map-number-middle" aria-hidden="true">@block.Middle</span>
+                    }
+                    @if (block.Start is not null)
+                    {
+                        <span class="map-number map-number-start" aria-hidden="true">@block.Start</span>
+                    }
+                    @if (block.End is not null)
+                    {
+                        <span class="map-number map-number-end" aria-hidden="true">@block.End</span>
+                    }
+                </li>
+            }
+        </ul>
+        @if (none is not null)
+        {
+            <p class="map-block-none"><span class="map-key @(line ?? "map-key-area-fill")" data-value="@(line is null ? null : none.Key)" data-grid="@(line is null ? none.Key : null)"></span> @none.Label</p>
+        }
     };
 
     /// <summary>Opens the way to load DDI names, for units the file does not state.</summary>
@@ -350,12 +434,27 @@
     public EventCallback OnLoadNames { get; set; }
 
     // The grid and the TimeLog too: a choice from elsewhere on the page whose cells were read before changes nothing else.
-    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, Scope, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.TimeLog, _state.GridOn, _state.TrackOn];
+    protected override object?[] Shows() => [Set, Set.Diagnostics, Set.EditCount, Set.Fields, Selected, Names, Narrow, Scope, _state.GridChoice, _state.GridMap, _state.TrackChoice, _state.TimeLog, _state.Value, _state.GridOn, _state.TrackOn];
 
-    private bool Has(string kind) => Set.Fields.Kinds.Contains(kind);
+    // The partfield the map marks, if it draws any of it. The legend is then about that one only: the others are dimmed.
+    private IsoPartfield? Marked => _state.Chosen is { } chosen && Set.Fields.KindsOf(chosen).Count > 0 ? chosen : null;
+
+    private bool Has(string kind) => (Marked is { } marked ? Set.Fields.KindsOf(marked) : Set.Fields.Kinds).Contains(kind);
 
     // Whether the chosen task has a grid or track to switch.
     private bool HasLayers => _state.TaskGrid is not null || _state.HasTrack;
+
+    private bool HasScale => _state.Colours is not null || _state.GridMap is not null;
+
+    // Below a scale the partfield needs no sign: the map outlines and names it, and a grid takes the place of its colour.
+    private bool HasFieldSign => Has("field") && !HasScale;
+
+    // A track in the colours of a value has its scale instead.
+    private bool HasTrackSign => _state.TrackOnMap is { Points: > 0 } && _state.Colours is null;
+
+    private bool HasOthersSign => _state.OthersOnMap.Count > 0 && _state.Colours is null;
+
+    private bool HasSigns => HasFieldSign || Has("area") || Has("line") || Has("guidance") || Has("point") || HasTrackSign || HasOthersSign;
 
     private bool HasLegend => Set.Fields.Kinds.Count > 0 || _state.TrackOnMap is { Points: > 0 } || _state.OthersOnMap.Count > 0 || _state.GridMap is not null;
 
@@ -578,6 +677,30 @@
                 // The chosen TimeLog's track, and what is below the map, stay.
             }
         }
+
+        await ColourTracksAsync(_map);
+    }
+
+    // The colours of the value chosen, or none: once the map shows the tracks they are for. Tracks chosen or read
+    // meanwhile are told first, by the update after the render they cause.
+    private async Task ColourTracksAsync(IJSObjectReference map)
+    {
+        var changes = _state.Changes();
+        if (!changes.Colour || changes.Track || changes.Others)
+        {
+            return;
+        }
+
+        _state.SendingColours(changes);
+        var colours = changes.Colours;
+        try
+        {
+            await map.InvokeVoidAsync("colour", colours is not null, colours?.Codes, colours?.Others.Select(o => o.Id).ToArray(), colours?.OtherCodes);
+        }
+        catch (JSException)
+        {
+            // The tracks stay as they were.
+        }
     }
 
     // Zooms, or fills the screen with the map or leaves it.
@@ -719,6 +842,10 @@
         _state.GridMap is { } grid && row >= 0 && column >= 0 && row < grid.Rows && column < grid.Columns
             ? grid.Describe(row, column, Names)
             : null;
+
+    /// <summary>What the value that colours the tracks is at a position of the chosen one's, for the tip by the pointer.</summary>
+    [JSInvokable]
+    public string? DescribePosition(int position) => _state.Colours?.Describe(position, Names);
 
     /// <summary>The tip of the clicked cell was closed: the cell is no longer read.</summary>
     [JSInvokable]
